@@ -1,3 +1,5 @@
+import type { HighlightPosition } from '@/types';
+
 export interface Rect {
   x: number;
   y: number;
@@ -6,6 +8,8 @@ export interface Rect {
 }
 
 const SAME_LINE_OVERLAP = 0.5;
+// Pieces of one line are at most this far apart (times the line height); a wider gap is a column gutter.
+const MAX_GAP_RATIO = 1;
 // Text-layer spans are as tall as the font line box, taller than the glyphs.
 const GLYPH_TRIM = 0.12;
 
@@ -13,6 +17,10 @@ function verticalOverlap(a: Rect, b: Rect): number {
   const top = Math.max(a.y, b.y);
   const bottom = Math.min(a.y + a.height, b.y + b.height);
   return Math.max(0, bottom - top) / Math.min(a.height, b.height);
+}
+
+function horizontalGap(a: Rect, b: Rect): number {
+  return Math.max(0, Math.max(a.x, b.x) - Math.min(a.x + a.width, b.x + b.width));
 }
 
 function union(a: Rect, b: Rect): Rect {
@@ -27,14 +35,19 @@ function union(a: Rect, b: Rect): Rect {
 }
 
 export function mergeLineRects(rects: Rect[]): Rect[] {
-  const sorted = [...rects].sort((a, b) => a.y - b.y || a.x - b.x);
+  // left to right, so each piece meets the end of the line it belongs to
+  const sorted = [...rects].sort((a, b) => a.x - b.x || a.y - b.y);
   const lines: Rect[] = [];
   for (const rect of sorted) {
-    const line = lines.find((l) => verticalOverlap(l, rect) > SAME_LINE_OVERLAP);
+    const line = lines.find(
+      (l) =>
+        verticalOverlap(l, rect) > SAME_LINE_OVERLAP &&
+        horizontalGap(l, rect) <= MAX_GAP_RATIO * Math.min(l.height, rect.height)
+    );
     if (line) Object.assign(line, union(line, rect));
     else lines.push({ ...rect });
   }
-  return lines.sort((a, b) => a.y - b.y);
+  return lines.sort((a, b) => a.y - b.y || a.x - b.x);
 }
 
 export function trimToGlyph(rect: Rect, ratio = GLYPH_TRIM): Rect {
@@ -54,4 +67,10 @@ export function pointInRects(point: { x: number; y: number }, rects: Rect[], pad
       point.y >= r.y - pad &&
       point.y <= r.y + r.height + pad
   );
+}
+
+// Handles both stored formats: a single rect or the multi-line `rects` list.
+export function anchorRects(position: HighlightPosition): Rect[] {
+  const raw = position.rects ?? [{ x: position.x!, y: position.y!, width: position.width!, height: position.height! }];
+  return normalizeHighlightRects(raw);
 }

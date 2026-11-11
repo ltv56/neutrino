@@ -39,4 +39,16 @@ describe('layoutCards', () => {
     expect(top.a).toBe(-38);
     expect(top.c).toBe(58);
   });
+
+  it('shifts the whole stack down so nothing starts above minTop', () => {
+    const out = layoutCards([c('a', 0), c('b', 10), c('c', 20)], 8, 'b', 0);
+    const top = Object.fromEntries(out.map((l) => [l.id, l.top]));
+    expect(top.a).toBe(0);
+    expect(top.b).toBe(48);
+    expect(top.c).toBe(96);
+  });
+
+  it('leaves cards alone when they already clear minTop', () => {
+    expect(layoutCards([c('a', 50)], 8, undefined, 32)).toEqual([{ id: 'a', top: 50 }]);
+  });
 });

@@ -8,11 +8,11 @@ pub async fn create_highlight(
     position_data: String,
     content: Option<String>,
     color: Option<String>,
+    kind: Option<String>,
 ) -> Result<models::ReadingEvent, String> {
     let document_uuid = uuid::Uuid::parse_str(&document_id).map_err(|e| e.to_string())?;
 
-    // Store color in metadata as JSON
-    let metadata = color.map(|c| format!(r#"{{"color":"{}"}}"#, c));
+    let metadata = crate::core::highlight_meta::build_highlight_metadata(color.as_deref(), kind.as_deref());
 
     database.reading_events()
         .create(

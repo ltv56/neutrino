@@ -1,9 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { mergeLineRects, normalizeHighlightRects, pointInRects, trimToGlyph } from './highlightGeometry';
+import { anchorRects, mergeLineRects, normalizeHighlightRects, pointInRects, trimToGlyph } from './highlightGeometry';
 
 const r = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
 
 describe('mergeLineRects', () => {
+  it('does not bridge the gutter between two columns', () => {
+    const merged = mergeLineRects([r(10, 100, 120, 12), r(160, 100, 120, 12)]);
+    expect(merged).toHaveLength(2);
+    expect(merged.map((m) => m.x)).toEqual([10, 160]);
+  });
+
+  it('still merges words separated by a normal space', () => {
+    const merged = mergeLineRects([r(10, 100, 40, 12), r(56, 100, 40, 12)]);
+    expect(merged).toHaveLength(1);
+  });
+
+  it('keeps each column in order across several lines', () => {
+    const merged = mergeLineRects([
+      r(10, 100, 120, 12), r(160, 100, 120, 12),
+      r(10, 114, 120, 12), r(160, 114, 120, 12),
+    ]);
+    expect(merged.map((m) => [m.x, m.y])).toEqual([[10, 100], [160, 100], [10, 114], [160, 114]]);
+  });
+
   it('returns nothing for no rects', () => {
     expect(mergeLineRects([])).toEqual([]);
   });
@@ -63,5 +82,17 @@ describe('pointInRects', () => {
 
   it('misses with no rects', () => {
     expect(pointInRects({ x: 0, y: 0 }, [])).toBe(false);
+  });
+});
+
+describe('anchorRects', () => {
+  it('reads the multi-rect format and merges per line', () => {
+    const out = anchorRects({ rects: [r(10, 100, 40, 12), r(52, 100, 30, 12)] });
+    expect(out).toHaveLength(1);
+  });
+
+  it('reads the legacy single-rect format', () => {
+    const out = anchorRects({ x: 5, y: 10, width: 50, height: 10 });
+    expect(out).toEqual([trimToGlyph(r(5, 10, 50, 10))]);
   });
 });
