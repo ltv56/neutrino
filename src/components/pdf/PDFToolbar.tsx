@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Link2, Highlighter, MousePointer2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Link2 } from 'lucide-react';
 import Tooltip from '@/components/common/Tooltip';
 import { MIN_ZOOM, MAX_ZOOM, ZOOM_LEVELS } from '@/constants/pdfZoom';
 
@@ -11,8 +11,6 @@ interface PDFToolbarProps {
   onFitPage: () => void;
   onFitWidth: () => void;
   onSetZoomLevel: (level: number) => void;
-  toolMode: 'select' | 'highlight';
-  onToggleTool: () => void;
   isBacklinksOpen: boolean;
   onToggleBacklinks: () => void;
   currentPage: number;
@@ -20,6 +18,8 @@ interface PDFToolbarProps {
   onPrevPage: () => void;
   onNextPage: () => void;
   onGoToPage: (page: number) => void;
+  // Space on the right the bar steps around, so it stays centered under the page when the comment column is open
+  trailingInset?: number;
 }
 
 const iconButton =
@@ -34,8 +34,6 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
   onFitPage,
   onFitWidth,
   onSetZoomLevel,
-  toolMode,
-  onToggleTool,
   isBacklinksOpen,
   onToggleBacklinks,
   currentPage,
@@ -43,6 +41,7 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
   onPrevPage,
   onNextPage,
   onGoToPage,
+  trailingInset = 0,
 }) => {
   const [isZoomDropdownOpen, setIsZoomDropdownOpen] = useState(false);
   const zoomDropdownRef = useRef<HTMLDivElement>(null);
@@ -66,7 +65,10 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
   });
 
   return (
-    <div className="absolute bottom-0 left-0 right-0 flex justify-center p-3 pointer-events-none">
+    <div
+      className="absolute bottom-0 left-0 right-0 flex justify-center p-3 pointer-events-none"
+      style={{ paddingRight: 12 + trailingInset }}
+    >
       <div className="flex items-center gap-2 px-3 py-1.5 rounded-full shadow-lg bg-secondary border border-[var(--border)] z-10 pointer-events-auto">
         <Tooltip content="Zoom out (Ctrl -)">
           <button
@@ -149,16 +151,6 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
 
         <div className="w-px h-5 bg-border" />
 
-        <Tooltip content={toolMode === 'select' ? 'Select text (H)' : 'Highlight mode (H)'} placement="top">
-          <button
-            onClick={onToggleTool}
-            className="p-1 rounded-full hover:bg-primary/10 transition-colors cursor-pointer"
-            style={{ color: toolMode === 'highlight' ? 'var(--accent)' : 'var(--fg-secondary)' }}
-          >
-            {toolMode === 'select' ? <MousePointer2 size={16} /> : <Highlighter size={16} />}
-          </button>
-        </Tooltip>
-
         <Tooltip content="Backlinks" placement="top">
           <button
             onClick={onToggleBacklinks}
@@ -187,9 +179,9 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
               const page = parseInt(e.target.value);
               if (!isNaN(page)) onGoToPage(page);
             }}
-            className="w-10 h-6 mb-0.5 text-center text-[11px] border rounded bg-background text-foreground border-border focus:outline-none focus:ring-2 focus:ring-primary"
+            className="w-10 h-6 text-center text-[11px] leading-none tabular-nums border rounded bg-background text-foreground border-border focus:outline-none focus:ring-2 focus:ring-primary"
           />
-          <span className="text-[11px] text-muted-foreground">/ {totalPages}</span>
+          <span className="text-[11px] leading-none tabular-nums text-muted-foreground">/ {totalPages}</span>
         </div>
 
         <Tooltip content="Next page (→ or PageDown)">

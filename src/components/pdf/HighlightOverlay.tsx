@@ -1,8 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { Highlight } from '@/types';
 import { DEFAULT_HIGHLIGHT_COLOR, displayHighlightColor } from '@/constants/highlight';
-import { normalizeHighlightRects, pointInRects, type Rect } from '@/lib/highlightGeometry';
-import { Pencil, Link2, FileText, Trash2 } from 'lucide-react';
+import { anchorRects, type Rect } from '@/lib/highlightGeometry';
+import { anchorLanes, hitsAt, overlapGroups } from '@/lib/anchorLanes';
+import { hasComment, isCommentOnly } from '@/lib/comments';
+import type { Pulse } from '@/hooks/useHighlights';
+import { Pencil, Link2, MessageSquare, Trash2 } from 'lucide-react';
 
 interface HighlightOverlayProps {
   highlights: Highlight[];
@@ -12,21 +15,26 @@ interface HighlightOverlayProps {
   toolMode: 'select' | 'highlight'; // Current tool mode affects pointer events
   onHighlightClick?: (highlight: Highlight) => void;
   onHighlightDelete?: (highlight: Highlight) => void;
+  onAnchorActivate?: (highlight: Highlight) => void; // marker or commented text clicked
+  activeId?: string | null; // its comment card is open: draw the anchor stronger
+  anchorPulse?: Pulse; // its card was clicked: flash the anchor
 }
 
 const CANVAS_OFFSET = 16; // canvas is centered with 16px padding in the viewer
 const HIGHLIGHT_OPACITY = 0.38;
+const ACTIVE_HIGHLIGHT_OPACITY = 0.75;
 const TOOLBAR_HEIGHT = 26;
 const CONFIRM_MS = 3000;
-const MARKER_R = 8;
+const MARKER_W = 20;
+const MARKER_H = 18;
 const HOVER_PAD = 3;
 const LEAVE_DELAY_MS = 120;
 
-function pdfRects(highlight: Highlight): Rect[] {
-  const p = highlight.position_data;
-  const raw = p.rects || [{ x: p.x!, y: p.y!, width: p.width!, height: p.height! }];
-  return normalizeHighlightRects(raw);
-}
+const pdfRects = (highlight: Highlight): Rect[] => anchorRects(highlight.position_data);
+const FLASH_MS = 700;
+const LANE_GAP = 3;
+const MAX_LANE = 1;
+
 
 /**
  * SVG overlay that renders highlights on top of PDF canvas
@@ -40,6 +48,9 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
   toolMode,
   onHighlightClick,
   onHighlightDelete,
+  onAnchorActivate,
+  activeId,
+  anchorPulse,
 }) => {
   const [hoveredHighlight, setHoveredHighlight] = useState<Highlight | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
@@ -47,6 +58,18 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
   const confirmTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoveredIdRef = useRef<string | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
+  const [flashId, setFlashId] = useState<string | null>(null);
+  // Highlights with a comment get their Edit/Delete beside the margin marker, plain ones above the text
+  const [hoverFromMarker, setHoverFromMarker] = useState(false);
+  const latest = useRef({ activeId, onAnchorActivate, toolMode });
+  latest.current = { activeId, onAnchorActivate, toolMode };
+
+  useEffect(() => {
+    if (!anchorPulse?.id) return;
+    setFlashId(anchorPulse.id);
+    const timer = setTimeout(() => setFlashId(null), FLASH_MS);
+    return () => clearTimeout(timer);
+  }, [anchorPulse]);
 
   const setHover = (highlight: Highlight | null) => {
     hoveredIdRef.current = highlight?.id ?? null;
@@ -103,14 +126,35 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
     const host = svgRef.current?.parentElement;
     if (!host) return;
 
+    const textLayer = host.querySelector<HTMLElement>('.textLayer');
+    const shapes = highlights.map((h) => ({ id: h.id, rects: scaled(pdfRects(h)) }));
+    const byId = new Map(highlights.map((h) => [h.id, h]));
+    const pointOf = (e: MouseEvent) => {
+      const box = host.getBoundingClientRect();
+      return { x: e.clientX - box.left - CANVAS_OFFSET, y: e.clientY - box.top };
+    };
+
     const onMove = (e: MouseEvent) => {
       if (e.buttons !== 0) return;
       if ((e.target as Element).closest('[role="toolbar"]')) return;
-      const box = host.getBoundingClientRect();
-      const point = { x: e.clientX - box.left - CANVAS_OFFSET, y: e.clientY - box.top };
-      const hit = highlights.find((h) => pointInRects(point, scaled(pdfRects(h)), HOVER_PAD));
-      if (hit) handleMouseEnter(hit);
-      else if (hoveredIdRef.current) handleMouseLeave();
+      const ids = hitsAt(pointOf(e), shapes, HOVER_PAD);
+      const hit = ids.length ? byId.get(ids[0]) : undefined;
+      if (textLayer) textLayer.style.cursor = ids.some((id) => hasComment(byId.get(id)!)) ? 'pointer' : '';
+      if (hit) {
+        setHoverFromMarker(false);
+        handleMouseEnter(hit);
+      } else if (hoveredIdRef.current) handleMouseLeave();
+    };
+    // Overlapping comments: a click picks the most specific one, the next click on the same spot the wider one
+    const onClick = (e: MouseEvent) => {
+      if (latest.current.toolMode !== 'select') return;
+      if ((e.target as Element).closest('[role="toolbar"],[data-comment-card]')) return;
+      const selection = window.getSelection();
+      if (selection && !selection.isCollapsed) return;
+      const ids = hitsAt(pointOf(e), shapes.filter((s) => hasComment(byId.get(s.id)!)), HOVER_PAD);
+      if (ids.length === 0) return;
+      const at = ids.indexOf(latest.current.activeId ?? '');
+      latest.current.onAnchorActivate?.(byId.get(ids[(at + 1) % ids.length])!);
     };
     const onDown = (e: MouseEvent) => {
       if ((e.target as Element).closest('[role="toolbar"]')) return;
@@ -123,8 +167,11 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
 
     host.addEventListener('mousemove', onMove);
     host.addEventListener('mousedown', onDown);
+    host.addEventListener('click', onClick);
     host.addEventListener('mouseleave', handleMouseLeave);
     return () => {
+      if (textLayer) textLayer.style.cursor = '';
+      host.removeEventListener('click', onClick);
       host.removeEventListener('mousemove', onMove);
       host.removeEventListener('mousedown', onDown);
       host.removeEventListener('mouseleave', handleMouseLeave);
@@ -136,6 +183,22 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
   if (highlights.length === 0) {
     return null;
   }
+
+  const lanes = anchorLanes(
+    highlights
+      .filter(isCommentOnly)
+      .sort((a, b) => a.created_at.localeCompare(b.created_at))
+      .map((h) => ({ id: h.id, rects: scaled(pdfRects(h)) }))
+  );
+
+  // One margin marker per cluster of overlapping comments, in line with its first member's last line
+  const byId = new Map(highlights.map((h) => [h.id, h]));
+  const commentShapes = highlights
+    .filter(hasComment)
+    .sort((x, y) => x.created_at.localeCompare(y.created_at))
+    .map((h) => ({ id: h.id, rects: scaled(pdfRects(h)) }));
+  const shapeById = new Map(commentShapes.map((sh) => [sh.id, sh]));
+  const markerGroups = overlapGroups(commentShapes);
 
   return (
     <>
@@ -154,15 +217,19 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
         xmlns="http://www.w3.org/2000/svg"
       >
         {highlights.map((highlight) => {
+          const commentOnly = isCommentOnly(highlight);
+          const lane = Math.min(lanes.get(highlight.id) ?? 0, MAX_LANE);
+          const flashing = highlight.id === flashId;
           const color = displayHighlightColor(highlight.metadata?.color || DEFAULT_HIGHLIGHT_COLOR);
-          const hasNote = Boolean(highlight.note);
-          const hasLinkedNote = Boolean(highlight.linked_note_id);
           const canvasRects = scaled(pdfRects(highlight));
 
           return (
             <g key={highlight.id}>
               {/* Opacity on the group: one highlight never darkens against itself */}
-              <g opacity={HIGHLIGHT_OPACITY} style={{ mixBlendMode: 'multiply' }}>
+              <g
+                opacity={flashing ? 1 : highlight.id === activeId ? ACTIVE_HIGHLIGHT_OPACITY : HIGHLIGHT_OPACITY}
+                style={{ mixBlendMode: 'multiply', transition: 'opacity 150ms' }}
+              >
                 {canvasRects.map((rect, idx) => (
                   <rect
                     key={`${highlight.id}-${idx}`}
@@ -171,7 +238,7 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
                     width={rect.width}
                     height={rect.height}
                     rx={2}
-                    fill={color}
+                    fill={commentOnly ? 'transparent' : color}
                     style={{
                       pointerEvents: toolMode === 'select' ? 'none' : 'auto',
                       cursor: toolMode === 'select' ? 'default' : 'pointer',
@@ -189,58 +256,94 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
                 ))}
               </g>
 
-              {/* Markers live in the right margin, in line with the last line, so they never cover text */}
-              {[hasLinkedNote && 'link', hasNote && 'note']
-                .filter(Boolean)
-                .map((kind, i) => {
-                  const last = canvasRects[canvasRects.length - 1];
-                  const cx = canvasWidth - MARKER_R - 6;
-                  const cy = last.y + last.height / 2 + i * (MARKER_R * 2 + 3);
-                  const isLink = kind === 'link';
-                  return (
-                    <g key={kind as string}>
-                      <circle
-                        cx={cx}
-                        cy={cy}
-                        r={MARKER_R}
-                        fill={isLink ? 'var(--accent)' : 'var(--bg-secondary)'}
-                        stroke={isLink ? 'none' : 'var(--accent)'}
-                        strokeWidth="1.5"
-                      />
-                      <foreignObject
-                        x={cx - 6}
-                        y={cy - 6}
-                        width="12"
-                        height="12"
-                        style={{ pointerEvents: 'none' }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%' }}>
-                          {isLink ? (
-                            <Link2 size={10} color="white" strokeWidth={2.25} />
-                          ) : (
-                            <FileText size={10} style={{ color: 'var(--accent)' }} strokeWidth={2.25} />
-                          )}
-                        </div>
-                      </foreignObject>
-                    </g>
-                  );
-                })}
+              {commentOnly &&
+                canvasRects.map((rect, idx) => (
+                  <line
+                    key={`${highlight.id}-ul-${idx}`}
+                    x1={rect.x}
+                    x2={rect.x + rect.width}
+                    y1={rect.y + rect.height + lane * LANE_GAP}
+                    y2={rect.y + rect.height + lane * LANE_GAP}
+                    stroke="var(--info)"
+                    strokeWidth={flashing ? 3.5 : highlight.id === activeId ? 2.5 : 1.5}
+                    strokeDasharray={highlight.id === activeId ? undefined : '2 3'}
+                  />
+                ))}
+            </g>
+          );
+        })}
+
+        {markerGroups.map((ids) => {
+          const members = ids.map((id) => byId.get(id)!);
+          const lastRect = shapeById.get(ids[0])!.rects.slice(-1)[0];
+          const cx = canvasWidth - MARKER_W / 2 - 6;
+          const cy = lastRect.y + lastRect.height / 2;
+          const activeAt = ids.indexOf(activeId ?? '');
+          const isActive = activeAt !== -1;
+          const next = byId.get(ids[(activeAt + 1) % ids.length])!;
+          const linkOnly = members.length === 1 && !members[0].note && !isCommentOnly(members[0]);
+          const Icon = linkOnly ? Link2 : MessageSquare;
+          return (
+            <g key={ids.join('-')} opacity={isActive ? 1 : 0.85}>
+              <rect
+                x={cx - MARKER_W / 2}
+                y={cy - MARKER_H / 2}
+                width={MARKER_W}
+                height={MARKER_H}
+                rx={6}
+                fill="var(--info)"
+                stroke={isActive ? 'var(--info-text)' : 'none'}
+                strokeWidth="2"
+                style={{ pointerEvents: 'auto', cursor: 'pointer' }}
+                onClick={() => onAnchorActivate?.(next)}
+                onMouseEnter={() => {
+                  setHoverFromMarker(true);
+                  handleMouseEnter(byId.get(isActive ? ids[activeAt] : ids[0])!);
+                }}
+                onMouseLeave={handleMouseLeave}
+              />
+              <foreignObject x={cx - 6} y={cy - 6} width="12" height="12" style={{ pointerEvents: 'none' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%' }}>
+                  <Icon size={11} color="white" strokeWidth={2.25} />
+                </div>
+              </foreignObject>
+              {ids.length > 1 && (
+                <g style={{ pointerEvents: 'none' }}>
+                  <circle cx={cx + MARKER_W / 2 - 1} cy={cy - MARKER_H / 2 + 1} r={7} fill="#0b1220" />
+                  <text
+                    x={cx + MARKER_W / 2 - 1}
+                    y={cy - MARKER_H / 2 + 1}
+                    fill="white"
+                    fontSize="9"
+                    fontWeight="600"
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                  >
+                    {ids.length}
+                  </text>
+                </g>
+              )}
             </g>
           );
         })}
       </svg>
 
-      {hoveredHighlight && (() => {
+      {hoveredHighlight && (!hasComment(hoveredHighlight) || hoverFromMarker) && (() => {
         const rects = scaled(pdfRects(hoveredHighlight));
         const first = rects[0];
-        const last = rects[rects.length - 1];
-        const maxX = Math.max(...rects.map((r) => r.x + r.width));
         const armed = confirmingId === hoveredHighlight.id;
-        const notePreview = hoveredHighlight.note
-          ? hoveredHighlight.note.length > 150
-            ? `${hoveredHighlight.note.slice(0, 150)}...`
-            : hoveredHighlight.note
-          : null;
+        const group = markerGroups.find((g) => g.includes(hoveredHighlight.id));
+        const markerRect = group ? shapeById.get(group[0])!.rects.slice(-1)[0] : null;
+        const placement: React.CSSProperties = markerRect
+          ? {
+              left: `${CANVAS_OFFSET + canvasWidth - MARKER_W - 12}px`,
+              top: `${markerRect.y + markerRect.height / 2 - TOOLBAR_HEIGHT / 2}px`,
+              transform: 'translateX(-100%)',
+            }
+          : {
+              left: `${CANVAS_OFFSET + first.x}px`,
+              top: `${Math.max(0, first.y - TOOLBAR_HEIGHT - 2)}px`,
+            };
 
         return (
           <>
@@ -251,8 +354,7 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
               onMouseLeave={handleMouseLeave}
               style={{
                 position: 'absolute',
-                left: `${CANVAS_OFFSET + first.x}px`,
-                top: `${Math.max(0, first.y - TOOLBAR_HEIGHT - 2)}px`,
+                ...placement,
                 height: `${TOOLBAR_HEIGHT}px`,
                 display: 'flex',
                 alignItems: 'center',
@@ -277,31 +379,6 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
                 {armed && <span style={{ fontSize: '11px', marginLeft: '4px' }}>Delete?</span>}
               </ToolbarButton>
             </div>
-
-            {notePreview && (
-              <div
-                style={{
-                  position: 'absolute',
-                  left: `${CANVAS_OFFSET + maxX + 12}px`,
-                  top: `${last.y + last.height / 2 - 24}px`,
-                  width: '280px',
-                  padding: '10px 12px',
-                  backgroundColor: 'var(--bg-secondary)',
-                  border: '1px solid var(--border)',
-                  borderRadius: '8px',
-                  boxShadow: '0 8px 24px rgba(0, 0, 0, 0.4)',
-                  color: 'var(--fg-primary)',
-                  fontSize: '13px',
-                  lineHeight: '1.6',
-                  pointerEvents: 'none',
-                  zIndex: 998,
-                  whiteSpace: 'pre-wrap',
-                  wordBreak: 'break-word',
-                }}
-              >
-                {notePreview}
-              </div>
-            )}
           </>
         );
       })()}

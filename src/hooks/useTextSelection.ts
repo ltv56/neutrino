@@ -1,4 +1,5 @@
 import { useEffect, useState, type RefObject } from 'react';
+import { textNodeRects } from '@/components/pdf/selectionRects';
 
 export interface TextSelectionState {
   text: string;
@@ -53,15 +54,19 @@ export function useTextSelection({
       if (!selection.anchorNode || !textLayerElement.contains(selection.anchorNode)) return;
 
       const range = selection.getRangeAt(0);
-      const rect = range.getBoundingClientRect();
+      const lineRects = textNodeRects(range);
+      if (lineRects.length === 0) return;
+      const first = lineRects[0];
+      const last = lineRects[lineRects.length - 1];
       const textLayerRect = textLayerElement.getBoundingClientRect();
 
       setTextSelection({
         text: selectedText,
         range,
+        // below the selection, starting at its first character (like Google Docs)
         position: {
-          x: rect.right - textLayerRect.left,
-          y: rect.top + rect.height / 2 - textLayerRect.top,
+          x: first.left - textLayerRect.left,
+          y: last.bottom - textLayerRect.top,
         },
       });
     };

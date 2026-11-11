@@ -32,6 +32,7 @@ export interface HighlightPosition {
 
 export interface HighlightMetadata {
   color?: string; // Highlight color (default: yellow)
+  kind?: 'comment'; // comment-only anchor: no fill, drawn as a dotted underline
 }
 
 // Selection coordinates (viewport/canvas coordinates)

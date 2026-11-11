@@ -10,7 +10,10 @@ import PDFToolbar from './PDFToolbar';
 import { useHighlights } from '@/hooks/useHighlights';
 import { useTextSelection } from '@/hooks/useTextSelection';
 import { ZOOM_STEP, MIN_ZOOM, MAX_ZOOM } from '@/constants/pdfZoom';
-import HighlightNoteEditor from './HighlightNoteEditor';
+import { COMMENT_COLUMN_WIDTH, COMMENT_COLUMN_MIN_CONTAINER } from '@/constants/comments';
+import CommentColumn from './CommentColumn';
+import CommentsToggle from './CommentsToggle';
+import { countComments, hasComment } from '@/lib/comments';
 import BacklinksSlidePanel from '@/components/links/BacklinksSlidePanel';
 import SelectionToolbar from './SelectionToolbar';
 import { DEFAULT_HIGHLIGHT_COLOR, DEFAULT_HIGHLIGHT_OPACITY } from '@/constants/highlight';
@@ -38,6 +41,8 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
  * Result: ~70% less memory vs naive approach
  */
 
+const COMMENTS_OPEN_KEY = 'neutrino.commentsOpen';
+
 interface PDFViewerProps {
   documentId: string;
   tabId: string; // Tab ID for position tracking
@@ -63,8 +68,31 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
   const [canvasDimensions, setCanvasDimensions] = useState({ width: 0, height: 0 });
   const [currentScale, setCurrentScale] = useState(1.0); // Track current viewport scale
   const [isBacklinksPanelOpen, setIsBacklinksPanelOpen] = useState(false);
-  const [toolMode, setToolMode] = useState<'select' | 'highlight'>('select');
+  // The drag-rectangle mode has no control for now; the vertical tool bar will bring it back
+  const [toolMode] = useState<'select' | 'highlight'>('select');
   const [isTextLayerReady, setIsTextLayerReady] = useState(false);
+  const [commentsOpen, setCommentsOpen] = useState(() => {
+    try {
+      return window.localStorage.getItem(COMMENTS_OPEN_KEY) !== 'false';
+    } catch {
+      return true;
+    }
+  });
+  const [containerWidth, setContainerWidth] = useState(0);
+  const [floatAll, setFloatAll] = useState(false);
+
+  useEffect(() => {
+    setFloatAll(false);
+  }, [currentPage]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setContainerWidth(el.clientWidth));
+    observer.observe(el);
+    setContainerWidth(el.clientWidth);
+    return () => observer.disconnect();
+  }, [loading]);
 
   const { textSelection, clearTextSelection } = useTextSelection({
     textLayerRef,
@@ -75,8 +103,14 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
 
   const {
     highlights,
-    editingHighlight,
-    setEditingHighlight,
+    activeId,
+    cardPulse,
+    anchorPulse,
+    activateFromAnchor,
+    activateFromCard,
+    editingId,
+    startEdit,
+    cancelEdit,
     isSelecting,
     selectionStart,
     selectionEnd,
@@ -138,7 +172,9 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
     const verticalPadding = 32; // Top + bottom padding (p-4 = 16px each)
     const availableHeight = containerHeight - verticalPadding;
     const scaleToFitHeight = availableHeight / baseViewport.height;
-    const scaleToFitWidth = (containerWidth - 32) / baseViewport.width; // Horizontal padding
+    // Wide viewers keep room for the comment column (plus the page wrapper padding)
+    const columnReserve = commentsOpen && containerWidth >= COMMENT_COLUMN_MIN_CONTAINER ? COMMENT_COLUMN_WIDTH + 32 : 0;
+    const scaleToFitWidth = (containerWidth - 32 - columnReserve) / baseViewport.width; // Horizontal padding
 
     let finalScale: number;
     if (zoomMode === 'manual') {
@@ -237,7 +273,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
         console.error('Render error:', err);
       }
     }
-  }, [zoomMode, manualZoom, documentId, getCachedPage, cachePage]);
+  }, [zoomMode, manualZoom, commentsOpen, documentId, getCachedPage, cachePage]);
 
   // The backend knows which port it bound; probing could reach another running instance
   const getServerPort = useCallback(async (): Promise<number | null> => {
@@ -568,6 +604,55 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
     );
   }
 
+  const wide = containerWidth >= canvasDimensions.width + 64 + COMMENT_COLUMN_WIDTH;
+  const showColumn = commentsOpen && wide;
+  // A card shows on its own when it is the active (or edited) one, even with the column closed
+  const activeCardVisible = highlights.some(
+    (h) => h.id === editingId || (h.id === activeId && hasComment(h))
+  );
+  const commentsVisible = showColumn || (!wide && floatAll) || activeCardVisible;
+
+  const persistCommentsOpen = (next: boolean) => {
+    if (next === commentsOpen) return;
+    setCommentsOpen(next);
+    setNeedsRender(true);
+    try {
+      window.localStorage.setItem(COMMENTS_OPEN_KEY, String(next));
+    } catch {
+      // storage is only a convenience
+    }
+  };
+
+  const toggleComments = () => {
+    if (editingId) return;
+    if (commentsVisible) {
+      if (wide) persistCommentsOpen(false);
+      setFloatAll(false);
+      activateFromCard(null);
+    } else if (wide) {
+      persistCommentsOpen(true);
+    } else {
+      setFloatAll(true);
+    }
+  };
+
+  const commentColumn = (mode: 'column' | 'overlay') => (
+    <CommentColumn
+      highlights={highlights}
+      currentScale={currentScale}
+      mode={mode}
+      showAll={mode === 'overlay' && !wide && floatAll}
+      activeId={activeId}
+      editingId={editingId}
+      onActivate={activateFromCard}
+      pulse={cardPulse}
+      onStartEdit={startEdit}
+      onSave={saveNote}
+      onCancel={cancelEdit}
+      onDelete={deleteHighlight}
+    />
+  );
+
   return (
     <div className="relative h-full">
       {/* Scrollable canvas area */}
@@ -605,7 +690,10 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
               canvasHeight={canvasDimensions.height}
               currentScale={currentScale}
               toolMode={toolMode}
-              onHighlightClick={setEditingHighlight}
+              onHighlightClick={(h) => startEdit(h.id)}
+              onAnchorActivate={(h) => activateFromAnchor(h.id)}
+              activeId={activeId}
+              anchorPulse={anchorPulse}
               onHighlightDelete={deleteHighlight}
             />
 
@@ -613,8 +701,24 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
             {textSelection && toolMode === 'select' && (
               <SelectionToolbar
                 position={textSelection.position}
-                onHighlight={createFromSelection}
+                onHighlight={() => createFromSelection()}
+                onComment={() => createFromSelection('comment')}
               />
+            )}
+            {!showColumn && (
+              <div
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: Math.max(16, 16 + canvasDimensions.width - COMMENT_COLUMN_WIDTH - 8),
+                  width: COMMENT_COLUMN_WIDTH,
+                  height: canvasDimensions.height,
+                  pointerEvents: 'none',
+                  zIndex: 1000,
+                }}
+              >
+                {commentColumn('overlay')}
+              </div>
             )}
             {/* Selection rectangle during drag */}
             {isSelecting && selectionStart && selectionEnd && (
@@ -643,10 +747,18 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
               </svg>
             )}
           </div>
+          {showColumn && (
+            <div style={{ position: 'relative', width: COMMENT_COLUMN_WIDTH, height: canvasDimensions.height, flexShrink: 0 }}>
+              {commentColumn('column')}
+            </div>
+          )}
         </div>
       </div>
 
+      <CommentsToggle open={commentsVisible} count={countComments(highlights)} onToggle={toggleComments} />
+
       <PDFToolbar
+        trailingInset={showColumn ? COMMENT_COLUMN_WIDTH : 0}
         zoomMode={zoomMode}
         manualZoom={manualZoom}
         onZoomIn={zoomIn}
@@ -654,8 +766,6 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
         onFitPage={fitToPage}
         onFitWidth={fitToWidth}
         onSetZoomLevel={setZoomLevel}
-        toolMode={toolMode}
-        onToggleTool={() => setToolMode(prev => (prev === 'select' ? 'highlight' : 'select'))}
         isBacklinksOpen={isBacklinksPanelOpen}
         onToggleBacklinks={() => setIsBacklinksPanelOpen(!isBacklinksPanelOpen)}
         currentPage={currentPage}
@@ -664,17 +774,6 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
         onNextPage={goToNextPage}
         onGoToPage={goToPage}
       />
-
-      {/* Note Editor Popover */}
-      {editingHighlight && canvasRef.current && (
-        <HighlightNoteEditor
-          highlight={editingHighlight}
-          onClose={() => setEditingHighlight(null)}
-          onSave={saveNote}
-          canvasRect={canvasRef.current.getBoundingClientRect()}
-          currentScale={currentScale}
-        />
-      )}
 
       {/* Backlinks Slide Panel */}
       <BacklinksSlidePanel

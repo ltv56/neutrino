@@ -10,10 +10,12 @@ export interface CardPlacement {
 }
 
 // Active card keeps its anchor, others shift away so nothing overlaps.
+// If the stack would start above minTop, the whole stack moves down (the active card then leaves its anchor).
 export function layoutCards(
   cards: CardInput[],
   gap: number,
   activeId?: string,
+  minTop = -Infinity,
 ): CardPlacement[] {
   const sorted = [...cards].sort((a, b) => a.anchorY - b.anchorY);
   const tops: number[] = new Array(sorted.length);
@@ -32,5 +34,6 @@ export function layoutCards(
     limit = tops[i];
   }
 
-  return sorted.map((card, i) => ({ id: card.id, top: tops[i] }));
+  const shift = sorted.length > 0 ? Math.max(0, minTop - tops[0]) : 0;
+  return sorted.map((card, i) => ({ id: card.id, top: tops[i] + shift }));
 }

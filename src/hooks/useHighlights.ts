@@ -3,11 +3,17 @@ import { highlightService } from '@/services';
 import type { Highlight, HighlightPosition } from '@/types';
 import { mergeLineRects } from '@/lib/highlightGeometry';
 import { DEFAULT_HIGHLIGHT_COLOR, MIN_SELECTION_SIZE } from '@/constants/highlight';
+import { textNodeRects } from '@/components/pdf/selectionRects';
 import type { TextSelectionState } from './useTextSelection';
 
 interface Point {
   x: number;
   y: number;
+}
+
+export interface Pulse {
+  id: string | null;
+  n: number;
 }
 
 interface UseHighlightsOptions {
@@ -30,15 +36,19 @@ export function useHighlights({
   clearTextSelection,
 }: UseHighlightsOptions) {
   const [highlights, setHighlights] = useState<Highlight[]>([]);
-  const [editingHighlight, setEditingHighlight] = useState<Highlight | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  // Bumped on every activation so the other side (card or anchor) can flash to show where the pair is
+  const [cardPulse, setCardPulse] = useState<Pulse>({ id: null, n: 0 });
+  const [anchorPulse, setAnchorPulse] = useState<Pulse>({ id: null, n: 0 });
   const [isSelecting, setIsSelecting] = useState(false);
   const [selectionStart, setSelectionStart] = useState<Point | null>(null);
   const [selectionEnd, setSelectionEnd] = useState<Point | null>(null);
 
-  const loadHighlights = useCallback(async () => {
+  const loadHighlights = useCallback(async (clear = true) => {
     if (!documentId || currentPage < 1) return;
 
-    setHighlights([]);
+    if (clear) setHighlights([]);
 
     try {
       setHighlights(await highlightService.getByPage(documentId, currentPage));
@@ -52,13 +62,14 @@ export function useHighlights({
   }, [loadHighlights]);
 
   const addHighlight = useCallback(
-    async (position: HighlightPosition, content?: string) => {
+    async (position: HighlightPosition, content?: string, kind?: 'comment') => {
       const created = await highlightService.create(
         documentId,
         currentPage,
         position,
         content,
-        DEFAULT_HIGHLIGHT_COLOR
+        kind ? undefined : DEFAULT_HIGHLIGHT_COLOR,
+        kind
       );
       setHighlights((prev) => [...prev, created]);
       window.dispatchEvent(new CustomEvent('highlight-created', {
@@ -69,21 +80,22 @@ export function useHighlights({
           content: created.content,
         },
       }));
+      return created;
     },
     [documentId, currentPage]
   );
 
-  const createFromSelection = useCallback(async () => {
+  const createFromSelection = useCallback(async (kind?: 'comment') => {
     const canvas = canvasRef.current;
     if (!textSelection?.range || !documentId || !canvas) return;
 
-    const rects = textSelection.range.getClientRects();
+    const rects = textNodeRects(textSelection.range);
     if (rects.length === 0) return;
 
     const canvasRect = canvas.getBoundingClientRect();
     // One rect per visual line, in PDF coordinates (scale 1.0)
     const lineRects = mergeLineRects(
-      Array.from(rects).map((r) => ({
+      rects.map((r) => ({
         x: (r.left - canvasRect.left) / currentScale,
         y: (r.top - canvasRect.top) / currentScale,
         width: r.width / currentScale,
@@ -92,7 +104,11 @@ export function useHighlights({
     );
 
     try {
-      await addHighlight({ rects: lineRects }, textSelection.text);
+      const created = await addHighlight({ rects: lineRects }, textSelection.text, kind);
+      if (kind === 'comment') {
+        setActiveId(created.id);
+        setEditingId(created.id);
+      }
       window.getSelection()?.removeAllRanges();
       clearTextSelection();
     } catch (err) {
@@ -160,26 +176,66 @@ export function useHighlights({
     resetDrag();
   }, [toolMode, isSelecting, selectionStart, selectionEnd, documentId, currentScale, addHighlight, resetDrag]);
 
-  const saveNote = useCallback(async (highlightId: string, note: string) => {
-    await highlightService.updateNote(highlightId, note);
-    // Reload to pick up the updated linked_note_id
-    await loadHighlights();
-  }, [loadHighlights]);
-
   const deleteHighlight = useCallback(async (highlight: Highlight) => {
     try {
       if (await highlightService.delete(highlight.id)) {
         setHighlights((prev) => prev.filter((h) => h.id !== highlight.id));
+        setActiveId((id) => (id === highlight.id ? null : id));
+        setEditingId((id) => (id === highlight.id ? null : id));
       }
     } catch (err) {
       console.error('Failed to delete highlight:', err);
     }
   }, []);
 
+  const saveNote = useCallback(async (highlight: Highlight, note: string, linkedNoteId: string | undefined) => {
+    // A comment anchor without text or link has nothing to show, so it goes away
+    if (highlight.metadata?.kind === 'comment' && !note && !linkedNoteId) {
+      await deleteHighlight(highlight);
+      return;
+    }
+    await highlightService.updateNote(highlight.id, note);
+    if (linkedNoteId && linkedNoteId !== highlight.linked_note_id) {
+      await highlightService.linkToNote(highlight.id, linkedNoteId);
+    } else if (!linkedNoteId && highlight.linked_note_id) {
+      await highlightService.unlinkFromNote(highlight.id);
+    }
+    setEditingId(null);
+    await loadHighlights(false);
+  }, [loadHighlights, deleteHighlight]);
+
+  const cancelEdit = useCallback(async (highlight: Highlight) => {
+    setEditingId(null);
+    if (highlight.metadata?.kind === 'comment' && !highlight.note && !highlight.linked_note_id) {
+      await deleteHighlight(highlight);
+    }
+  }, [deleteHighlight]);
+
+  const activateFromAnchor = useCallback((id: string) => {
+    setActiveId(id);
+    setCardPulse((p) => ({ id, n: p.n + 1 }));
+  }, []);
+
+  const activateFromCard = useCallback((id: string | null) => {
+    setActiveId(id);
+    if (id) setAnchorPulse((p) => ({ id, n: p.n + 1 }));
+  }, []);
+
+  const startEdit = useCallback((id: string) => {
+    setActiveId(id);
+    setEditingId(id);
+  }, []);
+
   return {
     highlights,
-    editingHighlight,
-    setEditingHighlight,
+    activeId,
+    cardPulse,
+    anchorPulse,
+    activateFromAnchor,
+    activateFromCard,
+    editingId,
+    startEdit,
+    cancelEdit,
     isSelecting,
     selectionStart,
     selectionEnd,
