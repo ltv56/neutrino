@@ -407,6 +407,11 @@
     background: transparent !important;
   }
 
+  /* While dragging a selection it covers the whole layer, so the pointer never lands in a gap */
+  .textLayer.selecting .endOfContent {
+    top: 0 !important;
+  }
+
   /* Prevent selection artifacts at layer boundaries */
   .textLayer .endOfContent {
     display: block;

@@ -176,6 +176,10 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
 
           await pdfTextLayer.render();
 
+          const endOfContent = window.document.createElement('div');
+          endOfContent.className = 'endOfContent';
+          textLayer.append(endOfContent);
+
           // Set textLayer ready flag
           setIsTextLayerReady(true);
 
@@ -823,26 +827,26 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
       return;
     }
 
+    // While dragging the selection changes on every move; the toolbar only follows once the mouse is released
     const handleSelectionChange = () => {
       const selection = window.getSelection();
-      if (!selection || selection.rangeCount === 0) {
+      if (!selection || selection.rangeCount === 0 || !selection.toString().trim()) {
         setTextSelection(null);
-        return;
       }
+    };
+
+    const showSelectionToolbar = () => {
+      const selection = window.getSelection();
+      if (!selection || selection.rangeCount === 0) return;
 
       const selectedText = selection.toString().trim();
-      if (!selectedText) {
-        setTextSelection(null);
-        return;
-      }
+      if (!selectedText) return;
 
-      // Get selection bounding rect
+      const textLayerElement = textLayerRef.current;
+      if (!textLayerElement || !selection.anchorNode || !textLayerElement.contains(selection.anchorNode)) return;
+
       const range = selection.getRangeAt(0);
       const rect = range.getBoundingClientRect();
-
-      // Position toolbar relative to text layer
-      const textLayerElement = textLayerRef.current;
-      if (!textLayerElement) return;
       const textLayerRect = textLayerElement.getBoundingClientRect();
 
       const position = {
@@ -857,20 +861,34 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
       });
     };
 
-    // Listen for selection changes (use window.document to avoid naming conflict with state variable)
-    window.document.addEventListener('selectionchange', handleSelectionChange);
-
-    // Also listen for mouseup to show toolbar after selection
+    // Same trick as pdf.js: while the button is down, endOfContent covers the layer so the
+    // selection does not jump when the pointer crosses gaps between spans.
     const textLayerElement = textLayerRef.current;
-    const handleMouseUp = () => {
-      handleSelectionChange();
+    const handleMouseDown = () => {
+      setTextSelection(null);
+      if (!textLayerElement.querySelector('.endOfContent')) {
+        const end = window.document.createElement('div');
+        end.className = 'endOfContent';
+        textLayerElement.append(end);
+      }
+      textLayerElement.classList.add('selecting');
     };
-    textLayerElement.addEventListener('mouseup', handleMouseUp);
+    // Released outside the layer still ends the drag, so listen on the window document
+    const handleMouseUp = () => {
+      textLayerElement.classList.remove('selecting');
+      setTimeout(showSelectionToolbar, 0); // the browser finalizes the selection after mouseup
+    };
+
+    // (use window.document to avoid naming conflict with state variable)
+    window.document.addEventListener('selectionchange', handleSelectionChange);
+    textLayerElement.addEventListener('mousedown', handleMouseDown);
+    window.document.addEventListener('mouseup', handleMouseUp);
 
     return () => {
       window.document.removeEventListener('selectionchange', handleSelectionChange);
-      // Safely remove listener (element guaranteed to exist if we got here)
-      textLayerElement.removeEventListener('mouseup', handleMouseUp);
+      textLayerElement.removeEventListener('mousedown', handleMouseDown);
+      window.document.removeEventListener('mouseup', handleMouseUp);
+      textLayerElement.classList.remove('selecting');
     };
   }, [toolMode, currentPage, isTextLayerReady]); // Re-run when page changes or textLayer becomes ready
 
