@@ -24,7 +24,4 @@ const DISPLAY_COLORS: Record<string, string> = {
 export function displayHighlightColor(stored: string): string {
   return DISPLAY_COLORS[stored.toLowerCase()] ?? stored;
 }
-export const DEFAULT_HIGHLIGHT_OPACITY = 1;
 
-// Minimum selection size to avoid accidental clicks (in pixels)
-export const MIN_SELECTION_SIZE = 5;

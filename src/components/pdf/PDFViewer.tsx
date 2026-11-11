@@ -16,7 +16,6 @@ import CommentsToggle from './CommentsToggle';
 import { countComments, hasComment } from '@/lib/comments';
 import BacklinksSlidePanel from '@/components/links/BacklinksSlidePanel';
 import SelectionToolbar from './SelectionToolbar';
-import { DEFAULT_HIGHLIGHT_COLOR, DEFAULT_HIGHLIGHT_OPACITY } from '@/constants/highlight';
 import { log } from '../../lib/logger';
 
 // Configure PDF.js worker - use local worker from node_modules
@@ -68,8 +67,6 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
   const [canvasDimensions, setCanvasDimensions] = useState({ width: 0, height: 0 });
   const [currentScale, setCurrentScale] = useState(1.0); // Track current viewport scale
   const [isBacklinksPanelOpen, setIsBacklinksPanelOpen] = useState(false);
-  // The drag-rectangle mode has no control for now; the vertical tool bar will bring it back
-  const [toolMode] = useState<'select' | 'highlight'>('select');
   const [isTextLayerReady, setIsTextLayerReady] = useState(false);
   const [commentsOpen, setCommentsOpen] = useState(() => {
     try {
@@ -96,7 +93,6 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
 
   const { textSelection, clearTextSelection } = useTextSelection({
     textLayerRef,
-    enabled: toolMode === 'select',
     currentPage,
     isTextLayerReady,
   });
@@ -111,12 +107,6 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
     editingId,
     startEdit,
     cancelEdit,
-    isSelecting,
-    selectionStart,
-    selectionEnd,
-    handleMouseDown,
-    handleMouseMove,
-    handleMouseUp,
     createFromSelection,
     saveNote,
     deleteHighlight,
@@ -125,7 +115,6 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
     currentPage,
     currentScale,
     canvasRef,
-    toolMode,
     textSelection,
     clearTextSelection,
   });
@@ -662,13 +651,9 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
             style={{
               position: 'relative',
               display: 'inline-block',
-              cursor: toolMode === 'highlight' ? 'crosshair' : 'default',
               padding: '0 16px',
               margin: '0 auto'
             }}
-            onMouseDown={handleMouseDown}
-            onMouseMove={handleMouseMove}
-            onMouseUp={handleMouseUp}
           >
             <canvas
               ref={canvasRef}
@@ -681,7 +666,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
             {/* Text layer for text selection */}
             <div
               ref={textLayerRef}
-              className={`textLayer ${toolMode === 'select' ? 'text-selectable' : 'text-disabled'}`}
+              className="textLayer text-selectable"
             />
             {/* Highlight overlay */}
             <HighlightOverlay
@@ -689,7 +674,6 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
               canvasWidth={canvasDimensions.width}
               canvasHeight={canvasDimensions.height}
               currentScale={currentScale}
-              toolMode={toolMode}
               onHighlightClick={(h) => startEdit(h.id)}
               onAnchorActivate={(h) => activateFromAnchor(h.id)}
               activeId={activeId}
@@ -698,7 +682,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
             />
 
             {/* Text selection toolbar */}
-            {textSelection && toolMode === 'select' && (
+            {textSelection && (
               <SelectionToolbar
                 position={textSelection.position}
                 onHighlight={() => createFromSelection()}
@@ -719,32 +703,6 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
               >
                 {commentColumn('overlay')}
               </div>
-            )}
-            {/* Selection rectangle during drag */}
-            {isSelecting && selectionStart && selectionEnd && (
-              <svg
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  width: canvasDimensions.width,
-                  height: canvasDimensions.height,
-                  pointerEvents: 'none'
-                }}
-                viewBox={`0 0 ${canvasDimensions.width} ${canvasDimensions.height}`}
-              >
-                <rect
-                  x={Math.min(selectionStart.x, selectionEnd.x)}
-                  y={Math.min(selectionStart.y, selectionEnd.y)}
-                  width={Math.abs(selectionEnd.x - selectionStart.x)}
-                  height={Math.abs(selectionEnd.y - selectionStart.y)}
-                  fill={DEFAULT_HIGHLIGHT_COLOR}
-                  opacity={DEFAULT_HIGHLIGHT_OPACITY}
-                  stroke={DEFAULT_HIGHLIGHT_COLOR}
-                  strokeWidth={2}
-                  style={{ mixBlendMode: 'multiply' }}
-                />
-              </svg>
             )}
           </div>
           {showColumn && (

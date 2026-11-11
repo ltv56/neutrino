@@ -83,7 +83,6 @@ const HighlightSandbox: React.FC = () => (
         canvasWidth={PAGE.width * SCALE}
         canvasHeight={PAGE.height * SCALE}
         currentScale={SCALE}
-        toolMode="select"
         onHighlightClick={() => {}}
         onHighlightDelete={() => {}}
       />

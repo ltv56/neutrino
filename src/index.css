@@ -399,12 +399,6 @@
     user-select: text !important;
   }
 
-  /* Disable text selection in highlight mode */
-  .textLayer.text-disabled {
-    pointer-events: none !important;
-    user-select: none !important;
-  }
-
   .textLayer ::selection {
     background: rgba(0, 102, 204, 0.85) !important; /* Blue selection highlight - very dark for better visibility */
     color: transparent !important;
