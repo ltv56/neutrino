@@ -9,7 +9,6 @@ export interface TextSelectionState {
 
 interface UseTextSelectionOptions {
   textLayerRef: RefObject<HTMLDivElement | null>;
-  enabled: boolean;
   currentPage: number;
   isTextLayerReady: boolean;
 }
@@ -21,18 +20,12 @@ interface UseTextSelectionResult {
 
 export function useTextSelection({
   textLayerRef,
-  enabled,
   currentPage,
   isTextLayerReady,
 }: UseTextSelectionOptions): UseTextSelectionResult {
   const [textSelection, setTextSelection] = useState<TextSelectionState | null>(null);
 
   useEffect(() => {
-    if (!enabled) {
-      setTextSelection(null);
-      return;
-    }
-
     const textLayerElement = textLayerRef.current;
     if (!textLayerElement) return;
 
@@ -98,7 +91,7 @@ export function useTextSelection({
       window.document.removeEventListener('mouseup', handleMouseUp);
       textLayerElement.classList.remove('selecting');
     };
-  }, [enabled, currentPage, isTextLayerReady, textLayerRef]);
+  }, [currentPage, isTextLayerReady, textLayerRef]);
 
   return { textSelection, clearTextSelection: () => setTextSelection(null) };
 }

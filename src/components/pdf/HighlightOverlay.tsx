@@ -12,7 +12,6 @@ interface HighlightOverlayProps {
   canvasWidth: number;
   canvasHeight: number;
   currentScale: number; // Current viewport scale for coordinate conversion
-  toolMode: 'select' | 'highlight'; // Current tool mode affects pointer events
   onHighlightClick?: (highlight: Highlight) => void;
   onHighlightDelete?: (highlight: Highlight) => void;
   onAnchorActivate?: (highlight: Highlight) => void; // marker or commented text clicked
@@ -45,7 +44,6 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
   canvasWidth,
   canvasHeight,
   currentScale,
-  toolMode,
   onHighlightClick,
   onHighlightDelete,
   onAnchorActivate,
@@ -61,8 +59,8 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
   const [flashId, setFlashId] = useState<string | null>(null);
   // Highlights with a comment get their Edit/Delete beside the margin marker, plain ones above the text
   const [hoverFromMarker, setHoverFromMarker] = useState(false);
-  const latest = useRef({ activeId, onAnchorActivate, toolMode });
-  latest.current = { activeId, onAnchorActivate, toolMode };
+  const latest = useRef({ activeId, onAnchorActivate });
+  latest.current = { activeId, onAnchorActivate };
 
   useEffect(() => {
     if (!anchorPulse?.id) return;
@@ -147,7 +145,6 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
     };
     // Overlapping comments: a click picks the most specific one, the next click on the same spot the wider one
     const onClick = (e: MouseEvent) => {
-      if (latest.current.toolMode !== 'select') return;
       if ((e.target as Element).closest('[role="toolbar"],[data-comment-card]')) return;
       const selection = window.getSelection();
       if (selection && !selection.isCollapsed) return;
@@ -239,19 +236,6 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
                     height={rect.height}
                     rx={2}
                     fill={commentOnly ? 'transparent' : color}
-                    style={{
-                      pointerEvents: toolMode === 'select' ? 'none' : 'auto',
-                      cursor: toolMode === 'select' ? 'default' : 'pointer',
-                    }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onHighlightClick?.(highlight);
-                    }}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      onHighlightDelete?.(highlight);
-                    }}
                   />
                 ))}
               </g>

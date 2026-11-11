@@ -2,14 +2,9 @@ import { useCallback, useEffect, useState, type RefObject } from 'react';
 import { highlightService } from '@/services';
 import type { Highlight, HighlightPosition } from '@/types';
 import { mergeLineRects } from '@/lib/highlightGeometry';
-import { DEFAULT_HIGHLIGHT_COLOR, MIN_SELECTION_SIZE } from '@/constants/highlight';
+import { DEFAULT_HIGHLIGHT_COLOR } from '@/constants/highlight';
 import { textNodeRects } from '@/components/pdf/selectionRects';
 import type { TextSelectionState } from './useTextSelection';
-
-interface Point {
-  x: number;
-  y: number;
-}
 
 export interface Pulse {
   id: string | null;
@@ -21,7 +16,6 @@ interface UseHighlightsOptions {
   currentPage: number;
   currentScale: number;
   canvasRef: RefObject<HTMLCanvasElement | null>;
-  toolMode: 'select' | 'highlight';
   textSelection: TextSelectionState | null;
   clearTextSelection: () => void;
 }
@@ -31,7 +25,6 @@ export function useHighlights({
   currentPage,
   currentScale,
   canvasRef,
-  toolMode,
   textSelection,
   clearTextSelection,
 }: UseHighlightsOptions) {
@@ -41,9 +34,6 @@ export function useHighlights({
   // Bumped on every activation so the other side (card or anchor) can flash to show where the pair is
   const [cardPulse, setCardPulse] = useState<Pulse>({ id: null, n: 0 });
   const [anchorPulse, setAnchorPulse] = useState<Pulse>({ id: null, n: 0 });
-  const [isSelecting, setIsSelecting] = useState(false);
-  const [selectionStart, setSelectionStart] = useState<Point | null>(null);
-  const [selectionEnd, setSelectionEnd] = useState<Point | null>(null);
 
   const loadHighlights = useCallback(async (clear = true) => {
     if (!documentId || currentPage < 1) return;
@@ -116,66 +106,6 @@ export function useHighlights({
     }
   }, [textSelection, documentId, canvasRef, currentScale, addHighlight, clearTextSelection]);
 
-  const toCanvasPoint = useCallback(
-    (e: React.MouseEvent<HTMLDivElement>): Point | null => {
-      const canvas = canvasRef.current;
-      if (!canvas) return null;
-      const canvasRect = canvas.getBoundingClientRect();
-      return { x: e.clientX - canvasRect.left, y: e.clientY - canvasRect.top };
-    },
-    [canvasRef]
-  );
-
-  const resetDrag = useCallback(() => {
-    setIsSelecting(false);
-    setSelectionStart(null);
-    setSelectionEnd(null);
-  }, []);
-
-  const handleMouseDown = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
-    if (toolMode !== 'highlight') return;
-    const point = toCanvasPoint(e);
-    if (!point) return;
-    setIsSelecting(true);
-    setSelectionStart(point);
-    setSelectionEnd(point);
-  }, [toolMode, toCanvasPoint]);
-
-  const handleMouseMove = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
-    if (!isSelecting) return;
-    const point = toCanvasPoint(e);
-    if (point) setSelectionEnd(point);
-  }, [isSelecting, toCanvasPoint]);
-
-  const handleMouseUp = useCallback(async () => {
-    if (toolMode !== 'highlight' || !isSelecting || !selectionStart || !selectionEnd || !documentId) {
-      resetDrag();
-      return;
-    }
-
-    const width = Math.abs(selectionEnd.x - selectionStart.x);
-    const height = Math.abs(selectionEnd.y - selectionStart.y);
-    if (width < MIN_SELECTION_SIZE || height < MIN_SELECTION_SIZE) {
-      resetDrag();
-      return;
-    }
-
-    // PDF coordinates (scale 1.0) so highlights survive zooming
-    const position: HighlightPosition = {
-      x: Math.min(selectionStart.x, selectionEnd.x) / currentScale,
-      y: Math.min(selectionStart.y, selectionEnd.y) / currentScale,
-      width: width / currentScale,
-      height: height / currentScale,
-    };
-
-    try {
-      await addHighlight(position);
-    } catch (err) {
-      console.error('Failed to create highlight:', err);
-    }
-    resetDrag();
-  }, [toolMode, isSelecting, selectionStart, selectionEnd, documentId, currentScale, addHighlight, resetDrag]);
-
   const deleteHighlight = useCallback(async (highlight: Highlight) => {
     try {
       if (await highlightService.delete(highlight.id)) {
@@ -236,12 +166,6 @@ export function useHighlights({
     editingId,
     startEdit,
     cancelEdit,
-    isSelecting,
-    selectionStart,
-    selectionEnd,
-    handleMouseDown,
-    handleMouseMove,
-    handleMouseUp,
     createFromSelection,
     saveNote,
     deleteHighlight,

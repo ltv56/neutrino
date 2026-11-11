@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import DatabaseTest from './DatabaseTest';
 import DatabaseDebug from './DatabaseDebug';
 import PDFImportTest from './PDFImportTest';
@@ -12,13 +12,26 @@ import TimeTrackingDebug from './TimeTrackingDebug';
 import SnapshotDebug from './SnapshotDebug';
 import AIContextDebug from './AIContextDebug';
 import ConceptsDebug from './ConceptsDebug';
-import { Bug } from 'lucide-react';
 
 type DebugOption = 'database' | 'pdf' | 'notes' | 'integrity' | 'vault' | 'fts' | 'context' | 'clipboard' | 'ai' | 'time' | 'snapshot' | 'aicontext' | 'concepts' | null;
 
 const DebugOverlay = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [activeOption, setActiveOption] = useState<DebugOption>(null);
+
+  // Dev only (mounted behind import.meta.env.DEV): Ctrl+Shift+D toggles the tool grid
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        setIsOpen((open) => !open);
+      } else if (e.key === 'Escape') {
+        setIsOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const debugOptions = [
     { id: 'aicontext' as const, label: '🎨 AI Context', description: 'Full AI context + prompt' },
@@ -71,18 +84,9 @@ const DebugOverlay = () => {
 
   return (
     <>
-      {/* Floating debug button */}
-      <button
-        onClick={() => setIsOpen(!isOpen)}
-        className="fixed bottom-4 right-4 bg-gray-600 hover:bg-gray-700 text-white rounded-full w-12 h-12 flex items-center justify-center shadow-xl drop-shadow-lg z-50 transition-colors"
-        title="Debug Tools"
-      >
-        <Bug size={20} />
-      </button>
-
       {/* Main debug overlay - Grid layout */}
       {isOpen && !activeOption && (
-        <div className="fixed bottom-20 right-4 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-xl p-3 w-56 z-50">
+        <div className="fixed bottom-4 right-4 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-xl p-3 w-56 z-50">
           <div className="flex justify-between items-center mb-3">
             <h3 className="font-semibold text-sm text-gray-900 dark:text-white">Debug</h3>
             <button
