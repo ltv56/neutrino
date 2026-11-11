@@ -33,10 +33,10 @@
 }
 
 .tabbar-focused .tab-active {
-  --curve-stroke: var(--accent);
-  border-top-color: var(--accent);
-  border-left-color: var(--accent);
-  border-right-color: var(--accent);
+  --curve-stroke: var(--pane-focus);
+  border-top-color: var(--pane-focus);
+  border-left-color: var(--pane-focus);
+  border-right-color: var(--pane-focus);
 }
 
 .tab-active .tab-curve-left,

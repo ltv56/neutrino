@@ -86,7 +86,7 @@ const MainContent: React.FC<MainContentProps> = ({ activeTab, isFocused = true }
         borderRadius: '8px',
         borderWidth: '1px',
         borderStyle: 'solid',
-        borderColor: isFocused ? 'var(--accent)' : 'var(--border-light)',
+        borderColor: isFocused ? 'var(--pane-focus)' : 'var(--border-light)',
       }}
     >
       <div className="flex-1 min-h-0">
