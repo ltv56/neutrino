@@ -7,6 +7,7 @@ import type { Document, Highlight, HighlightPosition, HighlightRect } from '@/ty
 import { usePDFCache } from '@/contexts';
 import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Maximize2, Link2, Highlighter, MousePointer2 } from 'lucide-react';
 import HighlightOverlay from './HighlightOverlay';
+import { mergeLineRects } from '@/lib/highlightGeometry';
 import HighlightNoteEditor from './HighlightNoteEditor';
 import BacklinksSlidePanel from '@/components/links/BacklinksSlidePanel';
 import SelectionToolbar from './SelectionToolbar';
@@ -669,52 +670,21 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
       const maxX = Math.max(...Array.from(rects).map(r => r.right));
       const maxY = lastRect.bottom;
 
-      // Group rects by line (Y position) for accurate multi-line highlighting
-      const lineGroups = new Map<number, DOMRect[]>();
-      const yTolerance = 2; // Pixels tolerance for same line
-
-      for (const rect of Array.from(rects)) {
-        let foundGroup = false;
-        for (const [groupY, group] of lineGroups.entries()) {
-          if (Math.abs(rect.top - groupY) < yTolerance) {
-            group.push(rect);
-            foundGroup = true;
-            break;
-          }
-        }
-        if (!foundGroup) {
-          lineGroups.set(rect.top, [rect]);
-        }
-      }
-
-      // Create rectangle for each line
-      const highlightRects: HighlightRect[] = [];
-      for (const group of lineGroups.values()) {
-        const minX = Math.min(...group.map(r => r.left));
-        const maxX = Math.max(...group.map(r => r.right));
-        const minY = Math.min(...group.map(r => r.top));
-        const maxY = Math.max(...group.map(r => r.bottom));
-
-        // Convert to canvas coordinates (relative to canvas)
-        const canvasX = minX - canvasRect.left;
-        const canvasY = minY - canvasRect.top;
-        const canvasWidth = maxX - minX;
-        const canvasHeight = maxY - minY;
-
-        // Convert to PDF coordinates (scale 1.0)
-        highlightRects.push({
-          x: canvasX / currentScale,
-          y: canvasY / currentScale,
-          width: canvasWidth / currentScale,
-          height: canvasHeight / currentScale,
-        });
-      }
+      // One rect per visual line, in PDF coordinates (scale 1.0)
+      const highlightRects: HighlightRect[] = mergeLineRects(
+        Array.from(rects).map((r) => ({
+          x: (r.left - canvasRect.left) / currentScale,
+          y: (r.top - canvasRect.top) / currentScale,
+          width: r.width / currentScale,
+          height: r.height / currentScale,
+        }))
+      );
 
       log.debug('[PDFViewer] Creating highlight from selection:', {
         selectedText: textSelection.text.substring(0, 50) + '...',
         textLength: textSelection.text.length,
         totalRects: rects.length,
-        linesCount: lineGroups.size,
+        linesCount: highlightRects.length,
         highlightRects,
         scale: currentScale
       });
