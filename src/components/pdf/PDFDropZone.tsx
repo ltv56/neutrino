@@ -3,7 +3,8 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { Upload, FileText, AlertCircle } from 'lucide-react';
 import { open } from '@tauri-apps/plugin-dialog';
 import type { Document } from '@/types';
-import { documentService } from '@/services';
+import { documentService, alreadyInLibraryMessage } from '@/services';
+import { useToast } from '@/contexts/ToastContext';
 
 interface PDFDropZoneProps {
   sessionId?: string;
@@ -16,6 +17,7 @@ export const PDFDropZone: React.FC<PDFDropZoneProps> = ({
   onPDFImported,
   className = '',
 }) => {
+  const toast = useToast();
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,28 +43,18 @@ export const PDFDropZone: React.FC<PDFDropZoneProps> = ({
         const fileName = sourcePath.split(/[\\/]/).pop() || 'document.pdf';
 
         try {
-          // Complete import workflow: file + metadata + database + duplicate check
-          const { document } = await documentService.importPDF(
-            sourcePath,
-            sessionId || null
-          );
+          const outcome = await documentService.importPDF(sourcePath, sessionId || null);
 
-          imported.push(fileName);
+          if (outcome.created) imported.push(fileName);
+          else toast.info(alreadyInLibraryMessage(outcome));
 
           // Callback
           if (onPDFImported) {
-            onPDFImported(document);
+            onPDFImported(outcome.document);
           }
         } catch (err) {
-          const errorMessage = String(err);
           console.error(`Failed to import ${fileName}:`, err);
-
-          // Show user-friendly error for duplicates
-          if (errorMessage.includes('Duplicate document')) {
-            setError(`Duplicate file: ${fileName} already exists in database`);
-          } else {
-            setError(`Failed to import ${fileName}: ${errorMessage}`);
-          }
+          setError(`Failed to import ${fileName}: ${String(err)}`);
         }
       }
 
@@ -78,7 +70,7 @@ export const PDFDropZone: React.FC<PDFDropZoneProps> = ({
     } finally {
       setIsUploading(false);
     }
-  }, [sessionId, onPDFImported]);
+  }, [sessionId, onPDFImported, toast]);
 
   // Tauri drag & drop event listener
   useEffect(() => {

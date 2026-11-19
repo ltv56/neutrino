@@ -64,11 +64,4 @@ export const pdfService = {
       filters: [{ name: 'PDF', extensions: ['pdf'] }],
     });
   },
-
-  /**
-   * Get filename from path
-   */
-  getFileName(path: string): string {
-    return path.split(/[\\/]/).pop() || 'document.pdf';
-  },
 };

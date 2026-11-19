@@ -1,4 +1,5 @@
 use crate::database::{Database, models};
+use crate::documents::{import::{self, ImportOutcome}, storage};
 
 #[tauri::command]
 pub async fn create_document(
@@ -42,14 +43,17 @@ pub async fn get_document_hash(
 }
 
 #[tauri::command]
-pub async fn check_duplicate_document(
+pub async fn import_document(
+    app: tauri::AppHandle,
     database: tauri::State<'_, Database>,
-    title: String,
-) -> Result<Vec<models::Document>, String> {
-    database.documents()
-        .find_by_title(&title)
-        .await
-        .map_err(|e| e.to_string())
+    source_path: String,
+    session_id: Option<String>,
+) -> Result<ImportOutcome, String> {
+    let docs_dir = storage::data_dir(&app)?.join("documents");
+    let session_id = session_id
+        .map(|s| uuid::Uuid::parse_str(&s).map_err(|e| e.to_string()))
+        .transpose()?;
+    import::import_pdf(&database, &docs_dir, std::path::Path::new(&source_path), session_id).await
 }
 
 #[tauri::command]

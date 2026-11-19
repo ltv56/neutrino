@@ -279,7 +279,7 @@ pub fn run() {
 
             // ========== Document Management ==========
             commands::create_document,
-            commands::check_duplicate_document,
+            commands::import_document,
             commands::delete_all_documents,
             commands::delete_document,
             commands::get_all_documents,
@@ -403,7 +403,11 @@ pub fn run() {
                 database::Database::new(&database_url).await
                     .expect("Failed to initialize database")
             });
+            let backfill_db = db.clone();
             app.manage(db);
+            tauri::async_runtime::spawn(async move {
+                documents::import::backfill_hashes(&backfill_db).await;
+            });
             log::info!("[Setup] Database initialized in {}ms", db_start.elapsed().as_millis());
 
             // Start HTTP server for PDF streaming

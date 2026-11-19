@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { FolderOpen, FileText, Upload, FolderPlus, ArrowUpDown, ChevronUp, ChevronDown, Check, Trash2 } from 'lucide-react';
-import { documentService, pdfService } from '@/services';
+import { documentService, pdfService, alreadyInLibraryMessage } from '@/services';
 import { useToast } from '@/contexts/ToastContext';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import Tooltip from '@/components/common/Tooltip';
@@ -65,11 +65,12 @@ const VaultPanel: React.FC<VaultPanelProps> = ({ onOpenDocument, isDraggingFiles
       }
 
       // Import PDF without session (vault-first approach)
-      await documentService.importPDF(selected, undefined);
+      const outcome = await documentService.importPDF(selected, undefined);
 
       // Reload documents to show the new import
       await loadDocuments();
-      toast.success('PDF imported successfully');
+      if (outcome.created) toast.success('PDF imported successfully');
+      else toast.info(alreadyInLibraryMessage(outcome));
     } catch (error) {
       console.error('Failed to import PDF:', error);
       const errorMessage = error instanceof Error ? error.message : String(error);

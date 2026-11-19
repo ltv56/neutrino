@@ -5,5 +5,6 @@
 /// - Format-specific handlers (PDF, EPUB, etc.)
 /// - Document metadata extraction
 
+pub mod import;
 pub mod storage;
 pub mod pdf;

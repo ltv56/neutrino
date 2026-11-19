@@ -3,7 +3,7 @@
 /// Handles file I/O operations for all document types.
 /// This is a generic layer that works with any file format.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 use serde::{Serialize, Deserialize};
 
@@ -35,6 +35,21 @@ pub fn get_app_directories(app: &AppHandle) -> Result<AppDirectories, String> {
     })
 }
 
+/// `<dir>/<uuid>_<stem>.<ext>`: the uuid keeps equal names from colliding
+pub fn unique_pdf_path(dir: &Path, file_name: &str) -> PathBuf {
+    let extension = Path::new(file_name)
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("pdf");
+
+    let name_without_ext = Path::new(file_name)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("document");
+
+    dir.join(format!("{}_{}.{}", uuid::Uuid::new_v4(), name_without_ext, extension))
+}
+
 /// Save PDF file to app storage
 pub fn save_pdf_file(
     app: &AppHandle,
@@ -49,21 +64,7 @@ pub fn save_pdf_file(
     std::fs::create_dir_all(&documents_dir)
         .map_err(|e| format!("Failed to create documents directory: {}", e))?;
 
-    // Generate unique filename with UUID
-    let uuid = uuid::Uuid::new_v4();
-    let extension = std::path::Path::new(&file_name)
-        .extension()
-        .and_then(|s| s.to_str())
-        .unwrap_or("pdf");
-
-    // Sanitize filename (remove extension)
-    let name_without_ext = std::path::Path::new(&file_name)
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("document");
-
-    let unique_name = format!("{}_{}.{}", uuid, name_without_ext, extension);
-    let file_path = documents_dir.join(&unique_name);
+    let file_path = unique_pdf_path(&documents_dir, &file_name);
 
     // Get file size
     let size = file_data.len() as u64;
