@@ -6,8 +6,8 @@ import Sidebar from './Sidebar';
 import CommandPalette from '@/components/ui/CommandPalette';
 import DebugOverlay from '@/components/debug/DebugOverlay';
 import { ROUTES, SEARCH_CONTEXTS } from '@/constants/routes';
-import type { SidebarTab } from '@/constants/sidebar';
 import { useEdgeDetection, useSidebarMode, useSessionsContext } from '@/hooks';
+import { isSidebarInputFocused } from '@/hooks/useEdgeDetection';
 import { useToast } from '@/contexts/ToastContext';
 import { documentService, alreadyInLibraryMessage } from '@/services';
 import { SessionForm } from '@/components/sessions/SessionForm';
@@ -28,16 +28,13 @@ const Layout: React.FC = () => {
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [showSessionForm, setShowSessionForm] = useState(false);
   const [splitViewOpen, setSplitViewOpen] = useState(false);
-  const [isVaultOpen, setIsVaultOpen] = useState(false);
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
 
   // Sidebar mode management
   const {
     sidebarMode,
     sidebarVisible,
-    activeRibbonTab,
     handleTogglePin,
-    handleRibbonClick,
     setSidebarVisible,
   } = useSidebarMode();
 
@@ -45,16 +42,8 @@ const Layout: React.FC = () => {
   const { scheduleSidebarHide, cancelSidebarHide } = useEdgeDetection({
     sidebarMode,
     sidebarVisible,
-    activeRibbonTab,
     setSidebarVisible,
   });
-
-  // Ribbon icon hover handler
-  const handleRibbonHover = (tab: SidebarTab) => {
-    if (sidebarMode === 'floating' && activeRibbonTab === tab) {
-      cancelSidebarHide();
-    }
-  };
 
   // Handlers that dispatch events to WorkspacePage
   const openDocumentTab = (documentId: string, title: string) => {
@@ -88,36 +77,33 @@ const Layout: React.FC = () => {
           setSplitViewOpen(false);
         } else if (commandPaletteOpen) {
           setCommandPaletteOpen(false);
+        } else if (
+          sidebarMode === 'floating' &&
+          sidebarVisible &&
+          !isSidebarInputFocused() &&
+          // A modal dialog owns Escape.
+          document.querySelector('[aria-modal="true"]') === null
+        ) {
+          setSidebarVisible(false);
         }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [splitViewOpen, commandPaletteOpen]);
+  }, [splitViewOpen, commandPaletteOpen, sidebarMode, sidebarVisible, setSidebarVisible]);
 
-  // Listen for vault open request (from drag & drop)
   useEffect(() => {
-    const handleVaultOpenRequest = () => {
-      if (!isVaultOpen) {
-        setIsVaultOpen(true);
-      }
-    };
-
     const handleCommandPaletteToggle = () => {
       setCommandPaletteOpen(prev => !prev);
     };
 
-    window.addEventListener('vault:request-open', handleVaultOpenRequest);
     window.addEventListener('command-palette:toggle', handleCommandPaletteToggle);
-    return () => {
-      window.removeEventListener('vault:request-open', handleVaultOpenRequest);
-      window.removeEventListener('command-palette:toggle', handleCommandPaletteToggle);
-    };
-  }, [isVaultOpen]);
+    return () => window.removeEventListener('command-palette:toggle', handleCommandPaletteToggle);
+  }, []);
 
 
-  // Global Tauri drag & drop listener (handles file import + auto-open vault)
+  // Global Tauri drag & drop listener (handles file import; the sidebar opens the Library while dragging)
   useEffect(() => {
     // Prevent concurrent setup (handles React StrictMode double mount)
     if (setupInProgress) {
@@ -179,9 +165,6 @@ const Layout: React.FC = () => {
           if (payload.type === 'enter' || payload.type === 'over') {
             if (hasFiles) {
               setIsDraggingFiles(true);
-              if (!isVaultOpen) {
-                setIsVaultOpen(true);
-              }
             }
           } else if (payload.type === 'drop') {
             if (hasFiles && payload.paths) {
@@ -242,22 +225,16 @@ const Layout: React.FC = () => {
         onCreateSession={() => setShowSessionForm(true)}
       />
       <div className="flex flex-1 overflow-hidden">
-        {/* Sidebar (includes Vault + Session panels) - Always visible */}
+        {/* Sidebar (session list + Library) - Always visible */}
         <Sidebar
           mode={sidebarMode}
           isVisible={sidebarVisible}
-          activeTab={activeRibbonTab}
           onTogglePin={handleTogglePin}
-          onTabClick={handleRibbonClick}
-          onTabHover={handleRibbonHover}
           onMouseEnter={handleSidebarEnter}
           onMouseLeave={handleSidebarLeave}
           onIndicatorClick={handleIndicatorClick}
-          isVaultOpen={isVaultOpen}
-          onToggleVault={() => setIsVaultOpen(!isVaultOpen)}
           onOpenDocument={openDocumentTab}
           onNoteSelect={openNoteTab}
-          onCreateNote={createNewNote}
           isDraggingFiles={isDraggingFiles}
         />
 
@@ -276,7 +253,6 @@ const Layout: React.FC = () => {
           ) : (
             // Workspace Page
             <WorkspacePage
-              isVaultOpen={isVaultOpen}
               splitViewOpen={splitViewOpen}
               onSplitViewChange={setSplitViewOpen}
             />

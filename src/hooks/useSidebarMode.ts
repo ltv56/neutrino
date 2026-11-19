@@ -1,23 +1,19 @@
 import { useState, useEffect } from 'react';
-import type { SidebarTab } from '@/constants/sidebar';
 
 interface UseSidebarModeReturn {
   sidebarMode: 'floating' | 'pinned';
   sidebarVisible: boolean;
-  activeRibbonTab: SidebarTab;
   handleTogglePin: () => void;
-  handleRibbonClick: (tab: SidebarTab) => void;
   setSidebarVisible: (visible: boolean) => void;
 }
 
 /**
- * Custom hook to manage sidebar mode, visibility, and active tab
+ * Custom hook to manage sidebar mode, and visibility
  * Handles pin/unpin transitions with smooth animations
  */
 export const useSidebarMode = (): UseSidebarModeReturn => {
   const [sidebarMode, setSidebarMode] = useState<'floating' | 'pinned'>('floating');
   const [sidebarVisible, setSidebarVisible] = useState(false);
-  const [activeRibbonTab, setActiveRibbonTab] = useState<SidebarTab>('documents');
 
   // Load saved sidebar mode on mount
   useEffect(() => {
@@ -27,18 +23,6 @@ export const useSidebarMode = (): UseSidebarModeReturn => {
       if (savedMode === 'pinned') setSidebarVisible(true);
     }
   }, []);
-
-  // Ribbon icon click handler
-  const handleRibbonClick = (tab: SidebarTab) => {
-    if (activeRibbonTab === tab) {
-      // Same tab clicked - toggle visibility
-      setSidebarVisible(!sidebarVisible);
-    } else {
-      // Different tab - switch and show
-      setActiveRibbonTab(tab);
-      setSidebarVisible(true);
-    }
-  };
 
   // Pin/Unpin toggle with smooth animation
   const handleTogglePin = () => {
@@ -58,9 +42,7 @@ export const useSidebarMode = (): UseSidebarModeReturn => {
   return {
     sidebarMode,
     sidebarVisible,
-    activeRibbonTab,
     handleTogglePin,
-    handleRibbonClick,
     setSidebarVisible,
   };
 };

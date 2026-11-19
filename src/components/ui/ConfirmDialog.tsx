@@ -106,15 +106,6 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
       onClick={dismissible ? onCancel : undefined}
     >
       <style>{`
-        @keyframes fadeIn {
-          from {
-            opacity: 0;
-          }
-          to {
-            opacity: 1;
-          }
-        }
-
         @keyframes slideUp {
           from {
             opacity: 0;
@@ -128,6 +119,8 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
       `}</style>
 
       <div
+        role="dialog"
+        aria-modal="true"
         className="rounded-lg shadow-xl mx-4"
         style={{
           backgroundColor: 'var(--bg-secondary)',
