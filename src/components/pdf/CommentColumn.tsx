@@ -98,9 +98,19 @@ const CommentColumn: React.FC<CommentColumnProps> = ({
       if ((e.target as Element).closest('[data-comment-card]')) return;
       onActivate(null);
     };
+    // Esc closes the open card; preventDefault tells the layout not to close the split view as well
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || editingId || !activeId) return;
+      e.preventDefault();
+      onActivate(null);
+    };
     document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
-  }, [editingId, onActivate]);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [editingId, activeId, onActivate]);
 
   return (
     <>

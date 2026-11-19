@@ -152,6 +152,7 @@ const CommentCard: React.FC<CommentCardProps> = ({
                 e.preventDefault();
                 save();
               } else if (e.key === 'Escape') {
+                e.preventDefault();
                 onCancel();
               }
             }}
