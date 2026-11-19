@@ -32,6 +32,32 @@ impl DocumentRepository {
         Ok(row.and_then(|(h,)| h))
     }
 
+    pub async fn find_by_hash(&self, hash: &str) -> DbResult<Option<Document>> {
+        let row: Option<(String,)> = sqlx::query_as("SELECT id FROM documents WHERE doc_hash = ? LIMIT 1")
+            .bind(hash)
+            .fetch_optional(&*self.pool)
+            .await?;
+        let Some((id,)) = row else {
+            return Ok(None);
+        };
+        let id = Uuid::parse_str(&id).map_err(|_| DatabaseError::InvalidUuid { value: id.clone() })?;
+        self.find_by_id(id).await
+    }
+
+    /// Documents stored before migration 013, as (id, file_path)
+    pub async fn ids_without_hash(&self) -> DbResult<Vec<(Uuid, String)>> {
+        let rows: Vec<(String, String)> = sqlx::query_as("SELECT id, file_path FROM documents WHERE doc_hash IS NULL")
+            .fetch_all(&*self.pool)
+            .await?;
+        rows.into_iter()
+            .map(|(id, path)| {
+                Uuid::parse_str(&id)
+                    .map(|u| (u, path))
+                    .map_err(|_| DatabaseError::InvalidUuid { value: id })
+            })
+            .collect()
+    }
+
     pub async fn create_with_metadata(
         &self,
         title: String,
@@ -164,67 +190,6 @@ impl DocumentRepository {
             DocumentRow,
             "SELECT id, title, file_path, content_type, metadata, reading_progress, created_at, updated_at
              FROM documents ORDER BY created_at DESC"
-        )
-        .fetch_all(&*self.pool)
-        .await?;
-
-        let mut documents = Vec::new();
-        for row in rows {
-            let doc_id = row.id.as_ref().ok_or_else(|| DatabaseError::InvalidUuid {
-                value: "null".to_string(),
-            })?;
-            let created_at_str =
-                row.created_at
-                    .as_ref()
-                    .ok_or_else(|| DatabaseError::InvalidDateTime {
-                        value: "null".to_string(),
-                    })?;
-            let updated_at_str =
-                row.updated_at
-                    .as_ref()
-                    .ok_or_else(|| DatabaseError::InvalidDateTime {
-                        value: "null".to_string(),
-                    })?;
-
-            let doc = Document {
-                id: Uuid::parse_str(doc_id).map_err(|_| DatabaseError::InvalidUuid {
-                    value: doc_id.clone(),
-                })?,
-                title: row.title.ok_or_else(|| DatabaseError::InternalError {
-                    message: "Missing title".to_string(),
-                })?,
-                file_path: row.file_path.ok_or_else(|| DatabaseError::InternalError {
-                    message: "Missing file_path".to_string(),
-                })?,
-                content_type: row.content_type.ok_or_else(|| DatabaseError::InternalError {
-                    message: "Missing content_type".to_string(),
-                })?,
-                metadata: row.metadata,
-                reading_progress: row.reading_progress.unwrap_or(0) as i32,
-                created_at: DateTime::parse_from_rfc3339(created_at_str)
-                    .map(|dt| dt.with_timezone(&Utc))
-                    .map_err(|_| DatabaseError::InvalidDateTime {
-                        value: created_at_str.clone(),
-                    })?,
-                updated_at: DateTime::parse_from_rfc3339(updated_at_str)
-                    .map(|dt| dt.with_timezone(&Utc))
-                    .map_err(|_| DatabaseError::InvalidDateTime {
-                        value: updated_at_str.clone(),
-                    })?,
-            };
-            documents.push(doc);
-        }
-
-        Ok(documents)
-    }
-
-    // Check if document with same title exists (simple duplicate detection)
-    pub async fn find_by_title(&self, title: &str) -> DbResult<Vec<Document>> {
-        let rows = sqlx::query_as!(
-            DocumentRow,
-            "SELECT id, title, file_path, content_type, metadata, reading_progress, created_at, updated_at
-             FROM documents WHERE title = ? ORDER BY created_at DESC",
-            title
         )
         .fetch_all(&*self.pool)
         .await?;
@@ -606,5 +571,20 @@ mod hash_tests {
         repo.set_doc_hash(doc.id, "abc123").await.unwrap();
         assert_eq!(repo.get_doc_hash(doc.id).await.unwrap().as_deref(), Some("abc123"));
         assert_eq!(repo.get_doc_hash(Uuid::new_v4()).await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn find_by_hash_and_backfill_list() {
+        let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+        let repo = DocumentRepository::new(Arc::new(pool));
+
+        let hashed = repo.create_with_metadata("A".into(), "a.pdf".into(), "pdf".into(), None).await.unwrap();
+        let legacy = repo.create_with_metadata("B".into(), "b.pdf".into(), "pdf".into(), None).await.unwrap();
+        repo.set_doc_hash(hashed.id, "h1").await.unwrap();
+
+        assert_eq!(repo.find_by_hash("h1").await.unwrap().map(|d| d.id), Some(hashed.id));
+        assert!(repo.find_by_hash("missing").await.unwrap().is_none());
+        assert_eq!(repo.ids_without_hash().await.unwrap(), vec![(legacy.id, "b.pdf".to_string())]);
     }
 }

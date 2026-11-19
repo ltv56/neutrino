@@ -44,6 +44,21 @@ impl SessionDocumentRepository {
         })
     }
 
+    /// Add a document to a session unless it is already there; true when a row was inserted
+    pub async fn ensure_in_session(&self, session_id: Uuid, document_id: Uuid) -> Result<bool> {
+        let result = sqlx::query(
+            "INSERT OR IGNORE INTO session_documents (session_id, document_id, added_at)
+             VALUES (?, ?, ?)"
+        )
+        .bind(session_id.to_string())
+        .bind(document_id.to_string())
+        .bind(Utc::now().to_rfc3339())
+        .execute(&*self.pool)
+        .await?;
+
+        Ok(result.rows_affected() > 0)
+    }
+
     /// Remove a document from a session
     pub async fn remove_from_session(
         &self,

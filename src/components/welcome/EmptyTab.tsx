@@ -1,8 +1,11 @@
 import React from 'react';
 import { FileText, Upload, Search, X } from 'lucide-react';
-import { pdfService, documentService } from '@/services';
+import { pdfService, documentService, alreadyInLibraryMessage } from '@/services';
+import { useToast } from '@/contexts/ToastContext';
 
 const EmptyTab: React.FC = () => {
+  const toast = useToast();
+
   const handleCreateNote = () => {
     window.dispatchEvent(new CustomEvent('workspace:create-note'));
   };
@@ -16,7 +19,8 @@ const EmptyTab: React.FC = () => {
       }
 
       // Import PDF without session (vault-first approach)
-      await documentService.importPDF(selected, undefined);
+      const outcome = await documentService.importPDF(selected, undefined);
+      if (!outcome.created) toast.info(alreadyInLibraryMessage(outcome));
     } catch (error) {
       console.error('[EmptyTab] Failed to import document:', error);
     }

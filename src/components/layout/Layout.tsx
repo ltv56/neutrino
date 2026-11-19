@@ -9,7 +9,7 @@ import { ROUTES, SEARCH_CONTEXTS } from '@/constants/routes';
 import type { SidebarTab } from '@/constants/sidebar';
 import { useEdgeDetection, useSidebarMode, useSessionsContext } from '@/hooks';
 import { useToast } from '@/contexts/ToastContext';
-import { documentService } from '@/services';
+import { documentService, alreadyInLibraryMessage } from '@/services';
 import { SessionForm } from '@/components/sessions/SessionForm';
 import SessionsPage from '@/pages/SessionsPage';
 import WorkspacePage from '@/pages/WorkspacePage';
@@ -143,10 +143,15 @@ const Layout: React.FC = () => {
       }
 
       try {
+        let imported = 0;
         for (const path of pdfFiles) {
-          await documentService.importPDF(path, undefined);
+          const outcome = await documentService.importPDF(path, undefined);
+          if (outcome.created) imported += 1;
+          else toast.info(alreadyInLibraryMessage(outcome));
         }
-        toast.success(`Imported ${pdfFiles.length} PDF${pdfFiles.length > 1 ? 's' : ''} successfully`);
+        if (imported > 0) {
+          toast.success(`Imported ${imported} PDF${imported > 1 ? 's' : ''} successfully`);
+        }
 
         // Dispatch event to reload vault documents
         window.dispatchEvent(new Event('vault:reload-documents'));
