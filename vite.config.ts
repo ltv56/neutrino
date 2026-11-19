@@ -13,7 +13,8 @@ export default defineConfig({
     cors: true,
     watch: {
       usePolling: false,
-      ignored: ['**/node_modules/**', '**/.git/**', '**/dist/**', '**/target/**'],
+      // .local holds notes and the e2e cargo target; watching it crashed the dev server (EBUSY)
+      ignored: ['**/node_modules/**', '**/.git/**', '**/dist/**', '**/target/**', '**/.local/**'],
     },
   },
 

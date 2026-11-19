@@ -1,25 +1,31 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { FileText, X } from 'lucide-react';
-import { documentService } from '@/services';
+import React, { useState, useEffect, useCallback } from 'react';
+import { FileText, Plus, X } from 'lucide-react';
+import { documentService, pdfService, alreadyInLibraryMessage } from '@/services';
 import { useToast } from '@/contexts/ToastContext';
-import { useSessionsContext } from '@/hooks';
-import Tooltip from '@/components/common/Tooltip';
+import { useSessionsContext, useSidebarGroupCollapsed } from '@/hooks';
+import { matchesFilter } from '@/lib/sidebarFilter';
+import SidebarGroupHeader, { HeaderAction } from '@/components/layout/sidebar/SidebarGroupHeader';
+import SidebarRow, { SidebarRowAction } from '@/components/layout/sidebar/SidebarRow';
+import GroupMessage from '@/components/layout/sidebar/GroupMessage';
 import type { Document } from '@/types';
 
 interface SessionDocumentsListProps {
+  query: string;
   onDocumentSelect?: (documentId: string, title: string) => void;
+  onTotalChange?: (total: number) => void;
 }
 
 const SessionDocumentsList: React.FC<SessionDocumentsListProps> = ({
+  query,
   onDocumentSelect,
+  onTotalChange,
 }) => {
   const toast = useToast();
   const { currentSession } = useSessionsContext();
+  const { collapsed, toggle } = useSidebarGroupCollapsed('papers');
   const [documents, setDocuments] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
-  const dropZoneRef = useRef<HTMLDivElement>(null);
-  const [isDragOver, setIsDragOver] = useState(false);
 
   const loadDocuments = useCallback(async () => {
     if (!currentSession?.id) {
@@ -44,21 +50,21 @@ const SessionDocumentsList: React.FC<SessionDocumentsListProps> = ({
     loadDocuments();
   }, [loadDocuments]);
 
-  // Listen for drag events from VaultPanel (custom mouse-based drag)
   useEffect(() => {
-    const handleDragOver = () => {
-      setIsDragOver(true);
-    };
+    onTotalChange?.(documents.length);
+  }, [documents.length, onTotalChange]);
 
-    const handleDragLeave = () => {
-      setIsDragOver(false);
-    };
+  // Adds and removals announce changes here so every list stays in sync.
+  useEffect(() => {
+    window.addEventListener('session:documents-changed', loadDocuments);
+    return () => window.removeEventListener('session:documents-changed', loadDocuments);
+  }, [loadDocuments]);
 
+  // The Library panel hit-tests the drop target and only then fires this event.
+  useEffect(() => {
     const handleDocumentDrop = async (e: Event) => {
       const event = e as CustomEvent<{ documentId: string; title: string }>;
       const { documentId, title } = event.detail;
-
-      setIsDragOver(false);
 
       if (!currentSession?.id) {
         toast.error('No active session');
@@ -66,15 +72,13 @@ const SessionDocumentsList: React.FC<SessionDocumentsListProps> = ({
       }
 
       try {
-        // Check if already in session
         if (documents.some(doc => doc.id === documentId)) {
           toast.info('Document already in this session');
           return;
         }
 
-        // Add to session
         await documentService.addToSession(currentSession.id, documentId);
-        await loadDocuments();
+        window.dispatchEvent(new Event('session:documents-changed'));
         toast.success(`Added "${title}" to session`);
       } catch (error) {
         console.error('[Session] Failed to add document:', error);
@@ -83,30 +87,21 @@ const SessionDocumentsList: React.FC<SessionDocumentsListProps> = ({
       }
     };
 
-    window.addEventListener('session:drag-over', handleDragOver);
-    window.addEventListener('session:drag-leave', handleDragLeave);
     window.addEventListener('session:document-drop', handleDocumentDrop);
-
-    return () => {
-      window.removeEventListener('session:drag-over', handleDragOver);
-      window.removeEventListener('session:drag-leave', handleDragLeave);
-      window.removeEventListener('session:document-drop', handleDocumentDrop);
-    };
-  }, [currentSession, documents, loadDocuments, toast]);
+    return () => window.removeEventListener('session:document-drop', handleDocumentDrop);
+  }, [currentSession, documents, toast]);
 
   const handleDocumentClick = (doc: Document) => {
     setSelectedDocId(doc.id);
     onDocumentSelect?.(doc.id, doc.title);
   };
 
-  const handleRemoveDocument = async (e: React.MouseEvent, documentId: string) => {
-    e.stopPropagation();
-
+  const handleRemoveDocument = async (documentId: string) => {
     if (!currentSession?.id) return;
 
     try {
       await documentService.removeFromSession(currentSession.id, documentId);
-      await loadDocuments();
+      window.dispatchEvent(new Event('session:documents-changed'));
       toast.success('Document removed from session');
     } catch (error) {
       console.error('Failed to remove document:', error);
@@ -114,164 +109,62 @@ const SessionDocumentsList: React.FC<SessionDocumentsListProps> = ({
     }
   };
 
+  const handleAddPdf = async () => {
+    if (!currentSession?.id) return;
 
-  if (!currentSession) {
+    try {
+      const selected = await pdfService.openFilePicker(false);
+      if (!selected || Array.isArray(selected)) return;
+
+      const outcome = await documentService.importPDF(selected, currentSession.id);
+      window.dispatchEvent(new Event('session:documents-changed'));
+      window.dispatchEvent(new Event('vault:reload-documents'));
+      if (outcome.created) toast.success(`Added to ${currentSession.title}`);
+      else toast.info(alreadyInLibraryMessage(outcome));
+    } catch (error) {
+      console.error('Failed to add PDF to session:', error);
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      toast.error(`Failed to add PDF: ${errorMessage}`);
+    }
+  };
+
+  const visible = documents.filter(doc => matchesFilter(doc.title, query));
+
+  const renderBody = (): React.ReactNode => {
+    if (!currentSession) return <GroupMessage text="No active session" />;
+    if (loading) return <GroupMessage text="Loading…" />;
+    if (documents.length === 0) return <GroupMessage text="No papers yet. Drag one from Library or use +." />;
+    if (visible.length === 0) return <GroupMessage text="No matches" />;
+
     return (
-      <div className="flex flex-col items-center justify-center h-full px-4 text-center">
-        <FileText size={32} style={{ color: 'var(--fg-tertiary)' }} />
-        <p className="text-sm mt-2" style={{ color: 'var(--fg-secondary)' }}>
-          No active session
-        </p>
-        <p className="text-xs mt-1" style={{ color: 'var(--fg-tertiary)' }}>
-          Create or select a session
-        </p>
+      <div className="py-1">
+        {visible.map((doc) => (
+          <SidebarRow
+            key={doc.id}
+            icon={FileText}
+            title={doc.title}
+            selected={selectedDocId === doc.id}
+            onClick={() => handleDocumentClick(doc)}
+            meta={doc.reading_progress > 0 ? `p.${doc.reading_progress}` : undefined}
+            actions={
+              <SidebarRowAction label="Remove from session" onClick={() => handleRemoveDocument(doc.id)}>
+                <X size={12} />
+              </SidebarRowAction>
+            }
+          />
+        ))}
       </div>
     );
-  }
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-full px-4 text-sm" style={{ color: 'var(--fg-secondary)' }}>
-        Loading...
-      </div>
-    );
-  }
+  };
 
   return (
-    <div
-      ref={dropZoneRef}
-      className="flex flex-col h-full relative"
-    >
-      {/* Drag Overlay */}
-      {isDragOver && (
-        <div
-          className="absolute inset-0 z-50 flex items-center justify-center pointer-events-none"
-          style={{
-            backgroundColor: 'rgba(0, 0, 0, 0.05)',
-            backdropFilter: 'blur(2px)',
-          }}
-        >
-          <div
-            className="px-6 py-4 rounded-lg"
-            style={{
-              backgroundColor: 'var(--bg-secondary)',
-              border: '2px dashed var(--accent)',
-              boxShadow: '0 4px 16px rgba(0, 0, 0, 0.1)',
-            }}
-          >
-            <FileText size={32} style={{ color: 'var(--accent)', margin: '0 auto', display: 'block' }} />
-            <p className="text-sm mt-2 font-medium" style={{ color: 'var(--accent)' }}>
-              Add to session
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* Documents List */}
-      {documents.length === 0 ? (
-        <div className="flex flex-col items-center justify-center h-full px-4 text-center">
-          <FileText size={32} style={{ color: 'var(--fg-tertiary)' }} />
-          <p className="text-sm mt-2" style={{ color: 'var(--fg-secondary)' }}>
-            No documents yet
-          </p>
-          <p className="text-xs mt-1" style={{ color: 'var(--fg-tertiary)' }}>
-            Drag documents from vault
-          </p>
-        </div>
-      ) : (
-        <div className="px-1.5 py-1 overflow-y-auto">
-          {documents.map((doc) => (
-            <div
-              key={doc.id}
-              onClick={() => handleDocumentClick(doc)}
-              className="group px-2 py-1.5 mx-1 cursor-pointer rounded flex items-center justify-between gap-2 transition-colors"
-              style={{
-                backgroundColor: selectedDocId === doc.id ? 'var(--bg-active)' : 'transparent',
-              }}
-              onMouseEnter={(e) => {
-                if (selectedDocId !== doc.id) {
-                  e.currentTarget.style.backgroundColor = 'var(--bg-tertiary)';
-                }
-              }}
-              onMouseLeave={(e) => {
-                if (selectedDocId !== doc.id) {
-                  e.currentTarget.style.backgroundColor = 'transparent';
-                }
-              }}
-            >
-              <div className="flex items-center gap-2 flex-1 min-w-0">
-                <FileText
-                  size={14}
-                  style={{
-                    color: selectedDocId === doc.id ? 'var(--accent)' : 'var(--fg-tertiary)',
-                    flexShrink: 0
-                  }}
-                />
-                <DocTooltip title={doc.title}>
-                  <div style={{ maxWidth: '160px', minWidth: 0, flex: 1 }}>
-                    <span
-                      className="text-xs truncate block"
-                      style={{
-                        color: selectedDocId === doc.id ? 'var(--accent)' : 'var(--fg-primary)',
-                      }}
-                    >
-                      {doc.title}
-                    </span>
-                  </div>
-                </DocTooltip>
-              </div>
-
-              {/* Remove button */}
-              <Tooltip content="Remove from session" placement="left">
-                <button
-                  onClick={(e) => handleRemoveDocument(e, doc.id)}
-                  className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-[var(--bg-hover)] transition-opacity"
-                  style={{ color: 'var(--fg-tertiary)' }}
-                >
-                  <X size={12} />
-                </button>
-              </Tooltip>
-
-              {doc.reading_progress > 0 && (
-                <span className="text-[11px] shrink-0" style={{ color: 'var(--fg-tertiary)' }}>
-                  p.{doc.reading_progress}
-                </span>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
+    <div>
+      <SidebarGroupHeader title="Papers" count={visible.length} collapsed={collapsed} onToggle={toggle}>
+        {currentSession && <HeaderAction icon={Plus} label="Add PDF to this session" onClick={handleAddPdf} />}
+      </SidebarGroupHeader>
+      {!collapsed && renderBody()}
     </div>
   );
-};
-
-// Tooltip component that only shows when text is truncated
-const DocTooltip: React.FC<{ title: string; children: React.ReactElement; }> = ({ title, children }) => {
-  const [isTruncated, setIsTruncated] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const checkTruncation = () => {
-      if (containerRef.current) {
-        const span = containerRef.current.querySelector('span');
-        if (span) {
-          setIsTruncated(span.scrollWidth > span.clientWidth);
-        }
-      }
-    };
-
-    checkTruncation();
-    window.addEventListener('resize', checkTruncation);
-    return () => window.removeEventListener('resize', checkTruncation);
-  }, [title]);
-
-  const wrapper = <div ref={containerRef} style={{ display: 'contents' }}>{children}</div>;
-
-  if (isTruncated) {
-    return <Tooltip content={title} placement="right">{wrapper}</Tooltip>;
-  }
-
-  return wrapper;
 };
 
 export default SessionDocumentsList;

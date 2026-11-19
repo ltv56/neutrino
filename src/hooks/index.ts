@@ -2,6 +2,7 @@
 export { useSidebarAnimation } from './useSidebarAnimation';
 export { useEdgeDetection } from './useEdgeDetection';
 export { useSidebarMode } from './useSidebarMode';
+export { useSidebarGroupCollapsed } from './useSidebarGroupCollapsed';
 
 // TitleBar
 export { useTitleBarDrag } from './useTitleBarDrag';

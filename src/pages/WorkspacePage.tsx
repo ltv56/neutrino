@@ -25,13 +25,11 @@ interface SnapshotEventDetail {
 }
 
 interface WorkspacePageProps {
-  isVaultOpen: boolean;
   splitViewOpen: boolean;
   onSplitViewChange: (isOpen: boolean) => void;
 }
 
 const WorkspacePage: React.FC<WorkspacePageProps> = ({
-  isVaultOpen,
   splitViewOpen,
   onSplitViewChange,
 }) => {

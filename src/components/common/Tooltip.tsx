@@ -135,6 +135,8 @@ const Tooltip: React.FC<TooltipProps> = ({
         ref={triggerRef}
         onMouseEnter={showTooltip}
         onMouseLeave={hideTooltip}
+        onFocus={showTooltip}
+        onBlur={hideTooltip}
         style={{
           display: fullWidth ? 'flex' : 'inline-flex',
           width: fullWidth ? '100%' : 'auto',

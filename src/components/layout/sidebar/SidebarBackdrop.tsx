@@ -7,13 +7,13 @@ interface SidebarBackdropProps {
 const SidebarBackdrop: React.FC<SidebarBackdropProps> = ({ onClick }) => {
   return (
     <div
-      className="fixed inset-0 transition-smooth-fast"
+      className="fixed inset-0"
       style={{
         top: 'var(--titlebar-height)',
-        backgroundColor: 'rgba(0, 0, 0, 0.3)',
-        backdropFilter: 'blur(2px)',
+        // Light dim only: the reader stays readable while the sidebar peeks
+        backgroundColor: 'rgba(0, 0, 0, 0.12)',
         zIndex: 99,
-        animation: 'fadeIn 0.25s ease-out',
+        animation: 'fadeIn 0.2s ease-out',
       }}
       onClick={onClick}
     />

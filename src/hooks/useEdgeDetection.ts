@@ -1,14 +1,13 @@
 import { useEffect, useRef, useCallback } from 'react';
-import type { SidebarTab } from '@/constants/sidebar';
 import { LAYOUT } from '@/constants/layout';
 
 // Sidebar animation config (MUST match CSS durations in index.css)
 export const SIDEBAR_ANIMATION = {
-  ENTER_DURATION: 500, // .sidebar-enter animation (ms)
-  EXIT_DURATION: 400, // .sidebar-exit animation (ms)
+  ENTER_DURATION: 340, // .sidebar-enter animation (ms)
+  EXIT_DURATION: 220, // .sidebar-exit animation (ms)
   EXIT_BUFFER: 50, // Buffer before unmount (ms)
   get TOTAL_EXIT_TIME() {
-    return this.EXIT_DURATION + this.EXIT_BUFFER; // 450ms
+    return this.EXIT_DURATION + this.EXIT_BUFFER;
   },
 } as const;
 
@@ -17,18 +16,38 @@ export const EDGE_CONFIG = {
     EDGE: LAYOUT.EDGE_ZONE,
   },
   TIMINGS: {
-    SHOW_DELAY: 500,
-    HIDE_DELAY: 600,
+    // Short hold so a pointer passing the edge doesn't open it
+    SHOW_DELAY: 200,
+    HIDE_DELAY: 350,
   },
   DIMENSIONS: {
     WIDTH: LAYOUT.SIDEBAR_WIDTH,
   },
 } as const;
 
+export const isSidebarInputFocused = (): boolean => {
+  const active = document.activeElement;
+  return (
+    active instanceof HTMLElement &&
+    (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) &&
+    active.closest('[data-sidebar]') !== null
+  );
+};
+
+// The user is typing in the sidebar, has one of its menus open, or a dialog is up.
+const isSidebarBusy = (): boolean =>
+  isSidebarInputFocused() ||
+  document.querySelector('[data-sidebar-menu], [aria-modal="true"]') !== null;
+
+// Floating sidebar sits 6px from the edge; a small margin past its right edge keeps it open.
+const SIDEBAR_KEEP_OPEN_RIGHT = 6 + LAYOUT.SIDEBAR_WIDTH + 24;
+
+const isNearSidebar = (x: number, y: number): boolean =>
+  y > LAYOUT.TITLEBAR_HEIGHT && x >= 0 && x <= SIDEBAR_KEEP_OPEN_RIGHT;
+
 interface UseEdgeDetectionProps {
   sidebarMode: 'floating' | 'pinned';
   sidebarVisible: boolean;
-  activeRibbonTab: SidebarTab;
   setSidebarVisible: (visible: boolean) => void;
 }
 
@@ -40,7 +59,6 @@ interface UseEdgeDetectionReturn {
 export const useEdgeDetection = ({
   sidebarMode,
   sidebarVisible,
-  activeRibbonTab,
   setSidebarVisible,
 }: UseEdgeDetectionProps): UseEdgeDetectionReturn => {
   const hideTimerRef = useRef<number | null>(null);
@@ -82,11 +100,18 @@ export const useEdgeDetection = ({
   }, [clearShowTimer, setSidebarVisible]);
 
   const setHideTimer = useCallback(
-    (delay: number = EDGE_CONFIG.TIMINGS.HIDE_DELAY) => {
+    (delay: number = EDGE_CONFIG.TIMINGS.HIDE_DELAY): void => {
       clearHideTimer();
       hideTimerRef.current = window.setTimeout(() => {
-        setSidebarVisible(false);
         hideTimerRef.current = null;
+        const { sidebarVisible: visible, sidebarMode: mode } = stateRef.current;
+        if (!visible || mode !== 'floating') return;
+        // Check again later: focus leaving or a menu closing is the cue to hide.
+        if (isSidebarBusy()) {
+          setHideTimer(delay);
+          return;
+        }
+        setSidebarVisible(false);
       }, delay);
     },
     [clearHideTimer, setSidebarVisible]
@@ -108,17 +133,24 @@ export const useEdgeDetection = ({
     if (sidebarMode !== 'floating') return;
 
     const handlePointerMove = (e: PointerEvent) => {
-      const currentX = e.clientX;
+      const { clientX: x, clientY: y } = e;
       const currentState = stateRef.current;
 
-      if (currentX >= 0 && currentX <= EDGE_CONFIG.ZONES.EDGE) {
-        if (!currentState.sidebarVisible && showTimerRef.current === null) {
-          setShowTimer();
-        }
-      } else {
-        if (showTimerRef.current !== null) {
-          clearShowTimer();
-        }
+      // Open/close by pointer position, not enter/leave: a pointer resting on the edge
+      // never enters the sidebar, so leave-based hiding could leave it open for good.
+      if (currentState.sidebarVisible) {
+        if (isNearSidebar(x, y)) clearHideTimer();
+        else if (hideTimerRef.current === null) setHideTimer();
+        return;
+      }
+
+      // Skip the titlebar (app icon) and any move with a button held (text selection, drags)
+      const atEdge =
+        e.buttons === 0 && y > LAYOUT.TITLEBAR_HEIGHT && x >= 0 && x <= EDGE_CONFIG.ZONES.EDGE;
+      if (atEdge) {
+        if (showTimerRef.current === null) setShowTimer();
+      } else if (showTimerRef.current !== null) {
+        clearShowTimer();
       }
     };
 
@@ -131,10 +163,7 @@ export const useEdgeDetection = ({
         currentState.sidebarVisible &&
         currentState.sidebarMode === 'floating'
       ) {
-        hideTimerRef.current = window.setTimeout(() => {
-          setSidebarVisible(false);
-          hideTimerRef.current = null;
-        }, EDGE_CONFIG.TIMINGS.HIDE_DELAY);
+        setHideTimer();
       }
     };
 
@@ -144,10 +173,7 @@ export const useEdgeDetection = ({
         currentState.sidebarVisible &&
         currentState.sidebarMode === 'floating'
       ) {
-        hideTimerRef.current = window.setTimeout(() => {
-          setSidebarVisible(false);
-          hideTimerRef.current = null;
-        }, EDGE_CONFIG.TIMINGS.HIDE_DELAY);
+        setHideTimer();
       }
       if (showTimerRef.current !== null) {
         clearShowTimer();
@@ -169,8 +195,9 @@ export const useEdgeDetection = ({
   }, [
     sidebarMode,
     setShowTimer,
+    setHideTimer,
     clearShowTimer,
-    setSidebarVisible,
+    clearHideTimer,
   ]);
 
   useEffect(() => {
