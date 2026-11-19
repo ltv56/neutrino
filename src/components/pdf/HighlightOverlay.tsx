@@ -3,7 +3,7 @@ import type { Highlight } from '@/types';
 import { DEFAULT_HIGHLIGHT_COLOR, displayHighlightColor } from '@/constants/highlight';
 import { anchorRects, scaleRects, type Rect } from '@/lib/highlightGeometry';
 import { anchorLanes, hitsAt, overlapGroups } from '@/lib/anchorLanes';
-import { markerSpot, type MarkerSpot } from '@/lib/commentMarker';
+import { markerSpot, mergeNearbyMarkers, type MarkerGroup } from '@/lib/commentMarker';
 import { hasComment, isCommentOnly } from '@/lib/comments';
 import type { Pulse } from '@/hooks/useHighlights';
 import { Pencil, Link2, MessageSquare, Trash2 } from 'lucide-react';
@@ -190,11 +190,14 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
     .sort((x, y) => x.created_at.localeCompare(y.created_at))
     .map((h) => ({ id: h.id, rects: scaled(pdfRects(h)) }));
   const shapeById = new Map(commentShapes.map((sh) => [sh.id, sh]));
-  const markers = overlapGroups(commentShapes).map((ids) => {
-    const spot = markerSpot(shapeById.get(ids[0])!.rects, canvasWidth);
-    return { ids, side: spot.side, y: spot.y };
-  });
-  const markerCx = (side: MarkerSpot['side']): number =>
+  const markers = mergeNearbyMarkers(
+    overlapGroups(commentShapes).map((ids): MarkerGroup => {
+      const spot = markerSpot(shapeById.get(ids[0])!.rects, canvasWidth);
+      return { ids, side: spot.side, y: spot.y };
+    }),
+    MARKER_H + 4
+  );
+  const markerCx = (side: MarkerGroup['side']): number =>
     side === 'left' ? MARKER_W / 2 + 6 : canvasWidth - MARKER_W / 2 - 6;
 
   return (
