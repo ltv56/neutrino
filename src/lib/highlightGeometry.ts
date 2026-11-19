@@ -34,6 +34,14 @@ function union(a: Rect, b: Rect): Rect {
   };
 }
 
+export function bounds(rects: Rect[]): Rect {
+  return rects.reduce(union);
+}
+
+export function scaleRects(rects: Rect[], scale: number): Rect[] {
+  return rects.map((r) => ({ x: r.x * scale, y: r.y * scale, width: r.width * scale, height: r.height * scale }));
+}
+
 export function mergeLineRects(rects: Rect[]): Rect[] {
   // left to right, so each piece meets the end of the line it belongs to
   const sorted = [...rects].sort((a, b) => a.x - b.x || a.y - b.y);

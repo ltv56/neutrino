@@ -83,7 +83,7 @@ const Layout: React.FC = () => {
       }
 
       // ESC key - close what's open (priority order)
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
         if (splitViewOpen) {
           setSplitViewOpen(false);
         } else if (commandPaletteOpen) {

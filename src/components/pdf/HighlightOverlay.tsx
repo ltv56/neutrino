@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { Highlight } from '@/types';
 import { DEFAULT_HIGHLIGHT_COLOR, displayHighlightColor } from '@/constants/highlight';
-import { anchorRects, type Rect } from '@/lib/highlightGeometry';
+import { anchorRects, scaleRects, type Rect } from '@/lib/highlightGeometry';
 import { anchorLanes, hitsAt, overlapGroups } from '@/lib/anchorLanes';
+import { markerSpot, mergeNearbyMarkers, type MarkerGroup } from '@/lib/commentMarker';
 import { hasComment, isCommentOnly } from '@/lib/comments';
 import type { Pulse } from '@/hooks/useHighlights';
 import { Pencil, Link2, MessageSquare, Trash2 } from 'lucide-react';
@@ -110,13 +111,7 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
     };
   }, []);
 
-  const scaled = (rects: Rect[]): Rect[] =>
-    rects.map((r) => ({
-      x: r.x * currentScale,
-      y: r.y * currentScale,
-      width: r.width * currentScale,
-      height: r.height * currentScale,
-    }));
+  const scaled = (rects: Rect[]): Rect[] => scaleRects(rects, currentScale);
 
   // Hover is a plain coordinate test on the page container: no element sits over the text layer,
   // so text selection and dragging are never intercepted.
@@ -188,14 +183,22 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
       .map((h) => ({ id: h.id, rects: scaled(pdfRects(h)) }))
   );
 
-  // One margin marker per cluster of overlapping comments, in line with its first member's last line
+  // One margin marker per cluster of overlapping comments, placed by its first member
   const byId = new Map(highlights.map((h) => [h.id, h]));
   const commentShapes = highlights
     .filter(hasComment)
     .sort((x, y) => x.created_at.localeCompare(y.created_at))
     .map((h) => ({ id: h.id, rects: scaled(pdfRects(h)) }));
   const shapeById = new Map(commentShapes.map((sh) => [sh.id, sh]));
-  const markerGroups = overlapGroups(commentShapes);
+  const markers = mergeNearbyMarkers(
+    overlapGroups(commentShapes).map((ids): MarkerGroup => {
+      const spot = markerSpot(shapeById.get(ids[0])!.rects, canvasWidth);
+      return { ids, side: spot.side, y: spot.y };
+    }),
+    MARKER_H + 4
+  );
+  const markerCx = (side: MarkerGroup['side']): number =>
+    side === 'left' ? MARKER_W / 2 + 6 : canvasWidth - MARKER_W / 2 - 6;
 
   return (
     <>
@@ -257,11 +260,9 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
           );
         })}
 
-        {markerGroups.map((ids) => {
+        {markers.map(({ ids, side, y: cy }) => {
           const members = ids.map((id) => byId.get(id)!);
-          const lastRect = shapeById.get(ids[0])!.rects.slice(-1)[0];
-          const cx = canvasWidth - MARKER_W / 2 - 6;
-          const cy = lastRect.y + lastRect.height / 2;
+          const cx = markerCx(side);
           const activeAt = ids.indexOf(activeId ?? '');
           const isActive = activeAt !== -1;
           const next = byId.get(ids[(activeAt + 1) % ids.length])!;
@@ -316,14 +317,20 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
         const rects = scaled(pdfRects(hoveredHighlight));
         const first = rects[0];
         const armed = confirmingId === hoveredHighlight.id;
-        const group = markerGroups.find((g) => g.includes(hoveredHighlight.id));
-        const markerRect = group ? shapeById.get(group[0])!.rects.slice(-1)[0] : null;
-        const placement: React.CSSProperties = markerRect
-          ? {
-              left: `${CANVAS_OFFSET + canvasWidth - MARKER_W - 12}px`,
-              top: `${markerRect.y + markerRect.height / 2 - TOOLBAR_HEIGHT / 2}px`,
-              transform: 'translateX(-100%)',
-            }
+        const found = markers.find((m) => m.ids.includes(hoveredHighlight.id));
+        const marker = found ? { side: found.side, cx: markerCx(found.side), cy: found.y } : null;
+        // Edit/Delete sit on the page side of the marker
+        const placement: React.CSSProperties = marker
+          ? marker.side === 'left'
+            ? {
+                left: `${CANVAS_OFFSET + marker.cx + MARKER_W / 2 + 6}px`,
+                top: `${marker.cy - TOOLBAR_HEIGHT / 2}px`,
+              }
+            : {
+                left: `${CANVAS_OFFSET + marker.cx - MARKER_W / 2 - 6}px`,
+                top: `${marker.cy - TOOLBAR_HEIGHT / 2}px`,
+                transform: 'translateX(-100%)',
+              }
           : {
               left: `${CANVAS_OFFSET + first.x}px`,
               top: `${Math.max(0, first.y - TOOLBAR_HEIGHT - 2)}px`,

@@ -1,3 +1,5 @@
+import { bounds, type Rect } from './highlightGeometry';
+
 export interface CardInput {
   id: string;
   anchorY: number;
@@ -36,4 +38,47 @@ export function layoutCards(
 
   const shift = sorted.length > 0 ? Math.max(0, minTop - tops[0]) : 0;
   return sorted.map((card, i) => ({ id: card.id, top: tops[i] + shift }));
+}
+
+export interface FloatInput {
+  rects: Rect[];
+  pageWidth: number;
+  pageHeight: number;
+  cardWidth: number;
+  minCardWidth: number;
+  cardHeight: number;
+  inset: number;
+}
+
+const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(v, max));
+
+// Floating card (narrow viewer) must never cover its own passage:
+// beside it on the roomier side (narrowed down to minCardWidth if needed), else under it, else above it.
+export function floatCardPlacement({
+  rects,
+  pageWidth,
+  pageHeight,
+  cardWidth,
+  minCardWidth,
+  cardHeight,
+  inset,
+}: FloatInput): { left: number; top: number; width: number } {
+  const box = bounds(rects);
+  const spaceLeft = box.x;
+  const spaceRight = pageWidth - (box.x + box.width);
+  const room = Math.max(spaceLeft, spaceRight) - inset * 2;
+  if (room >= minCardWidth) {
+    const width = Math.min(cardWidth, room);
+    return {
+      left: spaceRight >= spaceLeft ? pageWidth - width - inset : inset,
+      top: clamp(box.y, 0, pageHeight - cardHeight),
+      width,
+    };
+  }
+  const below = box.y + box.height + inset;
+  return {
+    left: clamp(rects[0].x, inset, pageWidth - cardWidth - inset),
+    top: below + cardHeight <= pageHeight ? below : Math.max(0, box.y - inset - cardHeight),
+    width: cardWidth,
+  };
 }
