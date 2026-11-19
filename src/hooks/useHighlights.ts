@@ -5,6 +5,7 @@ import { mergeLineRects } from '@/lib/highlightGeometry';
 import { DEFAULT_HIGHLIGHT_COLOR } from '@/constants/highlight';
 import { textNodeRects } from '@/components/pdf/selectionRects';
 import type { TextSelectionState } from './useTextSelection';
+import { useSessionsContext } from './sessions/useSessionsContext';
 
 export interface Pulse {
   id: string | null;
@@ -28,6 +29,8 @@ export function useHighlights({
   textSelection,
   clearTextSelection,
 }: UseHighlightsOptions) {
+  const { currentSession } = useSessionsContext();
+  const sessionId = currentSession?.id;
   const [highlights, setHighlights] = useState<Highlight[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -59,7 +62,8 @@ export function useHighlights({
         position,
         content,
         kind ? undefined : DEFAULT_HIGHLIGHT_COLOR,
-        kind
+        kind,
+        sessionId
       );
       setHighlights((prev) => [...prev, created]);
       window.dispatchEvent(new CustomEvent('highlight-created', {
@@ -72,7 +76,7 @@ export function useHighlights({
       }));
       return created;
     },
-    [documentId, currentPage]
+    [documentId, currentPage, sessionId]
   );
 
   const createFromSelection = useCallback(async (kind?: 'comment') => {
