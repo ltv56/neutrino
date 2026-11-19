@@ -1,8 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Highlight } from '@/types';
-import { anchorRects } from '@/lib/highlightGeometry';
-import { layoutCards } from '@/lib/commentLayout';
-import { COMMENT_CARD_ESTIMATED_HEIGHT, COMMENT_CARD_GAP, COMMENT_COLUMN_TOP } from '@/constants/comments';
+import { anchorRects, scaleRects } from '@/lib/highlightGeometry';
+import { floatCardPlacement, layoutCards } from '@/lib/commentLayout';
+import {
+  COMMENT_CARD_ESTIMATED_HEIGHT,
+  COMMENT_CARD_GAP,
+  COMMENT_COLUMN_TOP,
+  COMMENT_CARD_MIN_WIDTH,
+  COMMENT_COLUMN_WIDTH,
+} from '@/constants/comments';
 import CommentCard from './CommentCard';
 import { hasComment } from '@/lib/comments';
 import type { Pulse } from '@/hooks/useHighlights';
@@ -12,6 +18,8 @@ interface CommentColumnProps {
   currentScale: number;
   // 'column' lists every comment beside the page; 'overlay' floats only the active one (narrow viewer)
   mode: 'column' | 'overlay';
+  pageWidth: number;
+  pageHeight: number;
   showAll?: boolean; // overlay only: list every comment of the page instead of just the active one
   activeId: string | null;
   pulse: Pulse;
@@ -27,6 +35,8 @@ const CommentColumn: React.FC<CommentColumnProps> = ({
   highlights,
   currentScale,
   mode,
+  pageWidth,
+  pageHeight,
   showAll = false,
   activeId,
   pulse,
@@ -53,16 +63,34 @@ const CommentColumn: React.FC<CommentColumnProps> = ({
     [highlights, mode, showAll, activeId, editingId]
   );
 
-  const placements = useMemo(() => {
-    const anchors = visible.map((h) => ({
-      id: h.id,
-      anchorY: (anchorRects(h.position_data)[0]?.y ?? 0) * currentScale,
-      height: heights[h.id] ?? COMMENT_CARD_ESTIMATED_HEIGHT,
-    }));
-    return new Map(
-      layoutCards(anchors, COMMENT_CARD_GAP, editingId ?? activeId ?? undefined, mode === 'column' ? COMMENT_COLUMN_TOP : 0).map((p) => [p.id, p.top])
-    );
-  }, [visible, heights, currentScale, activeId, editingId, mode]);
+  const placements = useMemo((): Map<string, React.CSSProperties> => {
+    const rectsOf = (h: Highlight) => scaleRects(anchorRects(h.position_data), currentScale);
+    const heightOf = (h: Highlight) => heights[h.id] ?? COMMENT_CARD_ESTIMATED_HEIGHT;
+
+    if (mode === 'overlay' && !showAll) {
+      const cardWidth = Math.min(COMMENT_COLUMN_WIDTH, pageWidth - COMMENT_CARD_GAP * 2);
+      return new Map(
+        visible.map((h) => [
+          h.id,
+          floatCardPlacement({
+            rects: rectsOf(h),
+            pageWidth,
+            pageHeight,
+            cardWidth,
+            minCardWidth: COMMENT_CARD_MIN_WIDTH,
+            cardHeight: heightOf(h),
+            inset: COMMENT_CARD_GAP,
+          }),
+        ])
+      );
+    }
+
+    const anchors = visible.map((h) => ({ id: h.id, anchorY: rectsOf(h)[0]?.y ?? 0, height: heightOf(h) }));
+    const tops = layoutCards(anchors, COMMENT_CARD_GAP, editingId ?? activeId ?? undefined, mode === 'column' ? COMMENT_COLUMN_TOP : 0);
+    // overlay "show all" lists the cards over the right side of the page
+    const box = mode === 'column' ? { left: 0, right: 0 } : { left: Math.max(0, pageWidth - COMMENT_COLUMN_WIDTH - COMMENT_CARD_GAP), width: COMMENT_COLUMN_WIDTH };
+    return new Map(tops.map((p) => [p.id, { ...box, top: p.top }]));
+  }, [visible, heights, currentScale, activeId, editingId, mode, showAll, pageWidth, pageHeight]);
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
@@ -79,7 +107,7 @@ const CommentColumn: React.FC<CommentColumnProps> = ({
       {visible.map((h) => (
         <div
           key={h.id}
-          style={{ position: 'absolute', left: 0, right: 0, top: placements.get(h.id) ?? 0, pointerEvents: 'auto' }}
+          style={{ position: 'absolute', top: 0, ...placements.get(h.id), pointerEvents: 'auto' }}
         >
           <CommentCard
             highlight={h}

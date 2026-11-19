@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { layoutCards } from './commentLayout';
+import { floatCardPlacement, layoutCards } from './commentLayout';
 
 const c = (id: string, anchorY: number, height = 40) => ({ id, anchorY, height });
 
@@ -50,5 +50,43 @@ describe('layoutCards', () => {
 
   it('leaves cards alone when they already clear minTop', () => {
     expect(layoutCards([c('a', 50)], 8, undefined, 32)).toEqual([{ id: 'a', top: 50 }]);
+  });
+});
+
+describe('floatCardPlacement', () => {
+  const r = (x: number, y: number, width: number, height = 10) => ({ x, y, width, height });
+  const page = { pageWidth: 600, pageHeight: 800, cardWidth: 240, minCardWidth: 200, cardHeight: 100, inset: 8 };
+
+  it('puts the card on the right when the passage is in the left column', () => {
+    expect(floatCardPlacement({ ...page, rects: [r(60, 200, 220), r(60, 212, 150)] })).toEqual({ left: 352, top: 200, width: 240 });
+  });
+
+  it('puts the card on the left when the passage is in the right column', () => {
+    expect(floatCardPlacement({ ...page, rects: [r(320, 200, 220), r(320, 212, 150)] })).toEqual({ left: 8, top: 200, width: 240 });
+  });
+
+  it('narrows the card so it still fits beside the passage', () => {
+    expect(floatCardPlacement({ ...page, rects: [r(236, 200, 300)] })).toEqual({ left: 8, top: 200, width: 220 });
+  });
+
+  it('puts the card under a full-width passage', () => {
+    expect(floatCardPlacement({ ...page, rects: [r(60, 200, 480), r(60, 212, 300)] })).toEqual({ left: 60, top: 230, width: 240 });
+  });
+
+  it('puts the card above a full-width passage near the page bottom', () => {
+    expect(floatCardPlacement({ ...page, rects: [r(60, 700, 480), r(60, 712, 300)] })).toEqual({ left: 60, top: 592, width: 240 });
+  });
+
+  it('goes under the passage when even the narrowest card does not fit beside it', () => {
+    const narrow = { ...page, pageWidth: 400 };
+    expect(floatCardPlacement({ ...narrow, rects: [r(40, 200, 150)] })).toEqual({ left: 40, top: 218, width: 240 });
+  });
+
+  it('keeps a side card on the page near the bottom', () => {
+    expect(floatCardPlacement({ ...page, rects: [r(60, 760, 220)] })).toEqual({ left: 352, top: 700, width: 240 });
+  });
+
+  it('keeps an under card inside the page edges', () => {
+    expect(floatCardPlacement({ ...page, rects: [r(400, 200, 190), r(10, 212, 580)] })).toEqual({ left: 352, top: 230, width: 240 });
   });
 });

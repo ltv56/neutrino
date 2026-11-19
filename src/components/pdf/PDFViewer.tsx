@@ -630,6 +630,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
       highlights={highlights}
       currentScale={currentScale}
       mode={mode}
+      pageWidth={canvasDimensions.width}
+      pageHeight={canvasDimensions.height}
       showAll={mode === 'overlay' && !wide && floatAll}
       activeId={activeId}
       editingId={editingId}
@@ -694,8 +696,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
                 style={{
                   position: 'absolute',
                   top: 0,
-                  left: Math.max(16, 16 + canvasDimensions.width - COMMENT_COLUMN_WIDTH - 8),
-                  width: COMMENT_COLUMN_WIDTH,
+                  left: 16,
+                  width: canvasDimensions.width,
                   height: canvasDimensions.height,
                   pointerEvents: 'none',
                   zIndex: 1000,
