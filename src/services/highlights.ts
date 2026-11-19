@@ -11,7 +11,8 @@ export const highlightService = {
     position: HighlightPosition,
     content?: string,
     color?: string,
-    kind?: 'comment'
+    kind?: 'comment',
+    sessionId?: string
   ): Promise<Highlight> {
     const positionJson = JSON.stringify(position);
 
@@ -22,6 +23,7 @@ export const highlightService = {
       content,
       color,
       kind,
+      sessionId: sessionId ?? null,
     });
 
     // Parse JSON fields

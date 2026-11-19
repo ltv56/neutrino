@@ -140,6 +140,7 @@ pub struct ReadingEvent {
     pub note: Option<String>, // User's note/comment
     pub metadata: Option<String>, // JSON: color, etc.
     pub linked_note_id: Option<Uuid>, // Linked note for bi-directional linking
+    pub session_id: Option<Uuid>, // Session the highlight was created in
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }

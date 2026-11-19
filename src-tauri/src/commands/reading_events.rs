@@ -9,8 +9,13 @@ pub async fn create_highlight(
     content: Option<String>,
     color: Option<String>,
     kind: Option<String>,
+    session_id: Option<String>,
 ) -> Result<models::ReadingEvent, String> {
     let document_uuid = uuid::Uuid::parse_str(&document_id).map_err(|e| e.to_string())?;
+    let session_uuid = session_id
+        .map(|s| uuid::Uuid::parse_str(&s))
+        .transpose()
+        .map_err(|e| e.to_string())?;
 
     let metadata = crate::core::highlight_meta::build_highlight_metadata(color.as_deref(), kind.as_deref());
 
@@ -23,6 +28,7 @@ pub async fn create_highlight(
             content,
             None, // note starts as None
             metadata,
+            session_uuid,
         )
         .await
         .map_err(|e| e.to_string())

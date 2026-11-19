@@ -8,6 +8,7 @@ export interface Highlight {
   note?: string;
   metadata?: HighlightMetadata;
   linked_note_id?: string; // Linked note for bi-directional linking
+  session_id?: string | null; // Session the highlight was created in
   created_at: string;
   updated_at: string;
 }
