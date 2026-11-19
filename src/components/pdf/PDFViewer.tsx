@@ -10,7 +10,7 @@ import PDFToolbar from './PDFToolbar';
 import { useHighlights } from '@/hooks/useHighlights';
 import { useTextSelection } from '@/hooks/useTextSelection';
 import { ZOOM_STEP, MIN_ZOOM, MAX_ZOOM } from '@/constants/pdfZoom';
-import { COMMENT_COLUMN_WIDTH, COMMENT_COLUMN_MIN_CONTAINER } from '@/constants/comments';
+import { COMMENT_COLUMN_WIDTH, COMMENT_COLUMN_MIN_CONTAINER, COMMENT_FIT_MIN_CONTAINER } from '@/constants/comments';
 import CommentColumn from './CommentColumn';
 import CommentsToggle from './CommentsToggle';
 import { countComments, hasComment } from '@/lib/comments';
@@ -77,6 +77,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
   });
   const [containerWidth, setContainerWidth] = useState(0);
   const [floatAll, setFloatAll] = useState(false);
+  // narrow viewer: the comments button shrinks the page so the column fits beside it
+  const [fitColumn, setFitColumn] = useState(false);
 
   useEffect(() => {
     setFloatAll(false);
@@ -162,7 +164,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
     const availableHeight = containerHeight - verticalPadding;
     const scaleToFitHeight = availableHeight / baseViewport.height;
     // Wide viewers keep room for the comment column (plus the page wrapper padding)
-    const columnReserve = commentsOpen && containerWidth >= COMMENT_COLUMN_MIN_CONTAINER ? COMMENT_COLUMN_WIDTH + 32 : 0;
+    const reserveColumn = commentsOpen && (containerWidth >= COMMENT_COLUMN_MIN_CONTAINER || fitColumn);
+    const columnReserve = reserveColumn ? COMMENT_COLUMN_WIDTH + 32 : 0;
     const scaleToFitWidth = (containerWidth - 32 - columnReserve) / baseViewport.width; // Horizontal padding
 
     let finalScale: number;
@@ -262,7 +265,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
         console.error('Render error:', err);
       }
     }
-  }, [zoomMode, manualZoom, commentsOpen, documentId, getCachedPage, cachePage]);
+  }, [zoomMode, manualZoom, commentsOpen, fitColumn, documentId, getCachedPage, cachePage]);
 
   // The backend knows which port it bound; probing could reach another running instance
   const getServerPort = useCallback(async (): Promise<number | null> => {
@@ -593,7 +596,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
     );
   }
 
-  const wide = containerWidth >= canvasDimensions.width + 64 + COMMENT_COLUMN_WIDTH;
+  // +1: a page fitted next to the column can come out a fraction of a pixel too wide
+  const wide = containerWidth + 1 >= canvasDimensions.width + 64 + COMMENT_COLUMN_WIDTH;
   const showColumn = commentsOpen && wide;
   // A card shows on its own when it is the active (or edited) one, even with the column closed
   const activeCardVisible = highlights.some(
@@ -615,11 +619,20 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
   const toggleComments = () => {
     if (editingId) return;
     if (commentsVisible) {
-      if (wide) persistCommentsOpen(false);
+      if (fitColumn) {
+        setFitColumn(false);
+        setNeedsRender(true);
+      } else if (wide) persistCommentsOpen(false);
       setFloatAll(false);
       activateFromCard(null);
     } else if (wide) {
       persistCommentsOpen(true);
+    } else if (containerWidth >= COMMENT_FIT_MIN_CONTAINER) {
+      // shrink the page to make room; a manual zoom would keep it too wide
+      if (zoomMode === 'manual') setZoomMode('fit-page');
+      persistCommentsOpen(true);
+      setFitColumn(true);
+      setNeedsRender(true);
     } else {
       setFloatAll(true);
     }
@@ -647,7 +660,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
   return (
     <div className="relative h-full">
       {/* Scrollable canvas area */}
-      <div ref={containerRef} className="h-full overflow-auto p-4 pb-20">
+      {/* stable gutter: a scrollbar showing up must not shrink the width the column check uses */}
+      <div ref={containerRef} className="h-full overflow-auto p-4 pb-20" style={{ scrollbarGutter: 'stable' }}>
         <div className="min-h-full flex items-center">
           <div
             style={{

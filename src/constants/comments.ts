@@ -7,3 +7,5 @@ export const COMMENT_CARD_ESTIMATED_HEIGHT = 72;
 export const COMMENT_CARD_MIN_WIDTH = 200;
 // Below this container width the column is not reserved and only the active card floats over the page.
 export const COMMENT_COLUMN_MIN_CONTAINER = 900;
+// The comments button may shrink the page to fit the column down to this container width (page stays ~350px).
+export const COMMENT_FIT_MIN_CONTAINER = 680;
