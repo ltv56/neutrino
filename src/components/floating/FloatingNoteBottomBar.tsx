@@ -27,7 +27,7 @@ export const FloatingNoteBottomBar: React.FC<FloatingNoteBottomBarProps> = ({
       <div
         style={{
           fontSize: '11px',
-          color: 'var(--text-secondary)',
+          color: 'var(--fg-secondary)',
           fontWeight: 500,
         }}
       >
@@ -46,7 +46,7 @@ export const FloatingNoteBottomBar: React.FC<FloatingNoteBottomBarProps> = ({
           className="px-2.5 py-1 rounded transition-colors"
           style={{
             fontSize: '12px',
-            color: 'var(--text-secondary)',
+            color: 'var(--fg-secondary)',
             backgroundColor: 'transparent',
           }}
           onClick={onClear}

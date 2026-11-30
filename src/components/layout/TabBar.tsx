@@ -1,6 +1,7 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { X, ChevronLeft, ChevronRight } from 'lucide-react';
 import Tooltip from '@/components/common/Tooltip';
+import { nextTabIndex } from '@/lib/tabNavigation';
 
 import './TabBar.css';
 
@@ -67,6 +68,18 @@ const TabBar: React.FC<TabBarProps> = ({
     }
   }, [tabs]);
 
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLLIElement>, index: number, tabId: string) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onTabChange(tabId);
+      return;
+    }
+    const target = nextTabIndex(index, tabs.length, e.key);
+    if (target === null) return;
+    e.preventDefault();
+    scrollContainerRef.current?.querySelectorAll<HTMLLIElement>('[role="tab"]')[target]?.focus();
+  };
+
   const scroll = (direction: 'left' | 'right') => {
     if (scrollContainerRef.current) {
       const scrollAmount = 150;
@@ -125,12 +138,14 @@ const TabBar: React.FC<TabBarProps> = ({
           }
         `}</style>
 
-        {tabs.map((tab) => {
+        {tabs.map((tab, index) => {
           const isActive = activeTabId === tab.id;
           return (
             <li
               key={tab.id}
               onClick={() => onTabChange(tab.id)}
+              onKeyDown={(e) => handleTabKeyDown(e, index, tab.id)}
+              tabIndex={isActive ? 0 : -1}
               className={`
         tab flex items-center gap-2 px-3 cursor-pointer transition-smooth-fast
         ${isActive

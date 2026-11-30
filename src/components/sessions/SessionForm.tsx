@@ -33,6 +33,18 @@ export const SessionForm: React.FC<SessionFormProps> = ({
     }
   }, [editSession, isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isSubmitting) {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, isSubmitting, onClose]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
@@ -73,6 +85,8 @@ export const SessionForm: React.FC<SessionFormProps> = ({
           border: '1px solid var(--border)',
         }}
         onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
         data-no-drag
       >
         <h2 className="text-lg font-semibold mb-4" style={{ color: 'var(--fg-primary)' }}>

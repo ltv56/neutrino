@@ -78,7 +78,7 @@ export const FloatingNoteTitleBar: React.FC<FloatingNoteTitleBarProps> = ({
               style={{
                 fontSize: '12px',
                 fontWeight: 500,
-                color: 'var(--text-secondary)',
+                color: 'var(--fg-secondary)',
               }}
             >
               Quick Capture
@@ -86,7 +86,7 @@ export const FloatingNoteTitleBar: React.FC<FloatingNoteTitleBarProps> = ({
             <ExternalLink
               size={12}
               style={{
-                color: 'var(--text-secondary)',
+                color: 'var(--fg-secondary)',
                 opacity: 0.6
               }}
             />
@@ -98,11 +98,12 @@ export const FloatingNoteTitleBar: React.FC<FloatingNoteTitleBarProps> = ({
         {/* New Note Button */}
         <Tooltip content="New note" placement="bottom">
           <button
+            aria-label="New note"
             onClick={handleNewNote}
             className="p-1 rounded hover:bg-(--bg-secondary) transition-colors"
             style={{
               fontSize: '12px',
-              color: 'var(--text-secondary)',
+              color: 'var(--fg-secondary)',
             }}
           >
             <Plus size={13} />
@@ -113,12 +114,13 @@ export const FloatingNoteTitleBar: React.FC<FloatingNoteTitleBarProps> = ({
         <div className="relative" style={{ marginRight: '4px' }}>
           <Tooltip content="Recent notes" placement="bottom">
             <button
+              aria-label="Recent notes"
               ref={recentButtonRef}
               onClick={() => setShowRecentMenu(!showRecentMenu)}
               className="p-1 rounded hover:bg-(--bg-secondary) transition-colors"
               style={{
                 fontSize: '12px',
-                color: 'var(--text-secondary)',
+                color: 'var(--fg-secondary)',
               }}
             >
               <Clock size={13} />
@@ -129,21 +131,23 @@ export const FloatingNoteTitleBar: React.FC<FloatingNoteTitleBarProps> = ({
         </div>
 
         <button
+          aria-label="Minimize"
           onClick={handleMinimize}
           className="p-1 rounded hover:bg-(--bg-secondary) transition-colors"
           style={{
             fontSize: '12px',
-            color: 'var(--text-secondary)',
+            color: 'var(--fg-secondary)',
           }}
         >
           <Minimize2 size={13} />
         </button>
         <button
+          aria-label="Close"
           onClick={handleClose}
           className="p-1 rounded hover:bg-(--bg-secondary) transition-colors"
           style={{
             fontSize: '12px',
-            color: 'var(--text-secondary)',
+            color: 'var(--fg-secondary)',
           }}
         >
           <X size={13} />

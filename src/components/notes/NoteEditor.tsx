@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { AlertCircle, Book, Edit, Palette, Link2 } from 'lucide-react';
+import { Book, Edit, Palette, Link2 } from 'lucide-react';
+import { StatusIcon } from '@/components/ui/StatusIcon';
 import { listen } from '@tauri-apps/api/event';
 import Tooltip from '@/components/common/Tooltip';
 import { noteService, documentService, noteLinkService, type Note } from '@/services';
@@ -466,6 +467,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
         <Tooltip content={showToolbar ? 'Hide Toolbar' : 'Show Toolbar'} placement="bottom-right">
           <button
+            aria-label={showToolbar ? 'Hide Toolbar' : 'Show Toolbar'}
             onClick={toggleToolbar}
             className="p-1 rounded hover:bg-[var(--bg-active)] transition-colors"
             style={{ color: 'var(--fg-secondary)' }}
@@ -486,6 +488,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
         <Tooltip content="Backlinks" placement="bottom-right">
           <button
+            aria-label="Backlinks"
             onClick={() => setIsBacklinksPanelOpen(!isBacklinksPanelOpen)}
             className="p-1 rounded hover:bg-[var(--bg-active)] transition-colors"
             style={{ color: isBacklinksPanelOpen ? 'var(--accent)' : 'var(--fg-secondary)' }}
@@ -552,74 +555,22 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               }}
             />
 
-            {/* Floating error tooltip */}
-            {titleError && (
+            {(titleError || invalidCharWarning) && (
               <div
-                className="absolute rounded z-50 flex items-center gap-2"
+                role="alert"
+                className="absolute rounded-md z-50 flex items-center gap-2 shadow-lg"
                 style={{
                   right: '160px',
                   top: 'calc(50% + 2px)',
-                  backgroundColor: 'var(--danger)',
-                  padding: '6px 10px',
+                  backgroundColor: 'var(--bg-tertiary)',
+                  border: '1px solid var(--border)',
+                  padding: '5px 10px 5px 6px',
                   maxWidth: '500px',
                 }}
               >
-                {/* Error Icon */}
-                <AlertCircle
-                  size={14}
-                  style={{
-                    color: 'white',
-                    flexShrink: 0
-                  }}
-                />
-
-                {/* Error Message */}
-                <p
-                  className="text-xs"
-                  style={{
-                    color: 'white',
-                    fontWeight: 500,
-                    lineHeight: '1.4',
-                    margin: 0
-                  }}
-                >
-                  {titleError}
-                </p>
-              </div>
-            )}
-
-            {/* Floating warning tooltip for invalid characters */}
-            {invalidCharWarning && (
-              <div
-                className="absolute rounded z-50 flex items-center gap-2"
-                style={{
-                  right: '160px',
-                  top: 'calc(50% + 2px)',
-                  backgroundColor: 'var(--warning)',
-                  padding: '6px 10px',
-                  maxWidth: '500px',
-                }}
-              >
-                {/* Warning Icon */}
-                <AlertCircle
-                  size={14}
-                  style={{
-                    color: 'white',
-                    flexShrink: 0
-                  }}
-                />
-
-                {/* Warning Message */}
-                <p
-                  className="text-xs"
-                  style={{
-                    color: 'white',
-                    fontWeight: 500,
-                    lineHeight: '1.4',
-                    margin: 0
-                  }}
-                >
-                  {invalidCharWarning}
+                <StatusIcon kind={titleError ? 'error' : 'warning'} size="sm" />
+                <p className="text-xs" style={{ color: 'var(--fg-primary)', fontWeight: 500, lineHeight: '1.4', margin: 0 }}>
+                  {titleError || invalidCharWarning}
                 </p>
               </div>
             )}

@@ -297,7 +297,7 @@ export const FloatingNote: React.FC = () => {
       className="h-screen flex flex-col"
       style={{
         backgroundColor: 'var(--bg-primary)',
-        color: 'var(--text-primary)',
+        color: 'var(--fg-primary)',
       }}
     >
       {/* Custom Title Bar */}
@@ -409,6 +409,7 @@ export const FloatingNote: React.FC = () => {
                   Insert
                 </button>
                 <button
+                  aria-label="Dismiss"
                   onClick={dismissBanner}
                   className="p-1 text-sm rounded transition-all hover:bg-[var(--bg-active)] shrink-0"
                   style={{ color: 'var(--fg-secondary)' }}
