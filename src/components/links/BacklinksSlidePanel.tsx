@@ -131,6 +131,7 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
             Links
           </h3>
           <button
+            aria-label="Close links panel"
             onClick={onClose}
             className="p-1 rounded hover:bg-tertiary transition-colors"
             style={{ color: 'var(--fg-secondary)' }}

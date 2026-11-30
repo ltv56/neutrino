@@ -113,6 +113,7 @@ const SmartCaptureCard: React.FC<SmartCaptureCardProps> = ({
                         </span>
                     </div>
                     <button
+                        aria-label="Dismiss"
                         onClick={onDismiss}
                         style={{
                             background: 'transparent',

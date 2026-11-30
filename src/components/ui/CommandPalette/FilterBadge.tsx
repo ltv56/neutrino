@@ -29,6 +29,7 @@ export const FilterBadge: React.FC<FilterBadgeProps> = ({
       {label}
       {displayValue && <span>{displayValue}</span>}
       <button
+        aria-label="Remove filter"
         onClick={(e) => {
           e.stopPropagation();
           onDelete(chipKey, negate);

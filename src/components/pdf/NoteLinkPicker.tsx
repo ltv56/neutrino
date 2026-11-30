@@ -75,6 +75,7 @@ const NoteLinkPicker: React.FC<NoteLinkPickerProps> = ({ linkedNoteId, onChange 
         >
           <span style={{ fontSize: 13, color: 'var(--fg-primary)', flex: 1 }}>{title}</span>
           <button
+            aria-label="Unlink note"
             type="button"
             onClick={() => onChange(undefined)}
             title="Unlink note"
