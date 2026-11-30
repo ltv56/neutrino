@@ -33,7 +33,7 @@ const SidebarFilter: React.FC<SidebarFilterProps> = ({ value, onChange, placehol
         aria-label={ariaLabel}
         spellCheck={false}
         autoComplete="off"
-        className="h-7 w-full rounded-md border pl-7 pr-7 text-xs outline-none placeholder:text-[var(--fg-tertiary)] focus:border-[var(--accent)]"
+        className="h-7 w-full rounded-md border pl-7 pr-7 text-xs outline-none placeholder:text-[var(--fg-tertiary)] focus:border-[var(--focus-ring)]"
         style={{
           backgroundColor: 'var(--bg-tertiary)',
           color: 'var(--fg-primary)',

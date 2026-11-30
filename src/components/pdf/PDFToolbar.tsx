@@ -23,7 +23,7 @@ interface PDFToolbarProps {
 }
 
 const iconButton =
-  'p-1 rounded-full hover:bg-primary/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer';
+  'p-1 rounded-full hover:bg-[var(--bg-tertiary)] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer';
 const menuItem = 'w-full px-3 py-1.5 text-center hover:bg-[var(--bg-active)] transition-colors';
 
 const PDFToolbar: React.FC<PDFToolbarProps> = ({
@@ -72,6 +72,7 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
       <div className="flex items-center gap-2 px-3 py-1.5 rounded-full shadow-lg bg-secondary border border-[var(--border)] z-10 pointer-events-auto">
         <Tooltip content="Zoom out (Ctrl -)">
           <button
+            aria-label="Zoom out (Ctrl -)"
             onClick={onZoomOut}
             disabled={zoomMode === 'manual' && manualZoom <= MIN_ZOOM}
             className={iconButton}
@@ -83,7 +84,7 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
         <div className="relative" ref={zoomDropdownRef}>
           <button
             onClick={() => setIsZoomDropdownOpen(!isZoomDropdownOpen)}
-            className="w-20 h-6 text-center text-[11px] border rounded bg-background text-foreground border-border hover:bg-tertiary transition-colors cursor-pointer flex items-center justify-center"
+            className="w-20 h-6 text-center text-[11px] border rounded bg-[var(--bg-primary)] text-[var(--fg-primary)] border-[var(--border)] hover:bg-[var(--bg-tertiary)] transition-colors cursor-pointer flex items-center justify-center"
           >
             {zoomLabel}
           </button>
@@ -141,6 +142,7 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
 
         <Tooltip content="Zoom in (Ctrl +)">
           <button
+            aria-label="Zoom in (Ctrl +)"
             onClick={onZoomIn}
             disabled={zoomMode === 'manual' && manualZoom >= MAX_ZOOM}
             className={iconButton}
@@ -149,22 +151,23 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
           </button>
         </Tooltip>
 
-        <div className="w-px h-5 bg-border" />
+        <div className="w-px h-5 bg-[var(--border)]" />
 
         <Tooltip content="Backlinks" placement="top">
           <button
+            aria-label="Backlinks"
             onClick={onToggleBacklinks}
-            className="p-1 rounded-full hover:bg-primary/10 transition-colors cursor-pointer"
+            className="p-1 rounded-full hover:bg-[var(--bg-tertiary)] transition-colors cursor-pointer"
             style={{ color: isBacklinksOpen ? 'var(--accent)' : 'var(--fg-secondary)' }}
           >
             <Link2 size={16} />
           </button>
         </Tooltip>
 
-        <div className="w-px h-5 bg-border" />
+        <div className="w-px h-5 bg-[var(--border)]" />
 
         <Tooltip content="Previous page (← or PageUp)">
-          <button onClick={onPrevPage} disabled={currentPage <= 1} className={iconButton}>
+          <button aria-label="Previous page (← or PageUp)" onClick={onPrevPage} disabled={currentPage <= 1} className={iconButton}>
             <ChevronLeft size={18} />
           </button>
         </Tooltip>
@@ -179,13 +182,13 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
               const page = parseInt(e.target.value);
               if (!isNaN(page)) onGoToPage(page);
             }}
-            className="w-10 h-6 text-center text-[11px] leading-none tabular-nums border rounded bg-background text-foreground border-border focus:outline-none focus:ring-2 focus:ring-primary"
+            className="w-10 h-6 text-center text-[11px] leading-none tabular-nums border rounded bg-[var(--bg-primary)] text-[var(--fg-primary)] border-[var(--border)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
           />
-          <span className="text-[11px] leading-none tabular-nums text-muted-foreground">/ {totalPages}</span>
+          <span className="text-[11px] leading-none tabular-nums text-[var(--fg-tertiary)]">/ {totalPages}</span>
         </div>
 
         <Tooltip content="Next page (→ or PageDown)">
-          <button onClick={onNextPage} disabled={currentPage >= totalPages} className={iconButton}>
+          <button aria-label="Next page (→ or PageDown)" onClick={onNextPage} disabled={currentPage >= totalPages} className={iconButton}>
             <ChevronRight size={18} />
           </button>
         </Tooltip>

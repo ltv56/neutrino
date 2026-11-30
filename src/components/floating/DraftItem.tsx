@@ -37,7 +37,7 @@ export const DraftItem: React.FC<DraftItemProps> = ({
           style={{
             fontSize: '11px',
             fontWeight: 500,
-            color: 'var(--text-primary)',
+            color: 'var(--fg-primary)',
             overflow: 'hidden',
             textOverflow: 'ellipsis',
             whiteSpace: 'nowrap',
@@ -54,6 +54,7 @@ export const DraftItem: React.FC<DraftItemProps> = ({
         )}
       </button>
       <button
+        aria-label="Remove draft"
         onClick={(e) => {
           e.stopPropagation();
           onRemove();
@@ -61,7 +62,7 @@ export const DraftItem: React.FC<DraftItemProps> = ({
         className="hover:bg-(--bg-primary) rounded transition-colors"
         style={{
           cursor: 'pointer',
-          color: 'var(--text-secondary)',
+          color: 'var(--fg-secondary)',
           padding: '2px',
           display: 'flex',
           alignItems: 'center',

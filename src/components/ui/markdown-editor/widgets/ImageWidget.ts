@@ -35,7 +35,7 @@ export class ImageWidget extends WidgetType {
         background: rgba(135, 131, 120, 0.1);
         border: 1px dashed rgba(135, 131, 120, 0.3);
         border-radius: 4px;
-        color: var(--text-secondary);
+        color: var(--fg-secondary);
         font-size: 14px;
       `;
 

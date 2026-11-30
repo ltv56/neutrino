@@ -2,6 +2,7 @@
 @import "pdfjs-dist/web/pdf_viewer.css";
 
 :root {
+  color-scheme: dark;
   --bg-primary: #141414;
   --bg-background: #181818;
   --bg-secondary: #202020;
@@ -13,7 +14,7 @@
 
   --fg-primary: #ededed;
   --fg-secondary: #a3a3a3;
-  --fg-tertiary: #737373;
+  --fg-tertiary: #8c8c8c;
 
   --accent: #15803d;
   --accent-hover: #166534;
@@ -24,10 +25,13 @@
   /* links and comment markers: cool and quiet next to the green action colour */
   --info: #7aa2d6;
   --info-text: #9db9e0;
+  /* neutral so the ring never reads as a status or action colour */
+  --focus-ring: var(--fg-secondary);
 
   --on-accent: #fafafa;
   --on-accent-muted: #fafafa20;
 
+  --success: #3fb950;
   --danger: #dc2626;
   --danger-bg: rgba(220, 38, 38, 0.1);
   --danger-ring: rgba(220, 38, 38, 0.2);
@@ -49,6 +53,7 @@
 
 /* Light Mode Colors */
 :root[data-theme="light"] {
+  color-scheme: light;
   --bg-primary: #ffffff;
   --bg-background: #f0f0f0;
   --bg-secondary: #fafafa;
@@ -59,11 +64,14 @@
   --border-light: #dbdbdb;
 
   --fg-primary: #2c2c2c;
-  --fg-secondary: #737373;
-  --fg-tertiary: #a3a3a3;
+  --fg-secondary: #5c5c5c;
+  --fg-tertiary: #737373;
 
   --info: #3b6ea5;
   --info-text: #2f5d8f;
+  /* the dark-theme amber and green are too pale on a light background */
+  --success: #1a7f37;
+  --warning: #b45309;
 
   /* Glassmorphism */
   --bg-glass: linear-gradient(to top, rgba(255, 255, 255, 0.7) 0%, rgba(255, 255, 255, 0.9) 100%);
@@ -106,13 +114,21 @@
   }
 
   input:focus {
-    outline: 1px solid var(--accent);
+    outline: 1px solid var(--focus-ring);
   }
 
-  /* Desktop app: no focus ring on buttons (it stayed visible after clicks and shortcuts) */
-  button:focus,
-  [role="button"]:focus {
+  /* Ring for keyboard focus only; mouse clicks stay clean */
+  button:focus:not(:focus-visible),
+  [role="button"]:focus:not(:focus-visible),
+  [role="tab"]:focus:not(:focus-visible) {
     outline: none;
+  }
+
+  button:focus-visible,
+  [role="button"]:focus-visible,
+  [role="tab"]:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
   }
 
   /* Hide number input spinner arrows */

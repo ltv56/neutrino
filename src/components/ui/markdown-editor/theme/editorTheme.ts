@@ -47,17 +47,17 @@ export const markdownTheme = EditorView.theme({
   },
   '.cm-content': {
     padding: '0.5rem 1rem 1rem 1rem',
-    caretColor: 'var(--text-primary)',
+    caretColor: 'var(--fg-primary)',
     minHeight: '100%',
     fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
   },
 
   '.cm-line': {
     lineHeight: '1.7',
-    color: 'var(--text-primary)',
+    color: 'var(--fg-primary)',
   },
   '.cm-cursor': {
-    borderLeftColor: 'var(--text-primary)',
+    borderLeftColor: 'var(--fg-primary)',
   },
   '&.cm-focused': {
     outline: 'none',
@@ -82,7 +82,7 @@ export const markdownTheme = EditorView.theme({
 
   // Heading marks in edit mode - inherit size and weight from line
   '.cm-heading-mark': {
-    color: 'var(--text-secondary) !important',
+    color: 'var(--fg-secondary) !important',
     fontWeight: 'inherit !important',
     fontSize: 'inherit !important',
     opacity: '0.7',
@@ -138,7 +138,7 @@ export const markdownTheme = EditorView.theme({
   '.cm-codeblock-fence-mark, .cm-codeblock-fence-mark *, .cm-codeblock-line .cm-fencedCode, .cm-codeblock-line .cm-codeMark': {
     fontFamily: "'JetBrains Mono', 'SF Mono', 'Monaco', 'Inconsolata', 'Fira Code', 'Fira Mono', 'Roboto Mono', Consolas, 'Courier New', monospace !important",
     fontSize: 'inherit !important',
-    color: 'var(--text-primary) !important',
+    color: 'var(--fg-primary) !important',
     backgroundColor: 'transparent !important',
     fontWeight: 'normal !important',
   },
@@ -223,12 +223,12 @@ export const markdownTheme = EditorView.theme({
 
   // List markers (bullets and numbers) - primary text color
   '.cm-list-1, .cm-list-2, .cm-list-3, .cm-listMark': {
-    color: 'var(--text-primary) !important',
+    color: 'var(--fg-primary) !important',
   },
 
   // Blockquote marks
   '.cm-quote, .cm-quoteMark': {
-    color: 'var(--text-secondary) !important',
+    color: 'var(--fg-secondary) !important',
     fontStyle: 'italic !important',
     fontFamily: '"Playfair Display", serif',
     fontSize: '1.1em !important',
@@ -282,7 +282,7 @@ export const markdownTheme = EditorView.theme({
   '.cm-blockquote-line': {
     borderLeft: '3px solid var(--accent)',
     paddingLeft: '1em',
-    color: 'var(--text-secondary)',
+    color: 'var(--fg-secondary)',
     fontStyle: 'italic',
     fontFamily: '"Playfair Display", serif',
   },
@@ -294,7 +294,7 @@ export const markdownTheme = EditorView.theme({
     cursor: 'pointer',
   },
   '.cm-wikilink-editing': {
-    backgroundColor: 'rgba(var(--accent-rgb, 99, 102, 241), 0.15) !important',
+    backgroundColor: 'color-mix(in srgb, var(--accent) 15%, transparent) !important',
     borderRadius: '3px !important',
     color: 'var(--accent) !important',
   },

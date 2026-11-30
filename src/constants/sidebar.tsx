@@ -2,7 +2,7 @@
 export const SIDEBAR_FILTER_THRESHOLD = 15;
 
 export const FOCUS_RING_CLASS =
-  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:-outline-offset-2';
+  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] focus-visible:-outline-offset-2';
 
 // Shared by the footer theme and settings buttons so they stay identical.
 export const SIDEBAR_ICON_BUTTON_CLASS =
