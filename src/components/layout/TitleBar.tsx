@@ -178,6 +178,7 @@ const TitleBar: React.FC<TitleBarProps> = ({
 
       <Tooltip content="Menu" placement='bottom-left'>
         <button
+          aria-label="Menu"
           className="p-1 rounded hover:bg-[var(--bg-active)] transition-colors"
           data-no-drag
         >
@@ -205,7 +206,7 @@ const TitleBar: React.FC<TitleBarProps> = ({
         onClose={() => setShowCloseDialog(false)}
         variant="info"
         dismissible={false}
-        showDontAskAgain={true}
+        initialFocus="confirm"
       />
     </div>
   );

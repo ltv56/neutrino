@@ -1,7 +1,8 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Edit2, Trash2, FolderOpen } from 'lucide-react';
 import { useSessionsContext } from '@/hooks';
 import Tooltip from '@/components/common/Tooltip';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import type { ResearchSession } from '@/types';
 
 interface SessionsListProps {
@@ -39,24 +40,38 @@ export const SessionsList: React.FC<SessionsListProps> = ({
     }
   };
 
-  const handleDelete = async (sessionId: string) => {
-    if (confirm('Are you sure you want to delete this session?')) {
-      if (onDeleteSession) {
-        onDeleteSession(sessionId);
-      } else {
-        // If deleting current session, switch to another one first
-        if (currentSession?.id === sessionId) {
-          const otherSession = sortedSessions.find((s) => s.id !== sessionId);
-          if (otherSession) {
-            selectSession(otherSession);
-          } else {
-            selectSession(null);
-          }
-        }
-        await deleteSession(sessionId);
-      }
-    }
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+
+  const handleDelete = (sessionId: string) => {
+    setPendingDeleteId(sessionId);
   };
+
+  const confirmDelete = async () => {
+    const sessionId = pendingDeleteId;
+    setPendingDeleteId(null);
+    if (!sessionId) return;
+    if (onDeleteSession) {
+      onDeleteSession(sessionId);
+      return;
+    }
+    // If deleting current session, switch to another one first
+    if (currentSession?.id === sessionId) {
+      const otherSession = sortedSessions.find((s) => s.id !== sessionId);
+      selectSession(otherSession ?? null);
+    }
+    await deleteSession(sessionId);
+  };
+
+  const deleteDialog = (
+    <ConfirmDialog
+      isOpen={pendingDeleteId !== null}
+      title="Delete session"
+      message="Delete this session? This cannot be undone."
+      confirmLabel="Delete"
+      onConfirm={confirmDelete}
+      onCancel={() => setPendingDeleteId(null)}
+    />
+  );
 
   const handleEdit = (session: ResearchSession) => {
     if (onEditSession) {
@@ -67,11 +82,11 @@ export const SessionsList: React.FC<SessionsListProps> = ({
   if (sortedSessions.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center h-full py-12">
-        <FolderOpen size={64} style={{ color: 'var(--fg-muted)', marginBottom: '16px' }} />
+        <FolderOpen size={64} style={{ color: 'var(--fg-tertiary)', marginBottom: '16px' }} />
         <p className="text-lg font-medium" style={{ color: 'var(--fg-secondary)' }}>
           No sessions yet
         </p>
-        <p className="text-sm mt-2" style={{ color: 'var(--fg-muted)' }}>
+        <p className="text-sm mt-2" style={{ color: 'var(--fg-tertiary)' }}>
           Create your first research session to get started
         </p>
       </div>
@@ -138,6 +153,7 @@ export const SessionsList: React.FC<SessionsListProps> = ({
               <div className="flex items-center gap-1 shrink-0">
                 <Tooltip content="Edit">
                   <button
+                    aria-label="Edit"
                     onClick={(e) => {
                       e.stopPropagation();
                       handleEdit(session);
@@ -149,6 +165,7 @@ export const SessionsList: React.FC<SessionsListProps> = ({
                 </Tooltip>
                 <Tooltip content="Delete">
                   <button
+                    aria-label="Delete"
                     onClick={(e) => {
                       e.stopPropagation();
                       handleDelete(session.id);
@@ -163,6 +180,7 @@ export const SessionsList: React.FC<SessionsListProps> = ({
           </div>
         </div>
       ))}
+      {deleteDialog}
     </div>
   );
 };

@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, X } from 'lucide-react';
+import { X } from 'lucide-react';
 
 interface ConfirmDialogProps {
   isOpen: boolean;
@@ -13,7 +13,8 @@ interface ConfirmDialogProps {
   onClose?: () => void;
   variant?: 'danger' | 'warning' | 'info';
   dismissible?: boolean;
-  showDontAskAgain?: boolean;
+  // Which button Enter hits when the dialog opens; pick the safe one.
+  initialFocus?: 'confirm' | 'cancel';
 }
 
 export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
@@ -27,10 +28,10 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   onClose,
   variant = 'danger',
   dismissible = true,
-  showDontAskAgain = false,
+  initialFocus = 'cancel',
 }) => {
   const cancelButtonRef = React.useRef<HTMLButtonElement>(null);
-  const [dontAskAgain, setDontAskAgain] = React.useState(false);
+  const confirmButtonRef = React.useRef<HTMLButtonElement>(null);
 
   // Handle keyboard shortcuts
   useEffect(() => {
@@ -50,15 +51,13 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onConfirm, onCancel, dismissible]);
 
-  // Auto-focus cancel button when dialog opens (safe default)
   useEffect(() => {
-    if (isOpen && cancelButtonRef.current) {
-      // Small delay to ensure animation starts first
-      setTimeout(() => {
-        cancelButtonRef.current?.focus();
-      }, 100);
-    }
-  }, [isOpen]);
+    if (!isOpen) return;
+    const target = initialFocus === 'confirm' ? confirmButtonRef : cancelButtonRef;
+    // Small delay so the open animation starts first
+    const timer = setTimeout(() => target.current?.focus(), 100);
+    return () => clearTimeout(timer);
+  }, [isOpen, initialFocus]);
 
   if (!isOpen) return null;
 
@@ -142,6 +141,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             </h3>
             {onClose && (
               <button
+                aria-label="Close"
                 onClick={onClose}
                 className="p-1 rounded hover:bg-[var(--bg-tertiary)] transition-colors -mt-1 -mr-1"
                 style={{ color: 'var(--fg-tertiary)' }}
@@ -159,52 +159,6 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
           >
             {message}
           </p>
-
-          {showDontAskAgain && (
-            <label
-              className="flex items-center gap-2 mt-3 cursor-pointer group"
-              style={{ fontSize: '12px', color: 'var(--fg-tertiary)' }}
-            >
-              <div
-                className="relative flex items-center justify-center rounded transition-colors"
-                style={{
-                  width: '16px',
-                  height: '16px',
-                  borderWidth: '1.5px',
-                  borderStyle: 'solid',
-                  borderColor: dontAskAgain ? 'var(--accent)' : 'var(--border)',
-                  backgroundColor: dontAskAgain ? 'var(--accent)' : 'var(--bg-tertiary)',
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={dontAskAgain}
-                  onChange={(e) => setDontAskAgain(e.target.checked)}
-                  className="absolute inset-0 opacity-0 cursor-pointer"
-                />
-                {dontAskAgain && (
-                  <svg
-                    width="10"
-                    height="8"
-                    viewBox="0 0 10 8"
-                    fill="none"
-                    style={{ color: 'white' }}
-                  >
-                    <path
-                      d="M1 4L3.5 6.5L9 1"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                )}
-              </div>
-              <span className="group-hover:text-[var(--fg-secondary)] transition-colors">
-                Don't ask again
-              </span>
-            </label>
-          )}
         </div>
 
         {/* Actions */}
@@ -213,6 +167,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
           style={{ borderColor: 'var(--border)' }}
         >
           <button
+            ref={confirmButtonRef}
             onClick={onConfirm}
             className="px-3 py-1.5 rounded transition-colors"
             style={{
