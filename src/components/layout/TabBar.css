@@ -73,7 +73,9 @@
   cursor: pointer;
 }
 
-.tab:hover .close-btn {
+.tab:hover .close-btn,
+.tab-active .close-btn,
+.tab:focus-within .close-btn {
   opacity: 1;
 }
 

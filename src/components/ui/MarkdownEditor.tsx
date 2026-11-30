@@ -7,6 +7,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { getLanguageSupport } from './markdown-editor/config/languageSupport';
 import { listKeymap } from './markdown-editor/config/listKeymap';
 import { blockKeymap } from './markdown-editor/config/blockKeymap';
+import { formatKeymap } from './markdown-editor/config/formatKeymap';
 import { markdownTheme, highlightingExtension } from './markdown-editor/theme/editorTheme';
 import { livePreviewPlugin } from './markdown-editor/plugins/livePreviewPlugin';
 import { wikiLinkClickHandler } from './markdown-editor/plugins/wikiLinkClickHandler';
@@ -64,7 +65,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
       }),
       markdownTheme,
       history(),
-      keymap.of([...blockKeymap, ...listKeymap, ...defaultKeymap, ...historyKeymap]),
+      keymap.of([...formatKeymap, ...blockKeymap, ...listKeymap, ...defaultKeymap, ...historyKeymap]),
       highlightingExtension,
       livePreviewPlugin,
       wikiLinkClickHandler,

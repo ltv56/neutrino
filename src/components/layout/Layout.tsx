@@ -71,6 +71,12 @@ const Layout: React.FC = () => {
         setCommandPaletteOpen(prev => !prev);
       }
 
+      // Ctrl+B is bold in the editor, so the sidebar uses Ctrl+\.
+      if ((e.metaKey || e.ctrlKey) && e.code === 'Backslash') {
+        e.preventDefault();
+        handleTogglePin();
+      }
+
       // ESC key - close what's open (priority order)
       if (e.key === 'Escape' && !e.defaultPrevented) {
         if (splitViewOpen) {
@@ -91,7 +97,7 @@ const Layout: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [splitViewOpen, commandPaletteOpen, sidebarMode, sidebarVisible, setSidebarVisible]);
+  }, [splitViewOpen, commandPaletteOpen, sidebarMode, sidebarVisible, setSidebarVisible, handleTogglePin]);
 
   useEffect(() => {
     const handleCommandPaletteToggle = () => {
