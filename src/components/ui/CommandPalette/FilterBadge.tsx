@@ -22,8 +22,8 @@ export const FilterBadge: React.FC<FilterBadgeProps> = ({
     <span
       className="inline-flex items-center gap-1 px-2 py-1 rounded text-sm font-medium group cursor-pointer hover:opacity-80 transition-opacity"
       style={{
-        backgroundColor: 'var(--accent-muted)',
-        color: 'var(--accent)',
+        backgroundColor: 'var(--bg-active)',
+        color: 'var(--fg-primary)',
       }}
     >
       {label}
@@ -34,7 +34,7 @@ export const FilterBadge: React.FC<FilterBadgeProps> = ({
           e.stopPropagation();
           onDelete(chipKey, negate);
         }}
-        className="hover:bg-[var(--accent)] hover:text-[var(--bg-primary)] rounded-sm transition-colors"
+        className="hover:bg-[var(--fg-secondary)] hover:text-[var(--bg-primary)] rounded-sm transition-colors"
         style={{ marginLeft: '2px' }}
       >
         <X size={12} />

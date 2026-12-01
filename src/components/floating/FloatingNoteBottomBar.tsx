@@ -32,7 +32,7 @@ export const FloatingNoteBottomBar: React.FC<FloatingNoteBottomBarProps> = ({
         }}
       >
         {saveSuccess ? (
-          <span style={{ color: 'var(--accent)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+          <span style={{ color: 'var(--success)', display: 'flex', alignItems: 'center', gap: '4px' }}>
             <Check size={12} />
             Saved!
           </span>

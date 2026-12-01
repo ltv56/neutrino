@@ -68,8 +68,8 @@ const SidebarPanel: React.FC<SidebarPanelProps> = ({ onNoteSelect, onDocumentSel
           <div
             className="pointer-events-none absolute inset-1 z-20 rounded-md"
             style={{
-              border: '1.5px dashed var(--accent)',
-              backgroundColor: 'color-mix(in srgb, var(--accent) 10%, transparent)',
+              border: '1.5px dashed var(--fg-secondary)',
+              backgroundColor: 'color-mix(in srgb, var(--fg-secondary) 10%, transparent)',
             }}
           />
         )}

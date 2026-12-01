@@ -368,10 +368,9 @@ export const FloatingNote: React.FC = () => {
                   key={latestClipboard?.timestamp}
                   className="h-full"
                   style={{
-                    backgroundColor: 'var(--accent)',
+                    backgroundColor: 'var(--fg-tertiary)',
                     animation: 'shrinkProgress 5s linear forwards',
                     width: '100%',
-                    boxShadow: '0 0 12px var(--accent)',
                   }}
                 />
               </div>
@@ -386,7 +385,7 @@ export const FloatingNote: React.FC = () => {
                 <div className="flex-1 min-w-0">
                   <div className="font-semibold truncate" style={{ color: 'var(--fg-primary)', fontSize: '11px', fontWeight: 400 }}>
                     {latestClipboard.context ? (
-                      <>Copied from <strong style={{ color: 'var(--accent)' }}>{latestClipboard.context.app_name}</strong></>
+                      <>Copied from <strong style={{ color: 'var(--fg-primary)' }}>{latestClipboard.context.app_name}</strong></>
                     ) : (
                       'New clipboard content'
                     )}

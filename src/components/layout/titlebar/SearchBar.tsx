@@ -23,8 +23,8 @@ const SearchBar: React.FC<SearchBarProps> = ({ prefix, placeholder, onClick }) =
         <span
           className="text-xs font-medium px-1.5 py-0.5 rounded"
           style={{
-            color: 'var(--accent)',
-            backgroundColor: 'var(--accent-muted)',
+            color: 'var(--fg-primary)',
+            backgroundColor: 'var(--bg-active)',
           }}
         >
           {prefix}

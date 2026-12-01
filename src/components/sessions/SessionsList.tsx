@@ -102,7 +102,7 @@ export const SessionsList: React.FC<SessionsListProps> = ({
           style={{
             backgroundColor: currentSession?.id === session.id ? 'var(--bg-secondary)' : 'transparent',
             border: `1px solid ${
-              currentSession?.id === session.id ? 'var(--accent)' : 'var(--border)'
+              currentSession?.id === session.id ? 'var(--fg-tertiary)' : 'var(--border)'
             }`,
           }}
           onClick={() => handleSelectSession(session)}
@@ -121,8 +121,8 @@ export const SessionsList: React.FC<SessionsListProps> = ({
                   <span
                     className="px-2 py-0.5 text-xs font-medium rounded shrink-0"
                     style={{
-                      backgroundColor: 'var(--accent)',
-                      color: 'white',
+                      backgroundColor: 'var(--bg-active)',
+                      color: 'var(--fg-primary)',
                     }}
                   >
                     Current

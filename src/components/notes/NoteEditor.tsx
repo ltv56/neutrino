@@ -490,8 +490,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           <button
             aria-label="Backlinks"
             onClick={() => setIsBacklinksPanelOpen(!isBacklinksPanelOpen)}
-            className="p-1 rounded hover:bg-[var(--bg-active)] transition-colors"
-            style={{ color: isBacklinksPanelOpen ? 'var(--accent)' : 'var(--fg-secondary)' }}
+            className={`p-1 rounded hover:bg-[var(--bg-active)] transition-colors ${isBacklinksPanelOpen ? 'bg-[var(--bg-active)]' : ''}`}
+            style={{ color: isBacklinksPanelOpen ? 'var(--fg-primary)' : 'var(--fg-secondary)' }}
           >
             <Link2 size={14} />
           </button>

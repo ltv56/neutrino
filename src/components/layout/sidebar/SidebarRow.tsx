@@ -85,7 +85,7 @@ const SidebarRow: React.FC<SidebarRowProps> = ({
     <Icon
       size={16}
       className="shrink-0"
-      style={{ color: selected ? 'var(--accent)' : 'var(--fg-tertiary)' }}
+      style={{ color: selected ? 'var(--accent-glyph)' : 'var(--fg-tertiary)' }}
     />
     <span title={title} className="min-w-0 flex-1 truncate">
       {title}

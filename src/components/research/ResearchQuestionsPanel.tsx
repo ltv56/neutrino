@@ -73,7 +73,7 @@ const ResearchQuestionsPanel: React.FC<ResearchQuestionsPanelProps> = ({
         }}
       >
         <div className="flex items-center gap-2">
-          <HelpCircle size={16} style={{ color: 'var(--accent)' }} />
+          <HelpCircle size={16} style={{ color: 'var(--fg-secondary)' }} />
           <span className="text-sm font-medium" style={{ color: 'var(--fg-primary)' }}>
             Questions
           </span>
@@ -118,7 +118,7 @@ const ResearchQuestionsPanel: React.FC<ResearchQuestionsPanelProps> = ({
                   <div className="flex items-start gap-2">
                     <HelpCircle
                       size={14}
-                      style={{ color: 'var(--accent)', marginTop: '2px' }}
+                      style={{ color: 'var(--fg-secondary)', marginTop: '2px' }}
                       className="flex-shrink-0"
                     />
                     <div className="flex-1 min-w-0">

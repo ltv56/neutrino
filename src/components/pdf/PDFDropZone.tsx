@@ -138,8 +138,8 @@ export const PDFDropZone: React.FC<PDFDropZoneProps> = ({
         className={`
           border-2 border-dashed rounded-lg p-12 transition-all cursor-pointer relative
           ${isDragging
-            ? 'border-[var(--accent)] bg-[var(--accent)]/20 scale-105'
-            : 'border-[var(--border)] hover:border-[var(--accent)]/50'
+            ? 'border-[var(--fg-secondary)] bg-[var(--bg-tertiary)] scale-105'
+            : 'border-[var(--border)] hover:border-[var(--fg-tertiary)]'
           }
           ${isUploading ? 'opacity-50 pointer-events-none' : ''}
         `}
@@ -149,8 +149,8 @@ export const PDFDropZone: React.FC<PDFDropZoneProps> = ({
         {isDragging && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
             <div className="text-center">
-              <FileText size={64} style={{ color: 'var(--accent)' }} className="mx-auto mb-3 animate-pulse" />
-              <p className="text-2xl font-bold" style={{ color: 'var(--accent)' }}>
+              <FileText size={64} style={{ color: 'var(--fg-primary)' }} className="mx-auto mb-3 animate-pulse" />
+              <p className="text-2xl font-bold" style={{ color: 'var(--fg-primary)' }}>
                 Drop PDF files here
               </p>
             </div>
@@ -160,7 +160,7 @@ export const PDFDropZone: React.FC<PDFDropZoneProps> = ({
         <div className={`flex flex-col items-center justify-center gap-4 ${isDragging ? 'opacity-30' : ''}`}>
           {isUploading ? (
             <>
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[var(--accent)]" />
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[var(--accent-glyph)]" />
               <p className="text-sm" style={{ color: 'var(--fg-secondary)' }}>
                 Importing PDF files...
               </p>
@@ -216,10 +216,10 @@ export const PDFDropZone: React.FC<PDFDropZoneProps> = ({
           className="mt-4 p-3 rounded-lg"
           style={{
             backgroundColor: 'var(--bg-tertiary)',
-            border: '1px solid #10b981',
+            border: '1px solid var(--success)',
           }}
         >
-          <p className="text-sm font-medium mb-1" style={{ color: '#10b981' }}>
+          <p className="text-sm font-medium mb-1" style={{ color: 'var(--success)' }}>
             Successfully imported {uploadedFiles.length} file(s):
           </p>
           <ul className="text-xs space-y-1" style={{ color: 'var(--fg-secondary)' }}>

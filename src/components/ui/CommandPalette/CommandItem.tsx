@@ -25,7 +25,7 @@ export const CommandItem: React.FC<CommandItemProps> = ({
         paddingBottom: subtitle ? '6px' : '15px',
       }}
     >
-      <div className="flex-shrink-0" style={{ color: 'var(--accent)' }}>
+      <div className="flex-shrink-0" style={{ color: 'var(--fg-secondary)' }}>
         {icon}
       </div>
       <div className="flex-1 min-w-0">

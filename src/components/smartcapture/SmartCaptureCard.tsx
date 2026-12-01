@@ -155,7 +155,7 @@ const SmartCaptureCard: React.FC<SmartCaptureCardProps> = ({
                                 border: '1px solid var(--border)',
                             }}
                         >
-                            <ExternalLink size={14} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+                            <ExternalLink size={14} style={{ color: 'var(--accent-glyph)', flexShrink: 0 }} />
                             <div style={{ minWidth: 0, flex: 1 }}>
                                 <div
                                     style={{
@@ -356,17 +356,14 @@ const SmartCaptureCard: React.FC<SmartCaptureCardProps> = ({
                             display: 'flex',
                             alignItems: 'center',
                             gap: '6px',
-                            boxShadow: '0 2px 8px rgba(21, 128, 61, 0.3)',
                         }}
                         onMouseEnter={(e) => {
                             e.currentTarget.style.backgroundColor = 'var(--accent-hover)';
                             e.currentTarget.style.transform = 'translateY(-1px)';
-                            e.currentTarget.style.boxShadow = '0 4px 12px rgba(21, 128, 61, 0.4)';
                         }}
                         onMouseLeave={(e) => {
                             e.currentTarget.style.backgroundColor = 'var(--accent)';
                             e.currentTarget.style.transform = 'translateY(0)';
-                            e.currentTarget.style.boxShadow = '0 2px 8px rgba(21, 128, 61, 0.3)';
                         }}
                     >
                         <CheckCircle2 size={16} />
