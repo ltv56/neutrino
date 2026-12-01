@@ -157,8 +157,8 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
           <button
             aria-label="Backlinks"
             onClick={onToggleBacklinks}
-            className="p-1 rounded-full hover:bg-[var(--bg-tertiary)] transition-colors cursor-pointer"
-            style={{ color: isBacklinksOpen ? 'var(--accent)' : 'var(--fg-secondary)' }}
+            className={`p-1 rounded-full hover:bg-[var(--bg-tertiary)] transition-colors cursor-pointer ${isBacklinksOpen ? 'bg-[var(--bg-tertiary)]' : ''}`}
+            style={{ color: isBacklinksOpen ? 'var(--fg-primary)' : 'var(--fg-secondary)' }}
           >
             <Link2 size={16} />
           </button>

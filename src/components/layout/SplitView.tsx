@@ -100,7 +100,7 @@ export const SplitView: React.FC<SplitViewProps> = ({
           onMouseDown={handleMouseDown}
           style={{
             flex: 1,
-            backgroundColor: isDragging ? 'var(--accent)' : 'var(--border)',
+            backgroundColor: isDragging ? 'var(--fg-tertiary)' : 'var(--border)',
             transition: isDragging ? 'none' : 'background-color 0.2s',
             marginTop: '8px', // Padding for top border radius
             marginBottom: '8px', // Padding for bottom border radius

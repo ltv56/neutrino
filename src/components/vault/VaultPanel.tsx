@@ -298,7 +298,7 @@ const VaultPanel: React.FC<VaultPanelProps> = ({ onOpenDocument, isDraggingFiles
         style={{
           backgroundColor: 'var(--bg-secondary)',
           // Outline, not border: takes no space, so rows line up with the session list and nothing shifts on drag.
-          outline: isDraggingFiles ? '2px dashed var(--accent)' : 'none',
+          outline: isDraggingFiles ? '2px dashed var(--fg-secondary)' : 'none',
           outlineOffset: '-2px',
           transition: 'border-color 0.2s, opacity 0.2s',
         }}
@@ -316,12 +316,12 @@ const VaultPanel: React.FC<VaultPanelProps> = ({ onOpenDocument, isDraggingFiles
               className="px-6 py-4 rounded-lg"
               style={{
                 backgroundColor: 'var(--bg-secondary)',
-                border: '2px dashed var(--accent)',
+                border: '2px dashed var(--fg-secondary)',
                 boxShadow: '0 4px 16px rgba(0, 0, 0, 0.1)',
               }}
             >
-              <Upload size={32} style={{ color: 'var(--accent)', margin: '0 auto', display: 'block' }} />
-              <p className="text-sm mt-2 font-medium" style={{ color: 'var(--accent)' }}>
+              <Upload size={32} style={{ color: 'var(--fg-primary)', margin: '0 auto', display: 'block' }} />
+              <p className="text-sm mt-2 font-medium" style={{ color: 'var(--fg-primary)' }}>
                 Drop PDF files here
               </p>
             </div>
@@ -351,7 +351,7 @@ const VaultPanel: React.FC<VaultPanelProps> = ({ onOpenDocument, isDraggingFiles
                     style={{ color: 'var(--fg-primary)' }}
                   >
                     <span>{label}</span>
-                    {sortType === type && <Check size={12} style={{ color: 'var(--accent)' }} />}
+                    {sortType === type && <Check size={12} style={{ color: 'var(--fg-primary)' }} />}
                   </button>
                 ))}
                 <div className="border-t my-1" style={{ borderColor: 'var(--border)' }}></div>
@@ -415,7 +415,7 @@ const VaultPanel: React.FC<VaultPanelProps> = ({ onOpenDocument, isDraggingFiles
                         aria-label="In this session"
                         title="In this session"
                         className="inline-flex"
-                        style={{ color: 'var(--accent)' }}
+                        style={{ color: 'var(--fg-primary)' }}
                       >
                         <Check size={13} />
                       </span>
@@ -451,7 +451,7 @@ const VaultPanel: React.FC<VaultPanelProps> = ({ onOpenDocument, isDraggingFiles
             pointerEvents: 'none',
             zIndex: 9999,
             backgroundColor: 'var(--bg-secondary)',
-            border: '2px solid var(--accent)',
+            border: '2px solid var(--fg-tertiary)',
             borderRadius: '8px',
             padding: '6px 10px',
             boxShadow: '0 8px 24px rgba(0, 0, 0, 0.2)',
@@ -462,10 +462,10 @@ const VaultPanel: React.FC<VaultPanelProps> = ({ onOpenDocument, isDraggingFiles
             opacity: 0.95,
           }}
         >
-          <FileText size={14} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+          <FileText size={14} style={{ color: 'var(--fg-primary)', flexShrink: 0 }} />
           <span
             className="text-xs font-medium truncate"
-            style={{ color: 'var(--accent)' }}
+            style={{ color: 'var(--fg-primary)' }}
           >
             {draggedDoc.title}
           </span>

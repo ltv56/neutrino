@@ -109,11 +109,11 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
           onMouseDown={() => setIsResizing(true)}
           style={{
             zIndex: 100,
-            backgroundColor: isResizing ? 'var(--accent)' : 'transparent',
+            backgroundColor: isResizing ? 'var(--fg-tertiary)' : 'transparent',
           }}
           onMouseEnter={(e) => {
             if (!isResizing) {
-              e.currentTarget.style.backgroundColor = 'var(--accent-hover)';
+              e.currentTarget.style.backgroundColor = 'var(--border)';
             }
           }}
           onMouseLeave={(e) => {

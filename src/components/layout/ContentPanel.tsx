@@ -46,7 +46,12 @@ export const ContentPanel: React.FC<ContentPanelProps> = ({
         isFocused={isFocused}
       />
       <div className="flex-1 min-h-0 relative" style={{ minWidth: 0 }}>
-        <MainContent activeTab={activeTab} isFocused={isFocused} />
+        <MainContent
+          activeTab={activeTab}
+          isFocused={isFocused}
+          // single panel has no onFocus and is never dimmed
+          isDimmed={!isFocused && onFocus !== undefined}
+        />
       </div>
     </div>
   );

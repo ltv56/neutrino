@@ -95,7 +95,7 @@ const ContinueCard: React.FC<ContinueCardProps> = ({ document, highlightCount })
       {total && (
         <span className="mt-2.5 block h-[3px] overflow-hidden rounded-full bg-[var(--border)]" aria-hidden="true">
           <span
-            className="block h-full bg-[var(--fg-secondary)]"
+            className="block h-full bg-[var(--accent-glyph)]"
             style={{ width: `${Math.min(100, (page / total) * 100)}%` }}
           />
         </span>

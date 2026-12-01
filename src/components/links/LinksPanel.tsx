@@ -169,7 +169,7 @@ export const LinksPanel: React.FC<LinksPanelProps> = ({
             }}
           >
             <div className="flex items-center gap-2">
-              <FileText size={16} style={{ color: 'var(--accent)' }} />
+              <FileText size={16} style={{ color: 'var(--fg-secondary)' }} />
               <span className="text-sm font-medium" style={{ color: 'var(--fg-primary)' }}>
                 Referenced
               </span>
@@ -225,9 +225,9 @@ export const LinksPanel: React.FC<LinksPanelProps> = ({
                   >
                     <div className="flex items-start gap-2">
                       {isNoteLink ? (
-                        <StickyNote size={14} style={{ color: 'var(--accent)', marginTop: '2px' }} />
+                        <StickyNote size={14} style={{ color: 'var(--fg-secondary)', marginTop: '2px' }} />
                       ) : isDocumentLink ? (
-                        <FileText size={14} style={{ color: 'var(--accent)', marginTop: '2px' }} />
+                        <FileText size={14} style={{ color: 'var(--fg-secondary)', marginTop: '2px' }} />
                       ) : (
                         <ExternalLink size={14} style={{ color: 'var(--fg-tertiary)', marginTop: '2px', opacity: 0.5 }} />
                       )}
@@ -267,7 +267,7 @@ export const LinksPanel: React.FC<LinksPanelProps> = ({
             }}
           >
             <div className="flex items-center gap-2">
-              <Highlighter size={16} style={{ color: 'var(--accent)' }} />
+              <Highlighter size={16} style={{ color: 'var(--fg-secondary)' }} />
               <span className="text-sm font-medium" style={{ color: 'var(--fg-primary)' }}>
                 Linked Highlights
               </span>
@@ -317,7 +317,7 @@ export const LinksPanel: React.FC<LinksPanelProps> = ({
                     }}
                   >
                     <div className="flex items-start gap-2">
-                      <Highlighter size={14} style={{ color: 'var(--accent)', marginTop: '2px' }} />
+                      <Highlighter size={14} style={{ color: 'var(--fg-secondary)', marginTop: '2px' }} />
                       <div className="flex-1 min-w-0">
                         <div className="font-medium truncate text-sm" style={{ color: 'var(--fg-primary)' }}>
                           {highlight.documentTitle}
@@ -359,7 +359,7 @@ export const LinksPanel: React.FC<LinksPanelProps> = ({
           }}
         >
           <div className="flex items-center gap-2">
-            <StickyNote size={16} style={{ color: 'var(--accent)' }} />
+            <StickyNote size={16} style={{ color: 'var(--fg-secondary)' }} />
             <span className="text-sm font-medium" style={{ color: 'var(--fg-primary)' }}>
               Backlinks
             </span>
@@ -400,7 +400,7 @@ export const LinksPanel: React.FC<LinksPanelProps> = ({
                 }}
               >
                 <div className="flex items-start gap-2">
-                  <StickyNote size={14} style={{ color: 'var(--accent)', marginTop: '2px' }} />
+                  <StickyNote size={14} style={{ color: 'var(--fg-secondary)', marginTop: '2px' }} />
                   <div className="flex-1 min-w-0">
                     <div className="font-medium truncate text-sm" style={{ color: 'var(--fg-primary)' }}>
                       {stripMdExtension(linkWithSource.source_title)}

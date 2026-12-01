@@ -18,11 +18,12 @@
 
   --accent: #15803d;
   --accent-hover: #166534;
-  --accent-muted: #15803d20;
   --accent-bg: rgba(21, 128, 61, 0.1);
-  /* focused pane/tab outline: a hint of accent in a neutral border, not the full accent */
-  --pane-focus: color-mix(in srgb, var(--accent) 32%, var(--border));
-  /* links and comment markers: cool and quiet next to the green action colour */
+  /* links and thin brand marks: --accent is too dim for them on dark */
+  --accent-glyph: #3fb950;
+  /* focused pane/tab outline: one neutral step brighter than --border */
+  --pane-focus: #5c5c5c;
+  /* comment markers: cool and quiet next to the brand green */
   --info: #7aa2d6;
   --info-text: #9db9e0;
   /* neutral so the ring never reads as a status or action colour */
@@ -70,6 +71,8 @@
 
   --info: #3b6ea5;
   --info-text: #2f5d8f;
+  --pane-focus: #8f8f8f;
+  --accent-glyph: #15803d;
   /* the dark-theme amber and green are too pale on a light background */
   --success: #1a7f37;
   --status-glyph: #ffffff;
@@ -228,7 +231,7 @@
   }
 
   .resize-handle:hover {
-    background: var(--accent);
+    background: var(--fg-tertiary);
   }
 
   @keyframes fadeIn {
@@ -387,15 +390,6 @@
 
   .border-light {
     border-color: var(--border-light);
-  }
-
-  /* Accent colors */
-  .text-accent {
-    color: var(--accent);
-  }
-
-  .bg-accent {
-    background-color: var(--accent);
   }
 
   /* Common patterns */

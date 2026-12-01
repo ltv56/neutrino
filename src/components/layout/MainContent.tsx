@@ -14,9 +14,10 @@ const PDFViewer = lazy(() => import('@/components/pdf/PDFViewer'));
 interface MainContentProps {
   activeTab?: Tab;
   isFocused?: boolean;
+  isDimmed?: boolean;
 }
 
-const MainContent: React.FC<MainContentProps> = ({ activeTab, isFocused = true }) => {
+const MainContent: React.FC<MainContentProps> = ({ activeTab, isFocused = true, isDimmed = false }) => {
   const location = useLocation();
   const { currentSession } = useSessionsContext();
 
@@ -87,6 +88,7 @@ const MainContent: React.FC<MainContentProps> = ({ activeTab, isFocused = true }
         borderWidth: '1px',
         borderStyle: 'solid',
         borderColor: isFocused ? 'var(--pane-focus)' : 'var(--border-light)',
+        opacity: isDimmed ? 0.92 : 1,
       }}
     >
       <div className="flex-1 min-h-0">

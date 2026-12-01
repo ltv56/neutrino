@@ -51,7 +51,7 @@ const CrossReferencesPanel: React.FC<CrossReferencesPanelProps> = ({
         className="w-full px-3 py-2 flex items-center justify-between hover:bg-[var(--bg-tertiary)] transition-colors"
       >
         <div className="flex items-center gap-2">
-          <GitBranch size={16} className="text-[var(--info)]" />
+          <GitBranch size={16} className="text-[var(--accent-glyph)]" />
           <span className="text-sm font-medium text-[var(--fg-primary)]">
             Cross-References
           </span>
@@ -86,7 +86,7 @@ const CrossReferencesPanel: React.FC<CrossReferencesPanelProps> = ({
                 >
                   {/* Concept Name */}
                   <div className="flex items-center gap-2 mb-2">
-                    <GitBranch size={14} className="text-[var(--info)] flex-shrink-0" />
+                    <GitBranch size={14} className="text-[var(--accent-glyph)] flex-shrink-0" />
                     <span className="text-sm font-medium text-[var(--fg-primary)]">
                       {ref.concept_name}
                     </span>
@@ -108,7 +108,7 @@ const CrossReferencesPanel: React.FC<CrossReferencesPanelProps> = ({
                           <button
                             key={doc.document_id}
                             onClick={() => onNavigateToDocument?.(doc.document_id, doc.document_title)}
-                            className="flex items-center gap-2 text-xs text-[var(--info)] hover:underline w-full text-left"
+                            className="flex items-center gap-2 text-xs text-[var(--accent-glyph)] hover:underline w-full text-left"
                           >
                             <FileText size={12} className="flex-shrink-0" />
                             <span className="truncate">{doc.document_title}</span>
@@ -132,7 +132,7 @@ const CrossReferencesPanel: React.FC<CrossReferencesPanelProps> = ({
                           <button
                             key={note.note_id}
                             onClick={() => onNavigateToNote?.(note.note_id)}
-                            className="flex items-center gap-2 text-xs text-[var(--accent)] hover:underline w-full text-left"
+                            className="flex items-center gap-2 text-xs text-[var(--accent-glyph)] hover:underline w-full text-left"
                           >
                             <StickyNote size={12} className="flex-shrink-0" />
                             <span className="truncate">{note.note_title}</span>

@@ -47,7 +47,7 @@ export const markdownTheme = EditorView.theme({
   },
   '.cm-content': {
     padding: '0.5rem 1rem 1rem 1rem',
-    caretColor: 'var(--fg-primary)',
+    caretColor: 'var(--accent-glyph)',
     minHeight: '100%',
     fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
   },
@@ -57,16 +57,16 @@ export const markdownTheme = EditorView.theme({
     color: 'var(--fg-primary)',
   },
   '.cm-cursor': {
-    borderLeftColor: 'var(--fg-primary)',
+    borderLeftColor: 'var(--accent-glyph)',
   },
   '&.cm-focused': {
     outline: 'none',
   },
   '.cm-selectionBackground, ::selection': {
-    backgroundColor: 'var(--accent) !important',
+    backgroundColor: 'color-mix(in srgb, var(--accent-glyph) 25%, transparent) !important',
   },
   '&.cm-focused .cm-selectionBackground': {
-    backgroundColor: 'var(--accent) !important',
+    backgroundColor: 'color-mix(in srgb, var(--accent-glyph) 25%, transparent) !important',
   },
   '.cm-activeLine': {
     backgroundColor: 'transparent',
@@ -196,12 +196,12 @@ export const markdownTheme = EditorView.theme({
     backgroundColor: 'rgba(0, 0, 0, 0.3)',
   },
   '.cm-codeblock-copy-button.copied': {
-    color: 'var(--accent)',
+    color: 'var(--success)',
   },
 
-  // Links - accent color
+  // Links
   '.cm-link, .cm-url': {
-    color: 'var(--accent) !important',
+    color: 'var(--accent-glyph) !important',
     textDecoration: 'underline !important',
     cursor: 'pointer',
   },
@@ -280,7 +280,7 @@ export const markdownTheme = EditorView.theme({
   },
   // Blockquote line
   '.cm-blockquote-line': {
-    borderLeft: '3px solid var(--accent)',
+    borderLeft: '3px solid var(--border)',
     paddingLeft: '1em',
     color: 'var(--fg-secondary)',
     fontStyle: 'italic',
@@ -289,14 +289,14 @@ export const markdownTheme = EditorView.theme({
 
   // Wiki links - [[bidirectional links]]
   '.cm-wikilink-text': {
-    color: 'var(--accent) !important',
+    color: 'var(--accent-glyph) !important',
     textDecoration: 'underline !important',
     cursor: 'pointer',
   },
   '.cm-wikilink-editing': {
-    backgroundColor: 'color-mix(in srgb, var(--accent) 15%, transparent) !important',
+    backgroundColor: 'color-mix(in srgb, var(--accent-glyph) 15%, transparent) !important',
     borderRadius: '3px !important',
-    color: 'var(--accent) !important',
+    color: 'var(--accent-glyph) !important',
   },
 
   // Autocomplete panel styling

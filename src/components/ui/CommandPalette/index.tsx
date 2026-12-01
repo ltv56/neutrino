@@ -111,7 +111,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
       <div className="command-palette-content fixed top-24 left-1/2 z-50 w-full max-w-2xl rounded-lg shadow-2xl overflow-hidden"
            style={{ transform: 'translateX(-50%) translateY(0) scale(1)', backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)' }}>
         <div className="flex items-center gap-2 px-4 py-3 relative" style={{ borderBottom: '1px solid var(--border)' }}>
-          <Search size={20} style={{ color: isSearching ? 'var(--accent)' : 'var(--fg-secondary)' }}
+          <Search size={20} style={{ color: isSearching ? 'var(--fg-primary)' : 'var(--fg-secondary)' }}
                   className={isSearching ? 'animate-pulse' : ''} />
           <div className="flex items-center gap-1.5 flex-wrap">
             {filterChips.map((chip, index) => (
