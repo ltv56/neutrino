@@ -335,19 +335,6 @@ export class PhaseDetectionService {
   }
 
   /**
-   * Get phase emoji
-   */
-  getPhaseEmoji(phase: ResearchPhase): string {
-    const emojis: Record<ResearchPhase, string> = {
-      'exploration': '🔍',
-      'deep-dive': '📖',
-      'synthesis': '✍️',
-      'validation': '✓',
-    };
-    return emojis[phase];
-  }
-
-  /**
    * Get phase-specific suggestions
    */
   getPhaseSuggestions(phase: ResearchPhase): string[] {
