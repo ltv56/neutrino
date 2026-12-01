@@ -3,7 +3,7 @@ import { Plus, Columns2 } from 'lucide-react';
 import ContentPanel from '@/components/layout/ContentPanel';
 import SplitView from '@/components/layout/SplitView';
 import type { Tab } from '@/components/layout/TabBar';
-import { WELCOME_TAB, createEmptyTab, createDocumentTab, createNoteTab } from '@/constants/tabs';
+import { createEmptyTab, createDocumentTab, createNoteTab } from '@/constants/tabs';
 import { useSessionsContext } from '@/hooks';
 import { noteService, sessionService, documentService, contextService, readingBehaviorTracker, autoContextCapture, phasePersistenceService, documentPositionTracker } from '@/services';
 import { tabStateService, type WorkspaceState, type TabState } from '@/services/tabState';
@@ -36,8 +36,9 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
   const toast = useToast();
 
   // Tab management
-  const [tabs, setTabs] = useState<Tab[]>([WELCOME_TAB]);
-  const [activeTabId, setActiveTabId] = useState('1');
+  const [initialTab] = useState(() => createEmptyTab());
+  const [tabs, setTabs] = useState<Tab[]>([initialTab]);
+  const [activeTabId, setActiveTabId] = useState(initialTab.id);
 
   // Split view state
   const [secondaryTabs, setSecondaryTabs] = useState<Tab[]>([]);
@@ -630,32 +631,16 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
       createNewNote(folderId);
     };
 
-    const handleCreateEmptyTab = () => {
-      addNewTab();
-    };
-
-    const handleCloseCurrentTab = () => {
-      if (focusedPanel === 'secondary' && activeSecondaryTabId) {
-        closeSecondaryTab(activeSecondaryTabId);
-      } else if (activeTabId) {
-        closeTab(activeTabId);
-      }
-    };
-
     window.addEventListener('workspace:open-document', handleOpenDocument as EventListener);
     window.addEventListener('workspace:open-note', handleOpenNote as EventListener);
     window.addEventListener('workspace:create-note', handleCreateNote as EventListener);
-    window.addEventListener('workspace:create-empty-tab', handleCreateEmptyTab);
-    window.addEventListener('workspace:close-current-tab', handleCloseCurrentTab);
 
     return () => {
       window.removeEventListener('workspace:open-document', handleOpenDocument as EventListener);
       window.removeEventListener('workspace:open-note', handleOpenNote as EventListener);
       window.removeEventListener('workspace:create-note', handleCreateNote as EventListener);
-      window.removeEventListener('workspace:create-empty-tab', handleCreateEmptyTab);
-      window.removeEventListener('workspace:close-current-tab', handleCloseCurrentTab);
     };
-  }, [openDocumentTab, openNoteTab, createNewNote, addNewTab, activeTabId, activeSecondaryTabId, focusedPanel]);
+  }, [openDocumentTab, openNoteTab, createNewNote]);
 
   // Restore tabs from localStorage on mount
   useEffect(() => {
@@ -682,7 +667,9 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
             const tab = createNoteTab(tabState.noteId, tabState.title);
             restoredTabs.push(tab);
           } else if (tabState.type === 'welcome') {
-            restoredTabs.push(WELCOME_TAB);
+            // older saved states can repeat an id
+            const taken = restoredTabs.some(t => t.id === tabState.id);
+            restoredTabs.push(createEmptyTab(taken ? undefined : tabState.id));
           }
         }
 
