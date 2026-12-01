@@ -2,14 +2,14 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 const pad = (n: number): string => String(n).padStart(2, '0');
 
-function parse(stamp: string): Date {
+export function parseStamp(stamp: string): Date {
   // SQLite CURRENT_TIMESTAMP has no zone and is UTC
   const hasZone = /[zZ]|[+-]\d{2}:?\d{2}$/.test(stamp);
   return new Date(hasZone ? stamp : `${stamp.replace(' ', 'T')}Z`);
 }
 
 export function formatCommentTime(stamp: string, now: Date = new Date()): string {
-  const date = parse(stamp);
+  const date = parseStamp(stamp);
   if (Number.isNaN(date.getTime())) return '';
 
   const time = `${pad(date.getHours())}:${pad(date.getMinutes())}`;

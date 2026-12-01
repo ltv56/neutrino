@@ -13,5 +13,8 @@ export * from './sessions';
 // Tab State Persistence
 export { useTabStatePersistence } from './useTabStatePersistence';
 
+// Import
+export { useImportPdf } from './useImportPdf';
+
 // Editor Preferences
 export { useToolbarPreference } from './useToolbarPreference';

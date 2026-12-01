@@ -6,7 +6,7 @@ import Sidebar from './Sidebar';
 import CommandPalette from '@/components/ui/CommandPalette';
 import DebugOverlay from '@/components/debug/DebugOverlay';
 import { ROUTES, SEARCH_CONTEXTS } from '@/constants/routes';
-import { useEdgeDetection, useSidebarMode, useSessionsContext } from '@/hooks';
+import { useEdgeDetection, useSidebarMode, useSessionsContext, useImportPdf } from '@/hooks';
 import { isSidebarInputFocused } from '@/hooks/useEdgeDetection';
 import { useToast } from '@/contexts/ToastContext';
 import { documentService, alreadyInLibraryMessage } from '@/services';
@@ -24,6 +24,7 @@ const Layout: React.FC = () => {
   const navigate = useNavigate();
   const { refetch: refetchSessions, selectSession, createSession, updateSession, sessions, currentSession } = useSessionsContext();
   const toast = useToast();
+  const importPdf = useImportPdf();
 
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [showSessionForm, setShowSessionForm] = useState(false);
@@ -77,6 +78,16 @@ const Layout: React.FC = () => {
         handleTogglePin();
       }
 
+      // AltGr arrives as Ctrl+Alt, so Alt is excluded.
+      const plainMod = (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey;
+      const key = e.key.toLowerCase();
+      if (plainMod && (key === 'n' || key === 'o')) {
+        e.preventDefault();
+        if (e.repeat || commandPaletteOpen || document.querySelector('[aria-modal="true"]') !== null) return;
+        if (key === 'n') window.dispatchEvent(new Event('workspace:create-note'));
+        else void importPdf();
+      }
+
       // ESC key - close what's open (priority order)
       if (e.key === 'Escape' && !e.defaultPrevented) {
         if (splitViewOpen) {
@@ -97,7 +108,7 @@ const Layout: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [splitViewOpen, commandPaletteOpen, sidebarMode, sidebarVisible, setSidebarVisible, handleTogglePin]);
+  }, [splitViewOpen, commandPaletteOpen, sidebarMode, sidebarVisible, setSidebarVisible, handleTogglePin, importPdf]);
 
   useEffect(() => {
     const handleCommandPaletteToggle = () => {
