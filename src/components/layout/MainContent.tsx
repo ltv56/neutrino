@@ -34,7 +34,7 @@ const MainContent: React.FC<MainContentProps> = ({ activeTab, isFocused = true }
           <PDFViewer
             documentId={activeTab.documentId}
             tabId={activeTab.id}
-            initialPage={activeTab.page || 1}
+            initialPage={activeTab.page}
             initialScrollPosition={activeTab.scrollPosition}
           />
         </Suspense>

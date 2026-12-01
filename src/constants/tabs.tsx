@@ -42,7 +42,7 @@ export const createDocumentTab = (documentId: string, title: string, page?: numb
   title: title.length > 30 ? `${title.substring(0, 30)}...` : title,
   type: 'document',
   documentId,
-  page: page || 1, // Default to page 1
+  page,
 });
 
 export const createNoteTab = (noteId: string | null, title?: string): Tab => {

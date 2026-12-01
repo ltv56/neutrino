@@ -670,53 +670,15 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
         return;
       }
 
-      // Get context snapshot to use its page_number for document tabs
-      // This ensures consistency with WelcomeBackBanner
-      let snapshot: ContextSnapshot | null = null;
-      if (saved.sessionId) {
-        try {
-          snapshot = await contextService.getSnapshot(saved.sessionId);
-        } catch (error) {
-          console.warn('[TabRestore] Failed to load context snapshot:', error);
-        }
-      }
-
       try {
         const restoredTabs: Tab[] = [];
 
-        // Restore each tab with position data
+        // no page here: a saved tab page can be stale, the viewer reads reading_progress
         for (const tabState of saved.tabs) {
           if (tabState.type === 'document' && tabState.documentId) {
             try {
               const doc = await documentService.getById(tabState.documentId);
               const tab = createDocumentTab(tabState.documentId, doc.title);
-
-              // Use page_number from contextSnapshot if this is the last_document
-              // to ensure consistency with WelcomeBackBanner
-              const isLastDocument = snapshot?.last_document?.document_id === tabState.documentId;
-              if (isLastDocument && snapshot?.last_document?.page_number) {
-                tab.page = snapshot.last_document.page_number;
-                tab.scrollPosition = snapshot.last_document.scroll_position;
-
-                // Populate tracker with snapshot data
-                tabPositionTracker.updatePosition(tab.id, {
-                  currentPage: snapshot.last_document.page_number,
-                  scrollPosition: snapshot.last_document.scroll_position,
-                });
-              } else {
-                // Fallback to localStorage data for non-last documents
-                tab.page = tabState.currentPage;
-                tab.scrollPosition = tabState.scrollPosition;
-
-                // Populate tracker with localStorage data
-                if (tabState.currentPage) {
-                  tabPositionTracker.updatePosition(tab.id, {
-                    currentPage: tabState.currentPage,
-                    scrollPosition: tabState.scrollPosition,
-                  });
-                }
-              }
-
               restoredTabs.push(tab);
             } catch (error) {
               console.error('[TabRestore] Failed to restore document:', tabState.documentId, error);
@@ -744,16 +706,6 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
               try {
                 const doc = await documentService.getById(tabState.documentId);
                 const tab = createDocumentTab(tabState.documentId, doc.title);
-                tab.page = tabState.currentPage;
-                tab.scrollPosition = tabState.scrollPosition;
-
-                if (tabState.currentPage) {
-                  tabPositionTracker.updatePosition(tab.id, {
-                    currentPage: tabState.currentPage,
-                    scrollPosition: tabState.scrollPosition,
-                  });
-                }
-
                 restoredSecondaryTabs.push(tab);
               } catch (error) {
                 console.error('[TabRestore] Failed to restore secondary document:', tabState.documentId, error);
