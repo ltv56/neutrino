@@ -107,12 +107,15 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
       {/* Slide Panel */}
       <div
         ref={panelRef}
-        className={`${docked ? 'relative flex-shrink-0' : 'absolute right-0 top-0 z-50'} h-full select-none flex flex-col`}
+        // An inset rounded card like the sidebar, so it never looks cut into the pane edge.
+        className={`${docked ? 'relative flex-shrink-0' : 'absolute z-50'} m-1.5 flex select-none flex-col rounded-lg`}
         style={{
           width: `${width}px`,
-          backgroundColor: 'var(--bg-secondary)',
-          borderLeft: '1px solid var(--border)',
-          boxShadow: docked ? undefined : '-8px 0 32px rgba(0, 0, 0, 0.3), -4px 0 16px rgba(0, 0, 0, 0.2)',
+          height: 'calc(100% - 0.75rem)',
+          ...(docked ? {} : { right: 0, top: 0 }),
+          backgroundColor: 'var(--bg-primary)',
+          border: '1px solid var(--border)',
+          boxShadow: docked ? undefined : '0 8px 28px rgba(0, 0, 0, 0.3)',
           animation: shouldAnimate && !docked ? 'slideInRight 0.3s ease-out' : undefined,
         }}
       >
@@ -120,7 +123,7 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
           role="separator"
           aria-orientation="vertical"
           aria-label="Resize links panel"
-          className="group absolute -left-1 top-0 z-[100] flex h-full w-2 cursor-col-resize justify-center"
+          className="group absolute -left-2 top-0 z-[100] flex h-full w-2 cursor-col-resize justify-center"
           onMouseDown={() => setIsResizing(true)}
         >
           <div
@@ -147,7 +150,7 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto pt-1">
+        <div className="flex-1 overflow-y-auto rounded-b-lg pt-1 pb-2">
           {activeEntityType === 'note' && (
             <ResearchQuestionsPanel onNavigateToNote={onNoteSelect} />
           )}

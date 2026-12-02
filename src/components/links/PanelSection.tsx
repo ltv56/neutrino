@@ -18,7 +18,7 @@ const PanelSection: React.FC<PanelSectionProps> = ({ title, count, defaultCollap
 
   return (
     <section aria-label={title} className="pb-2">
-      <SidebarGroupHeader title={title} count={count} collapsed={collapsed} onToggle={() => setCollapsed(!collapsed)} />
+      <SidebarGroupHeader title={title} count={count} collapsed={collapsed} background="var(--bg-primary)" onToggle={() => setCollapsed(!collapsed)} />
       {!collapsed && <div className="flex flex-col gap-px">{children}</div>}
     </section>
   );
