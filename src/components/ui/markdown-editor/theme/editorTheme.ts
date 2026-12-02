@@ -290,7 +290,9 @@ export const markdownTheme = EditorView.theme({
   // Wiki links - [[bidirectional links]]
   '.cm-wikilink-text': {
     color: 'var(--link-text) !important',
+    fontWeight: '600',
     textDecoration: 'underline !important',
+    textUnderlineOffset: '2px',
     cursor: 'pointer',
   },
   '.cm-wikilink-editing': {

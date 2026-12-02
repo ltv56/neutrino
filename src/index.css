@@ -76,8 +76,8 @@
   --info-text: #2f5d8f;
   --pane-focus: #8f8f8f;
   --accent-glyph: #15803d;
-  --link-text: #0f6b2f;
-  --selection-bg: color-mix(in srgb, #15803d 40%, transparent);
+  --link-text: #0a5a26;
+  --selection-bg: color-mix(in srgb, #15803d 55%, transparent);
   /* the dark-theme amber and green are too pale on a light background */
   --success: #1a7f37;
   --status-glyph: #ffffff;
