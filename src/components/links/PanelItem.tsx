@@ -5,7 +5,7 @@ import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 interface PanelItemProps {
   icon: LucideIcon;
   title: string;
-  // Up to two lines of context under the title.
+  // One line of context under the title.
   snippet?: string;
   meta?: string;
   // Indent level for items that belong to a heading row, 16px each.
@@ -29,7 +29,7 @@ const PanelItem: React.FC<PanelItemProps> = ({ icon: Icon, title, snippet, meta,
         {title}
       </span>
       {snippet && (
-        <span className="line-clamp-2 text-xs leading-[1.4]" style={{ color: 'var(--fg-secondary)' }}>
+        <span className="line-clamp-1 text-xs leading-[1.4]" style={{ color: 'var(--fg-secondary)' }}>
           {snippet}
         </span>
       )}

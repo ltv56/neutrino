@@ -17,7 +17,6 @@ const CrossReferencesPanel: React.FC<CrossReferencesPanelProps> = ({
   onNavigateToNote,
 }) => {
   const [crossRefs, setCrossRefs] = useState<CrossReference[]>([]);
-  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     const loadCrossReferences = async () => {
@@ -25,15 +24,11 @@ const CrossReferencesPanel: React.FC<CrossReferencesPanelProps> = ({
         setCrossRefs([]);
         return;
       }
-
-      setLoading(true);
       try {
         const refs = await conceptService.getCrossReferences(documentId);
         setCrossRefs(refs);
       } catch (error) {
         console.error('Failed to load cross-references:', error);
-      } finally {
-        setLoading(false);
       }
     };
 
@@ -46,8 +41,7 @@ const CrossReferencesPanel: React.FC<CrossReferencesPanelProps> = ({
     <PanelSection
       title="Cross-references"
       count={crossRefs.length}
-      loading={loading}
-      emptyText="Concepts that connect documents and notes will appear here."
+      defaultCollapsed
     >
       {crossRefs.map((ref, index) => (
         <React.Fragment key={`${ref.concept_name}-${index}`}>

@@ -142,10 +142,17 @@ export const LinksPanel: React.FC<LinksPanelProps> = ({
   const incoming = backlinks?.incoming ?? [];
   const isNote = activeEntity.type === 'note';
 
+  const isEmpty = outgoing.length === 0 && incoming.length === 0 && linkedHighlights.length === 0;
+
   return (
     <div className="flex flex-col">
+      {isEmpty && !loading && (
+        <p className="px-3.5 py-2 text-xs" style={{ color: 'var(--fg-tertiary)' }}>
+          {isNote ? 'No links yet. Type [[ to link another note.' : 'No note links to this document yet.'}
+        </p>
+      )}
       {isNote && (
-        <PanelSection title="Referenced" count={outgoing.length} loading={loading} emptyText="Type [[ to link another note.">
+        <PanelSection title="Referenced" count={outgoing.length}>
           {outgoing.map(({ link, target_title, target_type }) => {
             const isNoteLink = target_type === 'note';
             const resolved = isNoteLink || target_type === 'document';
@@ -168,7 +175,7 @@ export const LinksPanel: React.FC<LinksPanelProps> = ({
       )}
 
       {isNote && (
-        <PanelSection title="Linked highlights" count={linkedHighlights.length} emptyText="No highlights are linked to this note.">
+        <PanelSection title="Linked highlights" count={linkedHighlights.length}>
           {linkedHighlights.map((highlight) => (
             <PanelItem
               key={highlight.id}
@@ -190,8 +197,6 @@ export const LinksPanel: React.FC<LinksPanelProps> = ({
       <PanelSection
         title="Backlinks"
         count={incoming.length}
-        loading={loading}
-        emptyText={isNote ? 'No other note links here yet.' : 'No note links to this document yet.'}
       >
         {incoming.map(({ link, source_title, source_content_preview }) => (
           <PanelItem

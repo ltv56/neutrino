@@ -15,7 +15,6 @@ const ResearchQuestionsPanel: React.FC<ResearchQuestionsPanelProps> = ({
 }) => {
   const { currentSession } = useSessionsContext();
   const [questions, setQuestions] = useState<ResearchQuestion[]>([]);
-  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     const loadQuestions = async () => {
@@ -23,16 +22,12 @@ const ResearchQuestionsPanel: React.FC<ResearchQuestionsPanelProps> = ({
         setQuestions([]);
         return;
       }
-
-      setLoading(true);
       try {
         const notes = await noteService.getAll(currentSession.id);
         const extractedQuestions = researchQuestionsService.extractQuestionsFromNotes(notes);
         setQuestions(extractedQuestions);
       } catch (error) {
         console.error('Failed to load research questions:', error);
-      } finally {
-        setLoading(false);
       }
     };
 
@@ -58,8 +53,7 @@ const ResearchQuestionsPanel: React.FC<ResearchQuestionsPanelProps> = ({
     <PanelSection
       title="Questions"
       count={questions.length}
-      loading={loading}
-      emptyText={'Write "?", "TODO:" or "Q:" in a note to track it here.'}
+      defaultCollapsed
     >
       {questions.map((question, index) => (
         <PanelItem
