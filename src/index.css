@@ -22,7 +22,7 @@
   /* links and thin brand marks: --accent is too dim for them on dark */
   --accent-glyph: #3fb950;
   /* link text and text selection, tuned per theme so they stay readable */
-  --link-text: #3fb950;
+  --link-text: #38a04d;
   --selection-bg: color-mix(in srgb, #3fb950 25%, transparent);
   /* focused pane/tab outline: one neutral step brighter than --border */
   --pane-focus: #454545;
