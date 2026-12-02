@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest';
+import { stripMarkdown } from './stripMarkdown';
+
+describe('stripMarkdown', () => {
+  it('removes emphasis, strikethrough and inline code markers', () => {
+    expect(stripMarkdown('Cost is **O(n²)**, *really* ~~not~~ `cheap`')).toBe('Cost is O(n²), really not cheap');
+  });
+
+  it('keeps link text and drops the url', () => {
+    expect(stripMarkdown('see [the paper](https://x.org/a) now')).toBe('see the paper now');
+  });
+
+  it('shows wiki links by their alias or target', () => {
+    expect(stripMarkdown('See [[Masked LM]] and [[note:BERT|the BERT note]]')).toBe('See Masked LM and the BERT note');
+  });
+
+  it('drops heading, quote and list markers and joins lines', () => {
+    expect(stripMarkdown('## Title\n> quoted\n- item one\n1. item two\n- [ ] todo')).toBe('Title quoted item one item two todo');
+  });
+
+  it('drops images and fence lines', () => {
+    expect(stripMarkdown('a ![alt](p.png) b\n```ts\ncode\n```')).toBe('a b code');
+  });
+
+  it('leaves plain text and snake_case words alone', () => {
+    expect(stripMarkdown('plain snake_case_word 2*3')).toBe('plain snake_case_word 2*3');
+  });
+});

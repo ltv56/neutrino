@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
+import { SIDEBAR_ICON_BUTTON_CLASS } from '@/constants/sidebar';
 import LinksPanel from './LinksPanel';
 import ResearchQuestionsPanel from '../research/ResearchQuestionsPanel';
 import CrossReferencesPanel from '../research/CrossReferencesPanel';
@@ -115,45 +116,38 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
           animation: shouldAnimate && !docked ? 'slideInRight 0.3s ease-out' : undefined,
         }}
       >
-        {/* Resize Handle */}
         <div
-          className="absolute left-0 top-0 h-full w-1 cursor-col-resize transition-colors"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize links panel"
+          className="group absolute -left-1 top-0 z-[100] flex h-full w-2 cursor-col-resize justify-center"
           onMouseDown={() => setIsResizing(true)}
-          style={{
-            zIndex: 100,
-            backgroundColor: isResizing ? 'var(--fg-tertiary)' : 'transparent',
-          }}
-          onMouseEnter={(e) => {
-            if (!isResizing) {
-              e.currentTarget.style.backgroundColor = 'var(--border)';
-            }
-          }}
-          onMouseLeave={(e) => {
-            if (!isResizing) {
-              e.currentTarget.style.backgroundColor = 'transparent';
-            }
-          }}
-        />
-
-        {/* Header */}
-        <div
-          className="flex items-center justify-between px-3 py-2 flex-shrink-0"
         >
-          <h3 className="text-base font-semibold" style={{ color: 'var(--fg-primary)' }}>
+          <div
+            className="h-full w-px transition-colors group-hover:bg-[var(--fg-tertiary)]"
+            style={{ backgroundColor: isResizing ? 'var(--fg-tertiary)' : 'transparent' }}
+          />
+        </div>
+
+        <div
+          className="flex h-10 flex-shrink-0 items-center justify-between pl-3.5 pr-2"
+          style={{ borderBottom: '1px solid var(--border)' }}
+        >
+          <h3 className="text-[13px] font-semibold" style={{ color: 'var(--fg-primary)' }}>
             Links
           </h3>
           <button
+            type="button"
             aria-label="Close links panel"
             onClick={onClose}
-            className="p-1 rounded hover:bg-tertiary transition-colors"
-            style={{ color: 'var(--fg-secondary)' }}
+            className={SIDEBAR_ICON_BUTTON_CLASS}
           >
-            <X size={18} />
+            <X size={14} />
           </button>
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 overflow-y-auto pt-1">
           {activeEntityType === 'note' && (
             <ResearchQuestionsPanel onNavigateToNote={onNoteSelect} />
           )}
@@ -176,15 +170,6 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
           }
           to {
             transform: translateX(0);
-          }
-        }
-
-        @keyframes slideOutRight {
-          from {
-            transform: translateX(0);
-          }
-          to {
-            transform: translateX(100%);
           }
         }
       `}</style>

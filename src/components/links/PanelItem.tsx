@@ -1,0 +1,45 @@
+import React from 'react';
+import type { LucideIcon } from 'lucide-react';
+import { FOCUS_RING_CLASS } from '@/constants/sidebar';
+
+interface PanelItemProps {
+  icon: LucideIcon;
+  title: string;
+  // Up to two lines of context under the title.
+  snippet?: string;
+  meta?: string;
+  // Indent level for items that belong to a heading row, 16px each.
+  depth?: number;
+  // Unresolved targets: shown dimmed and not clickable.
+  disabled?: boolean;
+  onClick?: () => void;
+}
+
+const PanelItem: React.FC<PanelItemProps> = ({ icon: Icon, title, snippet, meta, depth = 0, disabled = false, onClick }) => (
+  <button
+    type="button"
+    disabled={disabled || !onClick}
+    onClick={onClick}
+    className={`mx-1.5 flex items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors enabled:hover:bg-[var(--bg-tertiary)] ${FOCUS_RING_CLASS}`}
+    style={{ marginLeft: `calc(0.375rem + ${depth} * 1rem)`, opacity: disabled ? 0.6 : 1 }}
+  >
+    <Icon size={14} className="mt-[3px] shrink-0" style={{ color: 'var(--fg-secondary)' }} />
+    <span className="min-w-0 flex-1">
+      <span className="block truncate text-[13px] leading-5" style={{ color: disabled ? 'var(--fg-secondary)' : 'var(--fg-primary)' }}>
+        {title}
+      </span>
+      {snippet && (
+        <span className="line-clamp-2 text-xs leading-[1.4]" style={{ color: 'var(--fg-secondary)' }}>
+          {snippet}
+        </span>
+      )}
+      {meta && (
+        <span className="block truncate text-[11px] leading-4" style={{ color: 'var(--fg-tertiary)' }}>
+          {meta}
+        </span>
+      )}
+    </span>
+  </button>
+);
+
+export default PanelItem;
