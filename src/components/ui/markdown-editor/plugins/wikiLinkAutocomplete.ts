@@ -2,6 +2,7 @@ import { autocompletion } from '@codemirror/autocomplete';
 import type { CompletionContext, CompletionResult, Completion } from '@codemirror/autocomplete';
 import { noteLinkService } from '@/services';
 import type { LinkTarget } from '@/types';
+import { slashCompletions } from './slashCommands';
 
 let currentSessionId: string | undefined;
 let currentNoteId: string | undefined;
@@ -110,7 +111,7 @@ function wikiLinkCompletions(context: CompletionContext): CompletionResult | Pro
 }
 
 export const wikiLinkAutocomplete = autocompletion({
-  override: [wikiLinkCompletions],
+  override: [wikiLinkCompletions, slashCompletions],
   activateOnTyping: true,
   maxRenderedOptions: 10,
   closeOnBlur: true,
