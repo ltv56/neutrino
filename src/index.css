@@ -21,6 +21,9 @@
   --accent-bg: rgba(21, 128, 61, 0.1);
   /* links and thin brand marks: --accent is too dim for them on dark */
   --accent-glyph: #3fb950;
+  /* link text and text selection, tuned per theme so they stay readable */
+  --link-text: #3fb950;
+  --selection-bg: color-mix(in srgb, #3fb950 25%, transparent);
   /* focused pane/tab outline: one neutral step brighter than --border */
   --pane-focus: #454545;
   /* comment markers: cool and quiet next to the brand green */
@@ -73,6 +76,8 @@
   --info-text: #2f5d8f;
   --pane-focus: #8f8f8f;
   --accent-glyph: #15803d;
+  --link-text: #0f6b2f;
+  --selection-bg: color-mix(in srgb, #15803d 40%, transparent);
   /* the dark-theme amber and green are too pale on a light background */
   --success: #1a7f37;
   --status-glyph: #ffffff;
