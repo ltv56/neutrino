@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { EditorSelection, EditorState, type Transaction } from '@codemirror/state';
-import { toggleMarkup } from './formatKeymap';
+import { EditorSelection, EditorState, type StateCommand, type Transaction } from '@codemirror/state';
+import { toggleMarkup, wrapLink, wrapWikiLink } from './formatKeymap';
 
 const run = (doc: string, ranges: Array<[number, number]>, marker: string): EditorState => {
   const state = EditorState.create({
@@ -46,5 +46,34 @@ describe('toggleMarkup', () => {
   it('handles several selections', () => {
     const s = run('one two', [[0, 3], [4, 7]], '*');
     expect(s.doc.toString()).toBe('*one* *two*');
+  });
+});
+
+const runCmd = (cmd: StateCommand, doc: string, from: number, to: number): EditorState => {
+  const state = EditorState.create({ doc, selection: EditorSelection.single(from, to) });
+  let next = state;
+  expect(cmd({ state, dispatch: (tr: Transaction) => { next = tr.state; } })).toBe(true);
+  return next;
+};
+const selected = (s: EditorState): string => s.sliceDoc(s.selection.main.from, s.selection.main.to);
+
+describe('wrapWikiLink', () => {
+  it('wraps the selection in [[ ]] and keeps it selected', () => {
+    const s = runCmd(wrapWikiLink, 'see Masked LM now', 4, 13);
+    expect(s.doc.toString()).toBe('see [[Masked LM]] now');
+    expect(selected(s)).toBe('Masked LM');
+  });
+
+  it('unwraps a selection that is already a wiki link', () => {
+    const s = runCmd(wrapWikiLink, 'see [[Masked LM]] now', 6, 15);
+    expect(s.doc.toString()).toBe('see Masked LM now');
+  });
+});
+
+describe('wrapLink', () => {
+  it('turns the selection into link text and selects the url placeholder', () => {
+    const s = runCmd(wrapLink, 'read this now', 5, 9);
+    expect(s.doc.toString()).toBe('read [this](url) now');
+    expect(selected(s)).toBe('url');
   });
 });

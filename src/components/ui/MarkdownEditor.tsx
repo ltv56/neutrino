@@ -10,6 +10,7 @@ import { blockKeymap } from './markdown-editor/config/blockKeymap';
 import { formatKeymap } from './markdown-editor/config/formatKeymap';
 import { markdownTheme, highlightingExtension } from './markdown-editor/theme/editorTheme';
 import { livePreviewPlugin } from './markdown-editor/plugins/livePreviewPlugin';
+import { selectionBubble } from './markdown-editor/plugins/selectionBubble';
 import { wikiLinkClickHandler } from './markdown-editor/plugins/wikiLinkClickHandler';
 import { wikiLinkAutocomplete, setWikiLinkSession, setCurrentNote } from './markdown-editor/plugins/wikiLinkAutocomplete';
 
@@ -69,6 +70,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
       highlightingExtension,
       livePreviewPlugin,
       wikiLinkClickHandler,
+      selectionBubble,
       wikiLinkAutocomplete,
       editableCompartment.current.of(EditorView.editable.of(!readOnly)),
       EditorView.contentAttributes.of(readOnly ? { tabindex: '-1' } : {}),
