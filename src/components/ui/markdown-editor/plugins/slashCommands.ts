@@ -30,7 +30,7 @@ export const slashChange = (
 
 const isInFencedCode = (context: CompletionContext): boolean => {
   for (let node: SyntaxNode | null = syntaxTree(context.state).resolveInner(context.pos, -1); node; node = node.parent) {
-    if (node.name === 'FencedCode') return true;
+    if (node.name === 'FencedCode' || node.name === 'CodeBlock') return true;
   }
   return false;
 };

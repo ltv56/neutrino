@@ -4,6 +4,8 @@ import LinksPanel from './LinksPanel';
 import ResearchQuestionsPanel from '../research/ResearchQuestionsPanel';
 import CrossReferencesPanel from '../research/CrossReferencesPanel';
 
+const MIN_CONTENT_WIDTH = 360;
+
 interface BacklinksSlidePanelProps {
   isOpen: boolean;
   onClose: () => void;
@@ -76,7 +78,10 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
       // Measured from the parent's right edge so a pane in a split view resizes correctly.
       const parentRight = panelRef.current?.parentElement?.getBoundingClientRect().right ?? window.innerWidth;
       const newWidth = parentRight - e.clientX;
-      setWidth(Math.max(240, Math.min(480, newWidth))); // Min: 240px, Max: 480px
+      // Docked, the note keeps at least MIN_CONTENT_WIDTH.
+      const parentWidth = panelRef.current?.parentElement?.getBoundingClientRect().width ?? Infinity;
+      const maxWidth = docked ? Math.min(480, parentWidth - MIN_CONTENT_WIDTH) : 480;
+      setWidth(Math.max(240, Math.min(maxWidth, newWidth))); // Min: 240px
     };
 
     const handleMouseUp = () => {
@@ -90,7 +95,7 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
       document.removeEventListener('mousemove', handleMouseMove);
       document.removeEventListener('mouseup', handleMouseUp);
     };
-  }, [isResizing]);
+  }, [isResizing, docked]);
 
   if (!isOpen) {
     return null;

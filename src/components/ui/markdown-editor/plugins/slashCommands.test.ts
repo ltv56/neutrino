@@ -31,6 +31,10 @@ describe('slashCompletions', () => {
     expect(slashCompletions(ctx('```\n/'))).toBeNull();
   });
 
+  it('does not open inside an indented code block', () => {
+    expect(slashCompletions(ctx('text\n\n    code\n    /'))).toBeNull();
+  });
+
   it('filters by what follows the slash, ignoring case', () => {
     expect(slashCompletions(ctx('/QUO'))?.options.map((o) => o.label)).toEqual(['Quote']);
     expect(slashCompletions(ctx('/zzz'))).toBeNull();

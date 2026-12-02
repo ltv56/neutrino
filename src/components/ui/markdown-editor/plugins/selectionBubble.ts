@@ -38,7 +38,9 @@ const dragTracker = ViewPlugin.fromClass(
     constructor(private readonly view: EditorView) {
       view.dom.addEventListener('mousedown', this.onDown);
     }
-    private readonly onDown = (): void => {
+    private readonly onDown = (e: MouseEvent): void => {
+      // Pressing a bubble button must not hide the bubble before its click lands.
+      if ((e.target as HTMLElement).closest('.cm-tooltip')) return;
       this.view.dispatch({ effects: setDragging.of(true) });
       document.addEventListener('mouseup', this.onUp);
     };

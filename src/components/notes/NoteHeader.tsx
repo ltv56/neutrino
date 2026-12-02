@@ -62,7 +62,7 @@ const NoteHeader: React.FC<NoteHeaderProps> = ({
   return (
     <div className="flex items-center justify-end gap-1 px-3 py-1.5">
       <span className="text-xs mr-1" style={{ color: 'var(--fg-tertiary)' }}>
-        Saved
+        Auto-saved
       </span>
       <button
         type="button"
