@@ -63,6 +63,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const noteCreatedAtRef = useRef<string | null>(null);
   const prevLinksRef = useRef<string>('[]'); // Track previous links as JSON string
+  // Links in a freshly loaded note may not be in the DB yet, so the first save always announces them.
+  const linksAnnouncedRef = useRef(false);
   const instanceIdRef = useRef(Math.random().toString(36).substr(2, 9)); // Unique instance ID
 
   // Editor insert hook for toolbar
@@ -82,6 +84,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         setTitle(note.title);
         setContent(note.content);
         setCurrentNoteId(note.id);
+        linksAnnouncedRef.current = false;
         setLastSavedTitle(note.title);
         noteCreatedAtRef.current = note.created_at;
 
@@ -211,7 +214,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             await noteLinkService.syncLinks(currentNoteId, parsedLinks);
 
             // Dispatch links-updated event if links changed
-            if (hasLinksChanged) {
+            if (hasLinksChanged || !linksAnnouncedRef.current) {
+              linksAnnouncedRef.current = true;
               prevLinksRef.current = currentLinksJson;
               window.dispatchEvent(new CustomEvent('links-updated', {
                 detail: { noteId: currentNoteId }
