@@ -7,6 +7,8 @@ interface SidebarGroupHeaderProps {
   title: string;
   count: number;
   collapsed?: boolean;
+  // Must match the surface the header sticks on.
+  background?: string;
   // Omit for a header that cannot collapse.
   onToggle?: () => void;
   children?: React.ReactNode;
@@ -41,6 +43,7 @@ const SidebarGroupHeader: React.FC<SidebarGroupHeaderProps> = ({
   title,
   count,
   collapsed = false,
+  background = 'var(--bg-secondary)',
   onToggle,
   children,
 }) => {
@@ -57,7 +60,7 @@ const SidebarGroupHeader: React.FC<SidebarGroupHeaderProps> = ({
     // Sticky so rows scroll under it; the card colour hides them.
     <div
       className="group sticky top-0 z-[5] flex h-7 items-center pr-1.5"
-      style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--fg-tertiary)' }}
+      style={{ backgroundColor: background, color: 'var(--fg-tertiary)' }}
     >
       {onToggle ? (
         <button

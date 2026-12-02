@@ -1,8 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Book, Edit, Palette, Link2 } from 'lucide-react';
 import { StatusIcon } from '@/components/ui/StatusIcon';
 import { listen } from '@tauri-apps/api/event';
-import Tooltip from '@/components/common/Tooltip';
 import { noteService, documentService, noteLinkService, type Note } from '@/services';
 import { smartCaptureService } from '@/services/smartCapture';
 import { useToast } from '@/contexts/ToastContext';
@@ -10,6 +8,8 @@ import { MarkdownEditor } from '@/components/ui/MarkdownEditor';
 import { MarkdownToolbar } from '@/components/ui/MarkdownToolbar';
 import { useEditorInsert } from '@/hooks/useEditorInsert';
 import { useToolbarPreference } from '@/hooks';
+import { useLinkCount } from '@/hooks/useLinkCount';
+import NoteHeader from './NoteHeader';
 import NoteAutocomplete from './NoteAutocomplete';
 import SmartCaptureCard from '@/components/smartcapture/SmartCaptureCard';
 import BacklinksSlidePanel from '@/components/links/BacklinksSlidePanel';
@@ -19,6 +19,9 @@ import { log } from '../../lib/logger';
 
 // Global tracker for auto-focused notes (shared across all NoteEditor instances)
 const autoFocusedNotes = new Set<string>();
+
+// Below this width the Links panel covers the note instead of sitting beside it.
+const DOCK_MIN_WIDTH = 640;
 
 interface NoteEditorProps {
   noteId?: string;
@@ -46,6 +49,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [invalidCharWarning, setInvalidCharWarning] = useState<string | null>(null);
   const [readingMode, setReadingMode] = useState(false);
   const [isBacklinksPanelOpen, setIsBacklinksPanelOpen] = useState(false);
+  const [canDockLinks, setCanDockLinks] = useState(true);
 
   // Smart capture state
   const [latestClipboard, setLatestClipboard] = useState<ClipboardContent | null>(null);
@@ -53,18 +57,22 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [captureCardDismissing, setCaptureCardDismissing] = useState(false);
 
   // Refs
+  const rootRef = useRef<HTMLDivElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const noteCreatedAtRef = useRef<string | null>(null);
   const prevLinksRef = useRef<string>('[]'); // Track previous links as JSON string
+  // Links in a freshly loaded note may not be in the DB yet, so the first save always announces them.
+  const linksAnnouncedRef = useRef(false);
   const instanceIdRef = useRef(Math.random().toString(36).substr(2, 9)); // Unique instance ID
 
   // Editor insert hook for toolbar
   const { editorViewRef, handleInsert } = useEditorInsert();
 
   // Toolbar preference (global, persisted in localStorage)
-  const { showToolbar, toolbarClosing, toggleToolbar, hasUserToggled } = useToolbarPreference();
+  const { showToolbar, toggleToolbar } = useToolbarPreference();
+  const linkCount = useLinkCount(currentNoteId);
 
   const loadNote = useCallback(async () => {
     if (!noteId) return;
@@ -76,6 +84,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         setTitle(note.title);
         setContent(note.content);
         setCurrentNoteId(note.id);
+        linksAnnouncedRef.current = false;
         setLastSavedTitle(note.title);
         noteCreatedAtRef.current = note.created_at;
 
@@ -205,7 +214,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             await noteLinkService.syncLinks(currentNoteId, parsedLinks);
 
             // Dispatch links-updated event if links changed
-            if (hasLinksChanged) {
+            if (hasLinksChanged || !linksAnnouncedRef.current) {
+              linksAnnouncedRef.current = true;
               prevLinksRef.current = currentLinksJson;
               window.dispatchEvent(new CustomEvent('links-updated', {
                 detail: { noteId: currentNoteId }
@@ -448,6 +458,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     };
   }, [dismissSmartCapture]);
 
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const observer = new ResizeObserver(([entry]) => setCanDockLinks(entry.contentRect.width >= DOCK_MIN_WIDTH));
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [isLoading]);
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-full">
@@ -457,86 +475,32 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   }
 
   return (
-    <div className="flex flex-col h-full" style={{ position: 'relative' }}>
-      {/* Header */}
-      <div
-        className="flex items-center justify-end gap-2 px-3 py-1.5 border-b"
-        style={{ borderColor: 'var(--border)' }}
-      >
-        <span className="text-xs" style={{ color: 'var(--fg-tertiary)' }}>Auto-saved</span>
-
-        <Tooltip content={showToolbar ? 'Hide Toolbar' : 'Show Toolbar'} placement="bottom-right">
-          <button
-            aria-label={showToolbar ? 'Hide Toolbar' : 'Show Toolbar'}
-            onClick={toggleToolbar}
-            className="p-1 rounded hover:bg-[var(--bg-active)] transition-colors"
-            style={{ color: 'var(--fg-secondary)' }}
-          >
-            <Palette size={14} />
-          </button>
-        </Tooltip>
-
-        <Tooltip content={readingMode ? 'Edit Mode' : 'Reading Mode'} placement="bottom-right">
-          <button
-            onClick={() => setReadingMode(!readingMode)}
-            className="p-1 rounded hover:bg-[var(--bg-active)] transition-colors"
-            style={{ color: 'var(--fg-secondary)' }}
-          >
-            {readingMode ? <Edit size={14} /> : <Book size={14} />}
-          </button>
-        </Tooltip>
-
-        <Tooltip content="Backlinks" placement="bottom-right">
-          <button
-            aria-label="Backlinks"
-            onClick={() => setIsBacklinksPanelOpen(!isBacklinksPanelOpen)}
-            className={`p-1 rounded hover:bg-[var(--bg-active)] transition-colors ${isBacklinksPanelOpen ? 'bg-[var(--bg-active)]' : ''}`}
-            style={{ color: isBacklinksPanelOpen ? 'var(--fg-primary)' : 'var(--fg-secondary)' }}
-          >
-            <Link2 size={14} />
-          </button>
-        </Tooltip>
-      </div>
+    <div ref={rootRef} className="flex h-full" style={{ position: 'relative' }}>
+      <div className="flex flex-col flex-1 min-w-0">
+      <NoteHeader
+        linkCount={linkCount}
+        isLinksOpen={isBacklinksPanelOpen}
+        onToggleLinks={() => setIsBacklinksPanelOpen(!isBacklinksPanelOpen)}
+        readingMode={readingMode}
+        onToggleReadingMode={() => setReadingMode(!readingMode)}
+        showToolbar={showToolbar}
+        onToggleToolbar={toggleToolbar}
+      />
 
       {/* Content */}
       <div className="flex-1 overflow-hidden flex justify-center px-4">
         <div className="h-full flex flex-col w-full" style={{ maxWidth: '800px' }}>
-          {/* Toolbar - above title - Always render but control visibility with CSS */}
-          {!readingMode && (
+          {showToolbar && !readingMode && (
             <div
-              className="px-8"
-              style={{
-                paddingTop: showToolbar ? '2rem' : '0',
-                transition: 'padding-top 0.4s cubic-bezier(0.22, 1, 0.36, 1)',
-              }}
+              className="mx-8 mt-2 overflow-hidden rounded-md"
+              style={{ backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border)' }}
             >
-              <div
-                style={{
-                  overflow: 'hidden',
-                  animation: hasUserToggled
-                    ? (!showToolbar && toolbarClosing
-                      ? 'slideUp 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards'
-                      : showToolbar ? 'slideDown 0.4s cubic-bezier(0.22, 1, 0.36, 1)' : 'none')
-                    : 'none',
-                  maxHeight: (showToolbar || toolbarClosing) ? '200px' : '0',
-                  opacity: showToolbar ? 1 : 0,
-                }}
-              >
-                <div
-                  className="overflow-hidden "
-                  style={{
-                    backgroundColor: 'var(--bg-secondary)',
-                    borderBottom: '1px solid var(--border)',
-                  }}
-                >
-                  <MarkdownToolbar onInsert={handleInsert} />
-                </div>
-              </div>
+              <MarkdownToolbar onInsert={handleInsert} />
             </div>
           )}
 
           {/* Title input */}
-          <div className="px-8 pt-8 pb-4 relative">
+          <div className="pr-8 pt-6 pb-2 relative" style={{ paddingLeft: 'calc(2rem + 6px)' }}>
             <input
               ref={titleInputRef}
               type="text"
@@ -574,16 +538,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 </p>
               </div>
             )}
-
-            {/* Divider */}
-            <div className="h-px mt-3" style={{ backgroundColor: 'var(--border)' }} />
           </div>
 
-          {/* Editor - No shadow, no toolbar */}
+          {/* Editor */}
           <div className="flex-1 px-8 pb-8 overflow-hidden">
             <div
-              className="h-full rounded-lg overflow-hidden"
-              style={{ backgroundColor: 'var(--bg-secondary)' }}
+              className="note-body h-full overflow-hidden"
               onFocus={() => {
                 if (showSmartCapture) dismissSmartCapture();
               }}
@@ -603,33 +563,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         </div>
       </div>
 
-      {/* CSS Animations */}
-      <style>{`
-        @keyframes slideDown {
-          from {
-            opacity: 0;
-            max-height: 0;
-            transform: translateY(-20px);
-          }
-          to {
-            opacity: 1;
-            max-height: 200px;
-            transform: translateY(0);
-          }
-        }
-        @keyframes slideUp {
-          from {
-            opacity: 1;
-            max-height: 200px;
-            transform: translateY(0);
-          }
-          to {
-            opacity: 0;
-            max-height: 0;
-            transform: translateY(-20px);
-          }
-        }
-      `}</style>
+      </div>
 
       {/* Smart Capture Card */}
       {showSmartCapture && latestClipboard && (
@@ -646,6 +580,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       {/* Backlinks Slide Panel */}
       <BacklinksSlidePanel
         isOpen={isBacklinksPanelOpen}
+        docked={canDockLinks}
         onClose={() => setIsBacklinksPanelOpen(false)}
         onNoteSelect={(noteId, title) => {
           window.dispatchEvent(new CustomEvent('open-note-split-view', {

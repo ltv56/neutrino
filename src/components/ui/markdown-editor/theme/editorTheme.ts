@@ -63,10 +63,10 @@ export const markdownTheme = EditorView.theme({
     outline: 'none',
   },
   '.cm-selectionBackground, ::selection': {
-    backgroundColor: 'color-mix(in srgb, var(--accent-glyph) 25%, transparent) !important',
+    backgroundColor: 'var(--selection-bg) !important',
   },
   '&.cm-focused .cm-selectionBackground': {
-    backgroundColor: 'color-mix(in srgb, var(--accent-glyph) 25%, transparent) !important',
+    backgroundColor: 'var(--selection-bg) !important',
   },
   '.cm-activeLine': {
     backgroundColor: 'transparent',
@@ -201,7 +201,7 @@ export const markdownTheme = EditorView.theme({
 
   // Links
   '.cm-link, .cm-url': {
-    color: 'var(--accent-glyph) !important',
+    color: 'var(--link-text) !important',
     textDecoration: 'underline !important',
     cursor: 'pointer',
   },
@@ -289,14 +289,16 @@ export const markdownTheme = EditorView.theme({
 
   // Wiki links - [[bidirectional links]]
   '.cm-wikilink-text': {
-    color: 'var(--accent-glyph) !important',
+    color: 'var(--link-text) !important',
+    fontWeight: '600',
     textDecoration: 'underline !important',
+    textUnderlineOffset: '2px',
     cursor: 'pointer',
   },
   '.cm-wikilink-editing': {
     backgroundColor: 'color-mix(in srgb, var(--accent-glyph) 15%, transparent) !important',
     borderRadius: '3px !important',
-    color: 'var(--accent-glyph) !important',
+    color: 'var(--link-text) !important',
   },
 
   // Autocomplete panel styling

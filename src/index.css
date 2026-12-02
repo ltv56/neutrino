@@ -21,8 +21,11 @@
   --accent-bg: rgba(21, 128, 61, 0.1);
   /* links and thin brand marks: --accent is too dim for them on dark */
   --accent-glyph: #3fb950;
+  /* link text and text selection, tuned per theme so they stay readable */
+  --link-text: #38a04d;
+  --selection-bg: color-mix(in srgb, #3fb950 25%, transparent);
   /* focused pane/tab outline: one neutral step brighter than --border */
-  --pane-focus: #5c5c5c;
+  --pane-focus: #454545;
   /* comment markers: cool and quiet next to the brand green */
   --info: #7aa2d6;
   --info-text: #9db9e0;
@@ -73,6 +76,8 @@
   --info-text: #2f5d8f;
   --pane-focus: #8f8f8f;
   --accent-glyph: #15803d;
+  --link-text: #0a5a26;
+  --selection-bg: color-mix(in srgb, #15803d 55%, transparent);
   /* the dark-theme amber and green are too pale on a light background */
   --success: #1a7f37;
   --status-glyph: #ffffff;
@@ -468,4 +473,9 @@
     cursor: default;
     user-select: none;
   }
+}
+
+/* Note body shares the title's left edge */
+.note-body .cm-editor .cm-content {
+  padding-inline: 0;
 }
