@@ -20,6 +20,9 @@ import { log } from '../../lib/logger';
 // Global tracker for auto-focused notes (shared across all NoteEditor instances)
 const autoFocusedNotes = new Set<string>();
 
+// Below this width the Links panel covers the note instead of sitting beside it.
+const DOCK_MIN_WIDTH = 640;
+
 interface NoteEditorProps {
   noteId?: string;
   sessionId?: string;
@@ -46,6 +49,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [invalidCharWarning, setInvalidCharWarning] = useState<string | null>(null);
   const [readingMode, setReadingMode] = useState(false);
   const [isBacklinksPanelOpen, setIsBacklinksPanelOpen] = useState(false);
+  const [canDockLinks, setCanDockLinks] = useState(true);
 
   // Smart capture state
   const [latestClipboard, setLatestClipboard] = useState<ClipboardContent | null>(null);
@@ -53,6 +57,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [captureCardDismissing, setCaptureCardDismissing] = useState(false);
 
   // Refs
+  const rootRef = useRef<HTMLDivElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -449,6 +454,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     };
   }, [dismissSmartCapture]);
 
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const observer = new ResizeObserver(([entry]) => setCanDockLinks(entry.contentRect.width >= DOCK_MIN_WIDTH));
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [isLoading]);
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-full">
@@ -458,7 +471,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   }
 
   return (
-    <div className="flex flex-col h-full" style={{ position: 'relative' }}>
+    <div ref={rootRef} className="flex h-full" style={{ position: 'relative' }}>
+      <div className="flex flex-col flex-1 min-w-0">
       <NoteHeader
         linkCount={linkCount}
         isLinksOpen={isBacklinksPanelOpen}
@@ -545,6 +559,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         </div>
       </div>
 
+      </div>
+
       {/* Smart Capture Card */}
       {showSmartCapture && latestClipboard && (
         <SmartCaptureCard
@@ -560,6 +576,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       {/* Backlinks Slide Panel */}
       <BacklinksSlidePanel
         isOpen={isBacklinksPanelOpen}
+        docked={canDockLinks}
         onClose={() => setIsBacklinksPanelOpen(false)}
         onNoteSelect={(noteId, title) => {
           window.dispatchEvent(new CustomEvent('open-note-split-view', {

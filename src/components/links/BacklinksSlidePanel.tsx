@@ -8,6 +8,8 @@ interface BacklinksSlidePanelProps {
   isOpen: boolean;
   onClose: () => void;
   documentId?: string;
+  // Takes its own column beside the content instead of covering it.
+  docked?: boolean;
   onNoteSelect?: (noteId: string, title: string) => void;
   onDocumentSelect?: (documentId: string, title: string) => void;
 }
@@ -16,11 +18,13 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
   isOpen,
   onClose,
   documentId,
+  docked = false,
   onNoteSelect,
   onDocumentSelect,
 }) => {
   const [width, setWidth] = React.useState(280); // Default width
   const [isResizing, setIsResizing] = React.useState(false);
+  const panelRef = React.useRef<HTMLDivElement>(null);
   const prevIsOpenRef = React.useRef(isOpen);
   const [shouldAnimate, setShouldAnimate] = React.useState(false);
   const [activeEntityType, setActiveEntityType] = React.useState<'note' | 'document' | null>(null);
@@ -69,7 +73,9 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
     if (!isResizing) return;
 
     const handleMouseMove = (e: MouseEvent) => {
-      const newWidth = window.innerWidth - e.clientX;
+      // Measured from the parent's right edge so a pane in a split view resizes correctly.
+      const parentRight = panelRef.current?.parentElement?.getBoundingClientRect().right ?? window.innerWidth;
+      const newWidth = parentRight - e.clientX;
       setWidth(Math.max(240, Math.min(480, newWidth))); // Min: 240px, Max: 480px
     };
 
@@ -94,13 +100,14 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
     <>
       {/* Slide Panel */}
       <div
-        className="absolute right-0 top-0 h-full z-50 select-none flex flex-col"
+        ref={panelRef}
+        className={`${docked ? 'relative flex-shrink-0' : 'absolute right-0 top-0 z-50'} h-full select-none flex flex-col`}
         style={{
           width: `${width}px`,
           backgroundColor: 'var(--bg-secondary)',
           borderLeft: '1px solid var(--border)',
-          boxShadow: '-8px 0 32px rgba(0, 0, 0, 0.3), -4px 0 16px rgba(0, 0, 0, 0.2)',
-          animation: shouldAnimate ? 'slideInRight 0.3s ease-out' : undefined,
+          boxShadow: docked ? undefined : '-8px 0 32px rgba(0, 0, 0, 0.3), -4px 0 16px rgba(0, 0, 0, 0.2)',
+          animation: shouldAnimate && !docked ? 'slideInRight 0.3s ease-out' : undefined,
         }}
       >
         {/* Resize Handle */}
