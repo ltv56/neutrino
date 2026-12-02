@@ -469,3 +469,8 @@
     user-select: none;
   }
 }
+
+/* Note body shares the title's left edge */
+.note-body .cm-editor .cm-content {
+  padding-inline: 0;
+}
