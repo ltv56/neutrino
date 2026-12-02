@@ -1,72 +1,10 @@
 import React from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { Bold, Brackets, Code, Italic, Link, Strikethrough, type LucideIcon } from 'lucide-react';
-import { EditorState, StateEffect, StateField, type StateCommand } from '@codemirror/state';
+import { EditorState, StateEffect, StateField } from '@codemirror/state';
 import { EditorView, ViewPlugin, showTooltip, type Tooltip, type TooltipView } from '@codemirror/view';
-import { FOCUS_RING_CLASS } from '@/constants/sidebar';
-import { toggleMarkup, wrapLink, wrapWikiLink } from '../config/formatKeymap';
-import { activeFormats, type Format } from '../config/activeFormats';
-
-interface BubbleAction {
-  format: Format;
-  label: string;
-  icon: LucideIcon;
-  run: StateCommand;
-}
-
-const TEXT_ACTIONS: BubbleAction[] = [
-  { format: 'bold', label: 'Bold (Ctrl+B)', icon: Bold, run: toggleMarkup('**') },
-  { format: 'italic', label: 'Italic (Ctrl+I)', icon: Italic, run: toggleMarkup('*') },
-  { format: 'strike', label: 'Strikethrough', icon: Strikethrough, run: toggleMarkup('~~') },
-  { format: 'code', label: 'Inline code', icon: Code, run: toggleMarkup('`') },
-];
-
-const LINK_ACTIONS: BubbleAction[] = [
-  { format: 'link', label: 'Link', icon: Link, run: wrapLink },
-  { format: 'wikilink', label: 'Link to note', icon: Brackets, run: wrapWikiLink },
-];
-
-interface BubbleProps {
-  view: EditorView;
-  active: ReadonlySet<Format>;
-}
-
-const BubbleButton: React.FC<BubbleProps & { action: BubbleAction }> = ({ view, active, action }) => {
-  const pressed = active.has(action.format);
-  const Icon = action.icon;
-  return (
-    <button
-      type="button"
-      title={action.label}
-      aria-label={action.label}
-      aria-pressed={pressed}
-      onClick={() => {
-        action.run({ state: view.state, dispatch: view.dispatch });
-        view.focus();
-      }}
-      className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${FOCUS_RING_CLASS} ${
-        pressed
-          ? 'bg-[color-mix(in_srgb,var(--accent-glyph)_18%,transparent)] text-[var(--accent-glyph)]'
-          : 'text-[var(--fg-secondary)] hover:bg-[color-mix(in_srgb,var(--fg-primary)_10%,transparent)] hover:text-[var(--fg-primary)]'
-      }`}
-    >
-      <Icon size={15} strokeWidth={2} />
-    </button>
-  );
-};
-
-const Bubble: React.FC<BubbleProps> = (props) => (
-  <>
-    {TEXT_ACTIONS.map((action) => (
-      <BubbleButton key={action.format} action={action} {...props} />
-    ))}
-    <span className="mx-0.5 h-4 w-px" style={{ backgroundColor: 'var(--border)' }} aria-hidden="true" />
-    {LINK_ACTIONS.map((action) => (
-      <BubbleButton key={action.format} action={action} {...props} />
-    ))}
-  </>
-);
+import { activeFormats } from '../config/activeFormats';
+import { Bubble } from './SelectionBubbleView';
 
 const setDragging = StateEffect.define<boolean>();
 
