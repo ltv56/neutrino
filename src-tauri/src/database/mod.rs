@@ -10,6 +10,8 @@ pub mod transactions;
 
 #[cfg(test)]
 mod fts_tests;
+#[cfg(test)]
+mod note_title_migration_tests;
 
 use repositories::{SessionRepository, DocumentRepository, NoteRepository, ReadingEventRepository, SessionDocumentRepository, NoteLinkRepository, FolderRepository, DocumentPageRepository};
 use transactions::*;
