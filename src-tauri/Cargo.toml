@@ -55,3 +55,6 @@ windows = { version = "0.58", features = [
 [features]
 default = []
 dev = ["tauri/devtools"]
+
+[profile.dev]
+debug = "line-tables-only"
