@@ -97,9 +97,7 @@ export const NotesList: React.FC<NotesListProps> = ({
 
   // Listen for note creation to auto-select and reload list
   useEffect(() => {
-    const handleNoteCreated = (e: CustomEvent) => {
-      const { noteId } = e.detail;
-      setSelectedNoteId(noteId);
+    const handleNoteCreated = () => {
       setSelectedFolderId(null); // Clear folder selection after creating note
       // Reload list when new note is created
       loadNotes();
@@ -201,7 +199,6 @@ export const NotesList: React.FC<NotesListProps> = ({
 
   const handleFolderClick = (folderId: string) => {
     setSelectedFolderId(folderId);
-    setSelectedNoteId(null); // Clear note selection
     toggleFolder(folderId);
   };
 
