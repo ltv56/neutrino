@@ -8,7 +8,7 @@ import type { CrossReference } from '@/services/concepts';
 interface CrossReferencesPanelProps {
   documentId?: string;
   onNavigateToDocument?: (documentId: string, title: string) => void;
-  onNavigateToNote?: (noteId: string) => void;
+  onNavigateToNote?: (noteId: string, title: string) => void;
 }
 
 const CrossReferencesPanel: React.FC<CrossReferencesPanelProps> = ({
@@ -67,7 +67,7 @@ const CrossReferencesPanel: React.FC<CrossReferencesPanelProps> = ({
               icon={FilePenLine}
               title={note.note_title}
               meta={note.relationship}
-              onClick={() => onNavigateToNote?.(note.note_id)}
+              onClick={() => onNavigateToNote?.(note.note_id, note.note_title)}
             />
           ))}
         </React.Fragment>
