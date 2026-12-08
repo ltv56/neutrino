@@ -253,7 +253,7 @@ export const SessionsList: React.FC<SessionsListProps> = ({
       <ConfirmDialog
         isOpen={pendingDeleteId !== null}
         title="Delete session"
-        message="Delete this session? This cannot be undone."
+        message="Delete this session? Its notes move to Quick Notes. This cannot be undone."
         confirmLabel="Delete"
         onConfirm={confirmDelete}
         onCancel={() => setPendingDeleteId(null)}
