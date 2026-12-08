@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { noteLinkService } from '@/services';
+import { highlightService, noteLinkService } from '@/services';
 import { log } from '@/lib/logger';
 
 export function useLinkCount(
@@ -16,17 +16,23 @@ export function useLinkCount(
     let stale = false;
     const load = async (): Promise<void> => {
       try {
-        const links =
-          entityType === 'document'
-            ? await noteLinkService.getDocumentBacklinks(entityId)
-            : await noteLinkService.getBacklinks(entityId);
-        if (!stale) setCount(links.outgoing.length + links.incoming.length);
+        if (entityType === 'document') {
+          const links = await noteLinkService.getDocumentBacklinks(entityId);
+          if (!stale) setCount(links.outgoing.length + links.incoming.length);
+          return;
+        }
+        // The Links panel also lists highlights linked to the note, so count them too
+        const [links, highlights] = await Promise.all([
+          noteLinkService.getBacklinks(entityId),
+          highlightService.getByLinkedNote(entityId),
+        ]);
+        if (!stale) setCount(links.outgoing.length + links.incoming.length + highlights.length);
       } catch (err) {
         log.debug('[useLinkCount] Failed to load links:', err);
       }
     };
     load();
-    // Any note's save can add or remove an incoming link.
+    // Any note's save or highlight link change can change the count.
     window.addEventListener('links-updated', load);
     return () => {
       stale = true;
