@@ -10,6 +10,8 @@ import { useFilterChips } from './useFilterChips';
 import { useCommands } from './useCommands';
 import { useKeyboardNavigation } from './useKeyboardNavigation';
 import { getDisplayValue, rebuildQueryWithFilters, buildFilterQuery, deleteBadgeFromQuery } from './utils';
+import { documentService, noteService } from '@/services';
+import { buildRecentItems, type RecentPaletteItem } from '@/lib/commandPalette';
 import type { CommandPaletteProps } from './types';
 
 const CommandPalette: React.FC<CommandPaletteProps> = ({
@@ -22,6 +24,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [showFilters, setShowFilters] = useState(false);
+  const [recentItems, setRecentItems] = useState<RecentPaletteItem[]>([]);
   const [filterDropdownPosition, setFilterDropdownPosition] = useState({ top: 0, right: 0 });
 
   const inputRef = useRef<HTMLInputElement>(null);
@@ -34,6 +37,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
   const { groupedDocuments, filteredCommands, filteredStaticCommands, parsed } = useCommands(
     query,
     searchResults,
+    recentItems,
     currentSessionId,
     staticCommands,
     suggestions,
@@ -61,6 +65,18 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
       setQuery(initialPrefix);
       setSelectedIndex(0);
       setShowFilters(false);
+
+      let cancelled = false;
+      Promise.all([documentService.getAll(), noteService.getAll()])
+        .then(([docs, notes]) => {
+          if (!cancelled) setRecentItems(buildRecentItems(docs, notes, 6));
+        })
+        .catch(() => {
+          if (!cancelled) setRecentItems([]);
+        });
+      return () => {
+        cancelled = true;
+      };
     }
   }, [isOpen, initialPrefix]);
 
@@ -105,11 +121,11 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   return (
     <>
-      <div className="command-palette-backdrop fixed inset-0 z-50"
-           style={{ backgroundColor: 'rgba(0, 0, 0, 0.7)' }}
+      <div className="command-palette-backdrop motion-modal-backdrop fixed inset-0 z-50"
+           style={{ backgroundColor: 'rgba(0, 0, 0, 0.55)', backdropFilter: 'blur(2px)' }}
            onClick={onClose} />
-      <div className="command-palette-content fixed top-24 left-1/2 z-50 w-full max-w-2xl rounded-lg shadow-2xl overflow-hidden"
-           style={{ transform: 'translateX(-50%) translateY(0) scale(1)', backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)' }}>
+      <div className="command-palette-content motion-palette-panel fixed top-24 left-1/2 z-50 w-full max-w-2xl rounded-xl shadow-2xl overflow-hidden"
+           style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)' }}>
         <div className="flex items-center gap-2 px-4 py-3 relative" style={{ borderBottom: '1px solid var(--border)' }}>
           <Search size={20} style={{ color: isSearching ? 'var(--fg-primary)' : 'var(--fg-secondary)' }}
                   className={isSearching ? 'animate-pulse' : ''} />
@@ -139,6 +155,8 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
         <div className="max-h-96 overflow-y-auto">
           <ResultsSection
             query={query}
+            searchText={parsed.searchText}
+            recentItems={recentItems}
             suggestions={suggestions}
             documents={groupedDocuments}
             notes={searchResults.notes}

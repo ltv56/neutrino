@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
-import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { Dialog } from './Dialog';
 
 interface ConfirmDialogProps {
   isOpen: boolean;
@@ -33,15 +33,12 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   const cancelButtonRef = React.useRef<HTMLButtonElement>(null);
   const confirmButtonRef = React.useRef<HTMLButtonElement>(null);
 
-  // Handle keyboard shortcuts
+  // Handle Ctrl/Cmd+Enter confirm shortcut (Esc is handled by Dialog)
   useEffect(() => {
     if (!isOpen) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && dismissible) {
-        e.preventDefault();
-        onCancel();
-      } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
         onConfirm();
       }
@@ -49,7 +46,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onConfirm, onCancel, dismissible]);
+  }, [isOpen, onConfirm]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -72,17 +69,6 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
     }
   };
 
-  const getBgColor = () => {
-    switch (variant) {
-      case 'danger':
-        return 'var(--danger-bg)';
-      case 'warning':
-        return 'var(--warning-bg)';
-      default:
-        return 'var(--accent-bg)';
-    }
-  };
-
   const getRingColor = () => {
     switch (variant) {
       case 'danger':
@@ -94,43 +80,16 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
     }
   };
 
-  const dialogContent = (
-    <div
-      className="fixed inset-0 flex items-center justify-center"
-      style={{
-        backgroundColor: 'rgba(0, 0, 0, 0.5)',
-        animation: 'fadeIn 0.15s ease-out',
-        zIndex: 9999,
-      }}
-      onClick={dismissible ? onCancel : undefined}
+  return (
+    <Dialog
+      isOpen={isOpen}
+      onClose={onCancel}
+      ariaLabel={title}
+      dismissible={dismissible}
+      zIndex={9999}
+      style={{ width: '440px', maxWidth: '90vw' }}
     >
-      <style>{`
-        @keyframes slideUp {
-          from {
-            opacity: 0;
-            transform: translateY(10px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-      `}</style>
-
-      <div
-        role="dialog"
-        aria-modal="true"
-        className="rounded-lg shadow-xl mx-4"
-        style={{
-          backgroundColor: 'var(--bg-secondary)',
-          border: '1px solid var(--border)',
-          animation: 'slideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
-          width: '460px',
-          maxWidth: '90vw',
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Content */}
+      {/* Content */}
         <div className="px-5 py-4">
           <div className="flex items-start justify-between mb-2">
             <h3
@@ -223,11 +182,8 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             {cancelLabel}
           </button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
-
-  return createPortal(dialogContent, document.body);
 };
 
 export default ConfirmDialog;

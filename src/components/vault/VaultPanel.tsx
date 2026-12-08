@@ -336,7 +336,7 @@ const VaultPanel: React.FC<VaultPanelProps> = ({ onOpenDocument, isDraggingFiles
             <div
               role="menu"
               data-sidebar-menu="true"
-              className="absolute top-full right-0 mt-1 w-40 rounded-lg shadow-xl overflow-hidden z-10"
+              className="absolute top-full right-0 mt-1 w-40 rounded-lg shadow-xl overflow-hidden z-10 motion-popover origin-top-right"
               style={{
                 backgroundColor: 'var(--bg-secondary)',
                 border: '1px solid var(--border)',

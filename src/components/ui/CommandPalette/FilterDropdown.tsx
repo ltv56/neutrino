@@ -18,7 +18,7 @@ export const FilterDropdown: React.FC<FilterDropdownProps> = ({
 
   return (
     <div
-      className="fixed w-64 rounded-lg overflow-auto"
+      className="fixed w-64 rounded-lg overflow-auto motion-popover origin-top-right"
       style={{
         top: `${position.top}px`,
         right: `${position.right}px`,

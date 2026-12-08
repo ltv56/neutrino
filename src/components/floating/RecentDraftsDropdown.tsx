@@ -61,7 +61,7 @@ export const RecentDraftsDropdown: React.FC<RecentDraftsDropdownProps> = ({
   return (
     <div
       ref={recentMenuRef}
-      className="absolute right-0 mt-1 rounded shadow-lg"
+      className="absolute right-0 mt-1 rounded-md shadow-lg motion-popover origin-top-right"
       style={{
         backgroundColor: 'var(--bg-secondary)',
         border: '1px solid var(--border)',

@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { Moon, SlidersHorizontal, Sun, BookOpen, X } from 'lucide-react';
 import { useToolbarPreference } from '@/hooks';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
+import { Dialog } from '@/components/ui/Dialog';
 
 const COMMENTS_OPEN_KEY = 'neutrino.commentsOpen';
 
@@ -41,21 +41,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
       setTheme(isLight ? 'light' : 'dark');
     };
     syncTheme();
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('storage', syncTheme);
     window.addEventListener('neutrino:theme-changed', syncTheme);
     return () => {
-      window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('storage', syncTheme);
       window.removeEventListener('neutrino:theme-changed', syncTheme);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -83,24 +75,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
 
   const activeCategory = CATEGORIES.find((c) => c.id === category) ?? CATEGORIES[0];
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-6"
-      style={{ backgroundColor: 'rgba(0, 0, 0, 0.55)', backdropFilter: 'blur(2px)' }}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+  return (
+    <Dialog
+      isOpen={isOpen}
+      onClose={onClose}
+      ariaLabel="Settings"
+      className="w-full max-w-xl min-h-[280px] max-h-[75vh] overflow-hidden flex"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Settings"
-        className="w-full max-w-xl min-h-[280px] max-h-[75vh] rounded-xl overflow-hidden flex shadow-2xl"
-        style={{
-          backgroundColor: 'var(--bg-primary)',
-          border: '1px solid var(--border)',
-        }}
-      >
         {/* Left category rail */}
         <nav
           aria-label="Settings sections"
@@ -211,9 +192,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
             )}
           </div>
         </div>
-      </div>
-    </div>,
-    document.body
+    </Dialog>
   );
 };
 
