@@ -16,14 +16,14 @@
   --fg-secondary: #a3a3a3;
   --fg-tertiary: #8c8c8c;
 
-  --accent: #15803d;
-  --accent-hover: #166534;
-  --accent-bg: rgba(21, 128, 61, 0.1);
+  --accent: #317746;
+  --accent-hover: #28643a;
+  --accent-bg: rgba(77, 168, 96, 0.14);
   /* links and thin brand marks: --accent is too dim for them on dark */
-  --accent-glyph: #3fb950;
+  --accent-glyph: #4da860;
   /* link text and text selection, tuned per theme so they stay readable */
-  --link-text: #38a04d;
-  --selection-bg: color-mix(in srgb, #3fb950 25%, transparent);
+  --link-text: #4da860;
+  --selection-bg: color-mix(in srgb, #4da860 24%, transparent);
   /* focused pane/tab outline: one neutral step brighter than --border */
   --pane-focus: #454545;
   /* comment markers: cool and quiet next to the brand green */
@@ -35,7 +35,7 @@
   --on-accent: #fafafa;
   --on-accent-muted: #fafafa20;
 
-  --success: #3fb950;
+  --success: #4da860;
   --status-glyph: #202020;
   --danger: #dc2626;
   --danger-bg: rgba(220, 38, 38, 0.1);
@@ -75,6 +75,9 @@
   --info: #3b6ea5;
   --info-text: #2f5d8f;
   --pane-focus: #8f8f8f;
+  --accent: #317746;
+  --accent-hover: #28643a;
+  --accent-bg: rgba(21, 128, 61, 0.10);
   --accent-glyph: #15803d;
   --link-text: #0a5a26;
   --selection-bg: color-mix(in srgb, #15803d 55%, transparent);
