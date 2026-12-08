@@ -8,6 +8,13 @@ import { useToast } from '@/contexts/ToastContext';
 import type { TextSelectionState } from './useTextSelection';
 import { useSessionsContext } from './sessions/useSessionsContext';
 
+// Links panels and the Links count refresh on this event.
+const announceLinks = (...noteIds: Array<string | null | undefined>): void => {
+  for (const noteId of noteIds) {
+    if (noteId) window.dispatchEvent(new CustomEvent('links-updated', { detail: { noteId } }));
+  }
+};
+
 export interface Pulse {
   id: string | null;
   n: number;
@@ -133,6 +140,7 @@ export function useHighlights({
       if (snapshot.linked_note_id) {
         await highlightService.linkToNote(recreated.id, snapshot.linked_note_id);
         recreated.linked_note_id = snapshot.linked_note_id;
+        announceLinks(snapshot.linked_note_id);
       }
       if (
         viewRef.current.documentId === snapshot.document_id &&
@@ -151,6 +159,7 @@ export function useHighlights({
       const undoable = options?.undoable ?? true;
       try {
         if (await highlightService.delete(highlight.id)) {
+          announceLinks(highlight.linked_note_id);
           setHighlights((prev) => prev.filter((h) => h.id !== highlight.id));
           setActiveId((id) => (id === highlight.id ? null : id));
           setEditingId((id) => (id === highlight.id ? null : id));
@@ -182,8 +191,10 @@ export function useHighlights({
     await highlightService.updateNote(highlight.id, note);
     if (linkedNoteId && linkedNoteId !== highlight.linked_note_id) {
       await highlightService.linkToNote(highlight.id, linkedNoteId);
+      announceLinks(linkedNoteId, highlight.linked_note_id);
     } else if (!linkedNoteId && highlight.linked_note_id) {
       await highlightService.unlinkFromNote(highlight.id);
+      announceLinks(highlight.linked_note_id);
     }
     setEditingId(null);
     await loadHighlights(false);
