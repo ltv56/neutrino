@@ -9,7 +9,7 @@ export interface Tab {
   id: string;
   title: string;
   content?: React.ReactNode;
-  type?: 'document' | 'chat' | 'welcome' | 'note';
+  type?: 'document' | 'chat' | 'welcome' | 'note' | 'library' | 'sessions';
   documentId?: string;
   noteId?: string;
   page?: number; // For document tabs - which page to open

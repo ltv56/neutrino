@@ -1,90 +1,85 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Plus } from 'lucide-react';
+import { Plus, Search, X } from 'lucide-react';
 import { useSessionsContext } from '@/hooks';
 import { SessionForm } from '@/components/sessions/SessionForm';
 import { SessionsList } from '@/components/sessions/SessionsList';
+import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 import type { ResearchSession } from '@/types';
 
 const SessionsPage: React.FC = () => {
-  const navigate = useNavigate();
-  const { createSession, updateSession, selectSession, sessions } = useSessionsContext();
+  const { sessions, createSession, updateSession, selectSession } = useSessionsContext();
+  const [query, setQuery] = useState('');
   const [showSessionForm, setShowSessionForm] = useState(false);
   const [editingSession, setEditingSession] = useState<ResearchSession | null>(null);
 
-  const handleSelectSession = (session: ResearchSession) => {
-    selectSession(session);
-    navigate('/');
-  };
-
   return (
-    <div
-      className="flex-1 rounded-lg p-6 overflow-auto"
-      style={{
-        backgroundColor: 'var(--bg-secondary)',
-        border: '1px solid var(--border)',
-      }}
-    >
-      <div className="max-w-4xl mx-auto">
-        {/* Back Button */}
-        <button
-          onClick={() => navigate(-1)}
-          className="mb-6 flex items-center gap-1.5 px-2 py-1 rounded transition-colors"
-          style={{
-            color: 'var(--fg-secondary)',
-            backgroundColor: 'transparent',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.color = 'var(--fg-primary)';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.color = 'var(--fg-secondary)';
-          }}
-        >
-          <ArrowLeft size={16} />
-          <span className="text-sm">Back</span>
-        </button>
-
-        {/* Header Section */}
-        <div className="mb-6">
-          <div className="flex items-start justify-between mb-6">
-            <div>
-              <h1 className="text-2xl font-semibold mb-1" style={{ color: 'var(--fg-primary)' }}>
-                Research Sessions
-              </h1>
-              <p className="text-sm" style={{ color: 'var(--fg-secondary)' }}>
-                Manage your research sessions and organize your work
-              </p>
-            </div>
-
-            {/* New Session Button */}
-            <button
-              onClick={() => {
-                setEditingSession(null);
-                setShowSessionForm(true);
-              }}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded text-sm transition-all"
-              style={{
-                backgroundColor: 'var(--accent)',
-                color: 'white',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.filter = 'brightness(0.9)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.filter = 'brightness(1)';
-              }}
-            >
-              <Plus size={14} />
-              <span>New</span>
-            </button>
-          </div>
-
+    <div className="h-full flex flex-col overflow-hidden" style={{ backgroundColor: 'var(--bg-primary)' }}>
+      {/* Header matching LibraryTab */}
+      <div
+        className="shrink-0 px-5 py-3 flex flex-wrap items-center justify-between gap-2.5"
+        style={{ borderBottom: '1px solid var(--border-light)' }}
+      >
+        <div className="flex items-baseline gap-2">
+          <h1 className="text-[15px] font-semibold" style={{ color: 'var(--fg-primary)' }}>
+            Sessions
+          </h1>
+          <span className="text-xs tabular-nums" style={{ color: 'var(--fg-tertiary)' }}>
+            {sessions.length} {sessions.length === 1 ? 'session' : 'sessions'}
+          </span>
         </div>
 
-        {/* Sessions List */}
+        <div className="flex items-center gap-2">
+          <div className="relative">
+            <Search
+              size={13}
+              strokeWidth={1.75}
+              className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2"
+              style={{ color: 'var(--fg-tertiary)' }}
+            />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Filter…"
+              aria-label="Filter sessions"
+              className="h-7 w-40 pl-7 pr-6 text-xs rounded-md"
+              style={{
+                backgroundColor: 'var(--bg-secondary)',
+                border: '1px solid var(--border)',
+                color: 'var(--fg-primary)',
+              }}
+            />
+            {query && (
+              <button
+                type="button"
+                aria-label="Clear filter"
+                onClick={() => setQuery('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded hover:bg-[var(--bg-active)]"
+                style={{ color: 'var(--fg-tertiary)' }}
+              >
+                <X size={12} strokeWidth={1.75} />
+              </button>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setEditingSession(null);
+              setShowSessionForm(true);
+            }}
+            className={`h-7 px-2.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--on-accent)] whitespace-nowrap ${FOCUS_RING_CLASS}`}
+          >
+            <Plus size={13} strokeWidth={1.75} />
+            <span>New session</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="flex-1 min-h-0 overflow-auto px-5 pt-1 pb-3">
         <SessionsList
-          onSelectSession={handleSelectSession}
+          query={query}
+          onSelectSession={selectSession}
           onEditSession={(session) => {
             setEditingSession(session);
             setShowSessionForm(true);
@@ -93,7 +88,6 @@ const SessionsPage: React.FC = () => {
         />
       </div>
 
-      {/* Session Form Modal */}
       <SessionForm
         isOpen={showSessionForm}
         onClose={() => {
@@ -102,6 +96,7 @@ const SessionsPage: React.FC = () => {
         }}
         onCreate={async (title, goal) => {
           const newSession = await createSession(title, goal);
+          if (newSession) selectSession(newSession);
           return newSession;
         }}
         onUpdate={updateSession}

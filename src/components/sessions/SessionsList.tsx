@@ -1,48 +1,83 @@
-import React, { useMemo, useState } from 'react';
-import { Pencil, Trash, Layers } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Check, Ellipsis, Pencil, Trash, Layers } from 'lucide-react';
+import AnchoredMenu from '@/components/layout/sidebar/AnchoredMenu';
+import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 import { useSessionsContext } from '@/hooks';
-import Tooltip from '@/components/common/Tooltip';
+import { documentService, noteService } from '@/services';
+import { matchesFilter } from '@/lib/sidebarFilter';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import type { ResearchSession } from '@/types';
 
 interface SessionsListProps {
-  sessions?: ResearchSession[]; // Optional: override sessions from context
+  sessions?: ResearchSession[];
+  query?: string;
   onSelectSession?: (session: ResearchSession) => void;
   onEditSession?: (session: ResearchSession) => void;
   onDeleteSession?: (sessionId: string) => void;
   showActions?: boolean;
 }
 
+const formatUpdated = (iso: string): string => {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+};
+
 export const SessionsList: React.FC<SessionsListProps> = ({
-  sessions: sessionsProp,
+  sessions: propSessions,
+  query = '',
   onSelectSession,
   onEditSession,
   onDeleteSession,
   showActions = true,
 }) => {
-  const { sessions: sessionsFromContext, currentSession, selectSession, deleteSession } = useSessionsContext();
+  const { sessions: contextSessions, currentSession, selectSession, deleteSession } = useSessionsContext();
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [menuState, setMenuState] = useState<{ anchor: HTMLElement; session: ResearchSession } | null>(null);
+  const [counts, setCounts] = useState<Record<string, { papers: number; notes: number }>>({});
 
-  // Use prop sessions if provided, otherwise use context sessions
-  const sessions = sessionsProp || sessionsFromContext;
+  const sessions = propSessions ?? contextSessions;
 
-  // Sort sessions by updated_at (newest first)
-  const sortedSessions = useMemo(() => {
-    return [...sessions].sort((a, b) =>
-      new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()
-    );
+  const visibleSessions = useMemo(() => {
+    return [...sessions]
+      .filter((s) => matchesFilter(`${s.title} ${s.goal ?? ''}`, query))
+      .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
+  }, [sessions, query]);
+
+  useEffect(() => {
+    let stale = false;
+    const loadCounts = async () => {
+      const entries = await Promise.all(
+        sessions.map(async (s) => {
+          try {
+            const [docs, notes] = await Promise.all([
+              documentService.getBySession(s.id),
+              noteService.getAll(s.id),
+            ]);
+            return [s.id, { papers: docs.length, notes: notes.length }] as const;
+          } catch {
+            return [s.id, { papers: 0, notes: 0 }] as const;
+          }
+        })
+      );
+      if (!stale) setCounts(Object.fromEntries(entries));
+    };
+    if (sessions.length > 0) void loadCounts();
+    return () => {
+      stale = true;
+    };
   }, [sessions]);
 
-  const handleSelectSession = (session: ResearchSession) => {
-    if (onSelectSession) {
-      onSelectSession(session);
-    } else {
-      selectSession(session);
-    }
+  const handleSelect = (session: ResearchSession) => {
+    selectSession(session);
+    onSelectSession?.(session);
   };
 
-  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
-
   const handleDelete = (sessionId: string) => {
+    if (onDeleteSession) {
+      onDeleteSession(sessionId);
+      return;
+    }
     setPendingDeleteId(sessionId);
   };
 
@@ -50,137 +85,180 @@ export const SessionsList: React.FC<SessionsListProps> = ({
     const sessionId = pendingDeleteId;
     setPendingDeleteId(null);
     if (!sessionId) return;
-    if (onDeleteSession) {
-      onDeleteSession(sessionId);
-      return;
-    }
-    // If deleting current session, switch to another one first
     if (currentSession?.id === sessionId) {
-      const otherSession = sortedSessions.find((s) => s.id !== sessionId);
+      const otherSession = sessions.find((s) => s.id !== sessionId);
       selectSession(otherSession ?? null);
     }
     await deleteSession(sessionId);
   };
 
-  const deleteDialog = (
-    <ConfirmDialog
-      isOpen={pendingDeleteId !== null}
-      title="Delete session"
-      message="Delete this session? This cannot be undone."
-      confirmLabel="Delete"
-      onConfirm={confirmDelete}
-      onCancel={() => setPendingDeleteId(null)}
-    />
-  );
-
-  const handleEdit = (session: ResearchSession) => {
-    if (onEditSession) {
-      onEditSession(session);
-    }
-  };
-
-  if (sortedSessions.length === 0) {
+  if (sessions.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center h-full py-12">
-        <Layers size={64} strokeWidth={1.75} style={{ color: 'var(--fg-tertiary)', marginBottom: '16px' }} />
-        <p className="text-lg font-medium" style={{ color: 'var(--fg-secondary)' }}>
+      <div className="py-16 text-center space-y-2">
+        <Layers size={36} strokeWidth={1.5} className="mx-auto" style={{ color: 'var(--fg-tertiary)' }} />
+        <p className="text-sm font-medium" style={{ color: 'var(--fg-primary)' }}>
           No sessions yet
         </p>
-        <p className="text-sm mt-2" style={{ color: 'var(--fg-tertiary)' }}>
-          Create your first research session to get started
+        <p className="text-xs" style={{ color: 'var(--fg-tertiary)' }}>
+          Create your first research session to group papers and notes.
         </p>
       </div>
     );
   }
 
+  if (visibleSessions.length === 0) {
+    return (
+      <div className="py-12 text-center text-sm" style={{ color: 'var(--fg-secondary)' }}>
+        No sessions match “{query}”.
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-2">
-      {sortedSessions.map((session) => (
-        <div
-          key={session.id}
-          className="rounded-lg p-4 transition-all hover:bg-[var(--bg-tertiary)] cursor-pointer"
-          style={{
-            backgroundColor: currentSession?.id === session.id ? 'var(--bg-secondary)' : 'transparent',
-            border: `1px solid ${
-              currentSession?.id === session.id ? 'var(--fg-tertiary)' : 'var(--border)'
-            }`,
-          }}
-          onClick={() => handleSelectSession(session)}
-        >
-          <div className="flex items-start justify-between gap-4">
-            {/* Left: Session Info */}
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 mb-1">
-                <h3
-                  className="text-base font-semibold truncate"
-                  style={{ color: 'var(--fg-primary)' }}
-                >
-                  {session.title}
-                </h3>
-                {currentSession?.id === session.id && (
-                  <span
-                    className="px-2 py-0.5 text-xs font-medium rounded shrink-0"
-                    style={{
-                      backgroundColor: 'var(--bg-active)',
-                      color: 'var(--fg-primary)',
-                    }}
-                  >
-                    Current
-                  </span>
+    <>
+      <table className="w-full border-collapse text-left">
+        <thead>
+          <tr className="text-xs" style={{ borderBottom: '1px solid var(--border)', color: 'var(--fg-tertiary)' }}>
+            <th className="py-2 pr-4 font-medium">Session</th>
+            <th className="py-2 px-3 w-24 font-medium">Papers</th>
+            <th className="py-2 px-3 w-24 font-medium">Notes</th>
+            <th className="py-2 px-3 w-32 font-medium">Updated</th>
+            {showActions && <th className="py-2 pl-2 w-10" aria-label="Actions" />}
+          </tr>
+        </thead>
+        <tbody>
+          {visibleSessions.map((session) => {
+            const isCurrent = currentSession?.id === session.id;
+            const c = counts[session.id];
+            return (
+              <tr
+                key={session.id}
+                onClick={() => handleSelect(session)}
+                className="group cursor-pointer transition-colors hover:bg-[var(--bg-secondary)]"
+                style={{ borderBottom: '1px solid var(--border-light)' }}
+              >
+                <td className="py-2 pr-4">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      aria-hidden="true"
+                      className="w-1.5 h-1.5 rounded-full shrink-0"
+                      style={{
+                        backgroundColor: isCurrent ? 'var(--accent-glyph)' : 'transparent',
+                        border: isCurrent ? 'none' : '1px solid var(--border)',
+                      }}
+                    />
+                    <span className="text-[13px] font-medium truncate" style={{ color: 'var(--fg-primary)' }}>
+                      {session.title}
+                    </span>
+                    {isCurrent && (
+                      <span
+                        className="px-1.5 py-0.5 text-[10px] font-medium rounded-full shrink-0"
+                        style={{
+                          backgroundColor: 'color-mix(in srgb, var(--accent-glyph) 14%, transparent)',
+                          color: 'var(--accent-glyph)',
+                        }}
+                      >
+                        Current
+                      </span>
+                    )}
+                  </div>
+                  {session.goal && (
+                    <p className="text-xs mt-0.5 pl-3.5 line-clamp-1" style={{ color: 'var(--fg-secondary)' }}>
+                      {session.goal}
+                    </p>
+                  )}
+                </td>
+                <td className="py-2 px-3 text-xs tabular-nums" style={{ color: 'var(--fg-secondary)' }}>
+                  {c ? c.papers : '—'}
+                </td>
+                <td className="py-2 px-3 text-xs tabular-nums" style={{ color: 'var(--fg-secondary)' }}>
+                  {c ? c.notes : '—'}
+                </td>
+                <td className="py-2 px-3 text-xs tabular-nums" style={{ color: 'var(--fg-tertiary)' }}>
+                  {formatUpdated(session.updated_at)}
+                </td>
+                {showActions && onEditSession && (
+                  <td className="py-2 pl-2 text-right" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      aria-label={`Actions for ${session.title}`}
+                      aria-haspopup="menu"
+                      aria-expanded={menuState?.session.id === session.id}
+                      onClick={(e) =>
+                        setMenuState(menuState?.session.id === session.id ? null : { anchor: e.currentTarget, session })
+                      }
+                      className={`w-6 h-6 inline-grid place-items-center rounded text-[var(--fg-tertiary)] hover:text-[var(--fg-primary)] hover:bg-[var(--bg-active)] transition-colors ${FOCUS_RING_CLASS}`}
+                    >
+                      <Ellipsis size={14} strokeWidth={1.75} />
+                    </button>
+                  </td>
                 )}
-              </div>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
 
-              {/* Session Goal */}
-              {session.goal && (
-                <p
-                  className="text-sm mb-2 line-clamp-1"
-                  style={{ color: 'var(--fg-secondary)' }}
-                >
-                  {session.goal}
-                </p>
-              )}
+      {menuState && (
+        <AnchoredMenu anchor={menuState.anchor} onClose={() => setMenuState(null)}>
+          {currentSession?.id !== menuState.session.id && (
+            <button
+              type="button"
+              role="menuitem"
+              autoFocus
+              onClick={() => {
+                const target = menuState.session;
+                setMenuState(null);
+                handleSelect(target);
+              }}
+              className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
+              style={{ color: 'var(--fg-primary)' }}
+            >
+              <Check size={13} strokeWidth={1.75} />
+              <span>Switch to session</span>
+            </button>
+          )}
+          <button
+            type="button"
+            role="menuitem"
+            autoFocus={currentSession?.id === menuState.session.id}
+            onClick={() => {
+              const target = menuState.session;
+              setMenuState(null);
+              onEditSession?.(target);
+            }}
+            className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
+            style={{ color: 'var(--fg-primary)' }}
+          >
+            <Pencil size={13} strokeWidth={1.75} />
+            <span>Edit</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              const id = menuState.session.id;
+              setMenuState(null);
+              handleDelete(id);
+            }}
+            className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
+            style={{ color: 'var(--danger)' }}
+          >
+            <Trash size={13} strokeWidth={1.75} />
+            <span>Delete</span>
+          </button>
+        </AnchoredMenu>
+      )}
 
-              {/* Session Meta */}
-              <div className="flex items-center gap-3 text-xs" style={{ color: 'var(--fg-tertiary)' }}>
-                <span>Phase: {session.phase}</span>
-                <span>•</span>
-                <span>Updated {new Date(session.updated_at).toLocaleDateString()}</span>
-              </div>
-            </div>
-
-            {/* Right: Actions */}
-            {showActions && onEditSession && (
-              <div className="flex items-center gap-1 shrink-0">
-                <Tooltip content="Edit">
-                  <button
-                    aria-label="Edit"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleEdit(session);
-                    }}
-                    className="p-1.5 rounded hover:bg-[var(--bg-active)] transition-colors"
-                  >
-                    <Pencil size={14} strokeWidth={1.75} style={{ color: 'var(--fg-secondary)' }} />
-                  </button>
-                </Tooltip>
-                <Tooltip content="Delete">
-                  <button
-                    aria-label="Delete"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleDelete(session.id);
-                    }}
-                    className="p-1.5 rounded hover:bg-red-500/20 transition-colors"
-                  >
-                    <Trash size={14} strokeWidth={1.75} style={{ color: 'var(--fg-secondary)' }} />
-                  </button>
-                </Tooltip>
-              </div>
-            )}
-          </div>
-        </div>
-      ))}
-      {deleteDialog}
-    </div>
+      <ConfirmDialog
+        isOpen={pendingDeleteId !== null}
+        title="Delete session"
+        message="Delete this session? This cannot be undone."
+        confirmLabel="Delete"
+        onConfirm={confirmDelete}
+        onCancel={() => setPendingDeleteId(null)}
+        variant="danger"
+      />
+    </>
   );
 };
