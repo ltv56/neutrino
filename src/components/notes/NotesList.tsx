@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { FilePenLine, Plus, Trash, FolderPlus, Folder as FolderIcon, FolderOpen, MoreVertical, Pencil } from 'lucide-react';
+import { FilePenLine, Plus, Trash, FolderPlus, Folder as FolderIcon, FolderOpen, Ellipsis, Pencil } from 'lucide-react';
 import { noteService, folderService, type Note, type Folder } from '@/services';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useToast } from '@/contexts/ToastContext';
@@ -16,6 +16,7 @@ const INLINE_INPUT_ROW_CLASS = 'mx-1.5 flex h-7 items-center gap-2 rounded-md px
 interface NotesListProps {
   sessionId?: string;
   query: string;
+  activeNoteId?: string | null;
   onNoteSelect?: (noteId: string, title: string) => void;
   onTotalChange?: (total: number) => void;
 }
@@ -23,6 +24,7 @@ interface NotesListProps {
 export const NotesList: React.FC<NotesListProps> = ({
   sessionId,
   query,
+  activeNoteId,
   onNoteSelect,
   onTotalChange,
 }) => {
@@ -32,12 +34,12 @@ export const NotesList: React.FC<NotesListProps> = ({
   const [folders, setFolders] = useState<Folder[]>([]);
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
-  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
   const [isCreatingFolder, setIsCreatingFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
   const folderInputRef = useRef<HTMLInputElement>(null);
   const [openFolderMenu, setOpenFolderMenu] = useState<{ folderId: string; anchor: HTMLElement } | null>(null);
+  const [openNoteMenu, setOpenNoteMenu] = useState<{ note: Note; anchor: HTMLElement } | null>(null);
   const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
   const [renameFolderName, setRenameFolderName] = useState('');
   const [originalFolderName, setOriginalFolderName] = useState('');
@@ -108,7 +110,6 @@ export const NotesList: React.FC<NotesListProps> = ({
   }, [loadNotes]);
 
   const handleNoteClick = (noteId: string, title: string) => {
-    setSelectedNoteId(noteId);
     setSelectedFolderId(null); // Clear folder selection when a note is clicked
     onNoteSelect?.(noteId, title);
   };
@@ -123,10 +124,6 @@ export const NotesList: React.FC<NotesListProps> = ({
     try {
       await noteService.delete(noteId);
       loadNotes();
-
-      if (selectedNoteId === noteId) {
-        setSelectedNoteId(null);
-      }
 
       // Notify to close the tab
       window.dispatchEvent(new CustomEvent('note-deleted', {
@@ -284,11 +281,19 @@ export const NotesList: React.FC<NotesListProps> = ({
       icon={FilePenLine}
       title={note.title || 'Untitled'}
       depth={depth}
-      selected={selectedNoteId === note.id}
+      selected={activeNoteId === note.id}
       onClick={() => handleNoteClick(note.id, note.title)}
       actions={
-        <SidebarRowAction label="Delete note" danger onClick={() => handleDeleteNote(note.id, note.title)}>
-          <Trash size={12} strokeWidth={1.75} />
+        <SidebarRowAction
+          label={`Actions for ${note.title || 'Untitled'}`}
+          menuOpen={openNoteMenu?.note.id === note.id}
+          onClick={(e) =>
+            setOpenNoteMenu(
+              openNoteMenu?.note.id === note.id ? null : { note, anchor: e.currentTarget as HTMLElement }
+            )
+          }
+        >
+          <Ellipsis size={13} strokeWidth={1.75} />
         </SidebarRowAction>
       }
     />
@@ -408,7 +413,7 @@ export const NotesList: React.FC<NotesListProps> = ({
                                 );
                               }}
                             >
-                              <MoreVertical size={12} />
+                              <Ellipsis size={13} strokeWidth={1.75} />
                             </SidebarRowAction>
 
                             {openFolderMenu?.folderId === folder.id && (
@@ -461,6 +466,40 @@ export const NotesList: React.FC<NotesListProps> = ({
             </div>
           )}
         </div>
+      )}
+
+      {openNoteMenu && (
+        <AnchoredMenu anchor={openNoteMenu.anchor} onClose={() => setOpenNoteMenu(null)}>
+          <button
+            type="button"
+            role="menuitem"
+            autoFocus
+            onClick={() => {
+              const target = openNoteMenu.note;
+              setOpenNoteMenu(null);
+              handleNoteClick(target.id, target.title);
+            }}
+            className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
+            style={{ color: 'var(--fg-primary)' }}
+          >
+            <FilePenLine size={12} strokeWidth={1.75} />
+            <span>Open</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              const target = openNoteMenu.note;
+              setOpenNoteMenu(null);
+              handleDeleteNote(target.id, target.title || 'Untitled');
+            }}
+            className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
+            style={{ color: 'var(--danger)' }}
+          >
+            <Trash size={12} strokeWidth={1.75} />
+            <span>Delete note</span>
+          </button>
+        </AnchoredMenu>
       )}
 
       {/* Confirm Delete Note Dialog */}

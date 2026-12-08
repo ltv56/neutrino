@@ -63,6 +63,7 @@ const SidebarRow: React.FC<SidebarRowProps> = ({
   <div
     role="button"
     tabIndex={0}
+    data-sidebar-row="true"
     aria-current={selected ? 'true' : undefined}
     aria-expanded={expanded}
     onClick={onClick}
