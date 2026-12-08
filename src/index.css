@@ -482,3 +482,28 @@
 .note-body .cm-editor .cm-content {
   padding-inline: 0;
 }
+
+@keyframes dropOverlayFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes dropOverlayCardScale {
+  from { opacity: 0; transform: scale(0.98); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.drop-overlay-enter {
+  animation: dropOverlayFade 140ms ease-out both;
+}
+
+.drop-overlay-card-enter {
+  animation: dropOverlayCardScale 150ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drop-overlay-enter,
+  .drop-overlay-card-enter {
+    animation: none;
+  }
+}

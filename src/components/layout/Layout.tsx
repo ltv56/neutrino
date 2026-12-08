@@ -9,9 +9,17 @@ import { SEARCH_CONTEXTS } from '@/constants/routes';
 import { useEdgeDetection, useSidebarMode, useSessionsContext, useImportPdf } from '@/hooks';
 import { isSidebarInputFocused } from '@/hooks/useEdgeDetection';
 import { useToast } from '@/contexts/ToastContext';
-import { documentService, alreadyInLibraryMessage } from '@/services';
+import { documentService, pdfService } from '@/services';
 import { SessionForm } from '@/components/sessions/SessionForm';
 import { SettingsModal } from '@/components/settings/SettingsModal';
+import { DropTargetOverlay } from './DropTargetOverlay';
+import {
+  filterPdfPaths,
+  resolveDropTarget,
+  summarizeDropOutcomes,
+  type DropTarget,
+  type DropImportOutcome,
+} from '@/lib/dropImport';
 import WorkspacePage from '@/pages/WorkspacePage';
 
 // Module-level unlisten function to prevent duplicate listener registration
@@ -30,6 +38,15 @@ const Layout: React.FC = () => {
   const [showSessionForm, setShowSessionForm] = useState(false);
   const [splitViewOpen, setSplitViewOpen] = useState(false);
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+  const [dropTarget, setDropTarget] = useState<DropTarget>('session');
+  const currentSessionRef = useRef(currentSession);
+  const dropTargetRef = useRef<DropTarget>('session');
+  const draggingExternalRef = useRef(false);
+  const libraryZoneRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    currentSessionRef.current = currentSession;
+  }, [currentSession]);
 
   // Sidebar mode management
   const {
@@ -147,8 +164,8 @@ const Layout: React.FC = () => {
     // Set flag synchronously before async operation
     setupInProgress = true;
 
-    const handleFileDrop = async (paths: string[]) => {
-      const pdfFiles = paths.filter(path => path.toLowerCase().endsWith('.pdf'));
+    const handleFileDrop = async (paths: string[], target: DropTarget) => {
+      const pdfFiles = filterPdfPaths(paths);
 
       if (pdfFiles.length === 0) {
         toast.error('Please drop PDF files only');
@@ -156,19 +173,57 @@ const Layout: React.FC = () => {
         return;
       }
 
+      const activeSession = currentSessionRef.current;
+      const targetSessionId = target === 'session' && activeSession ? activeSession.id : null;
+      const effectiveTarget: DropTarget = targetSessionId ? 'session' : 'library';
+
       try {
-        let imported = 0;
+        const outcomes: DropImportOutcome[] = [];
         for (const path of pdfFiles) {
-          const outcome = await documentService.importPDF(path, undefined);
-          if (outcome.created) imported += 1;
-          else toast.info(alreadyInLibraryMessage(outcome));
-        }
-        if (imported > 0) {
-          toast.success(`Imported ${imported} PDF${imported > 1 ? 's' : ''} successfully`);
+          const outcome = await documentService.importPDF(path, targetSessionId);
+          outcomes.push({
+            documentId: outcome.document.id,
+            filePath: outcome.document.file_path,
+            created: outcome.created,
+            addedToSession: outcome.added_to_session,
+          });
         }
 
-        // Dispatch event to reload vault documents
+        const summary = summarizeDropOutcomes(outcomes, effectiveTarget, activeSession?.title);
+        const undoAction = summary.undoPlan
+          ? {
+              label: 'Undo',
+              onClick: async () => {
+                try {
+                  if (targetSessionId) {
+                    for (const docId of summary.undoPlan!.removeFromSessionIds) {
+                      await documentService.removeFromSession(targetSessionId, docId);
+                    }
+                  }
+                  for (const doc of summary.undoPlan!.deleteDocuments) {
+                    await documentService.delete(doc.id);
+                    await pdfService.deleteFile(doc.filePath).catch(() => {});
+                  }
+                  window.dispatchEvent(new Event('vault:reload-documents'));
+                  window.dispatchEvent(new Event('session:documents-changed'));
+                  toast.info('Import undone');
+                } catch (undoError) {
+                  console.error('Failed to undo PDF import:', undoError);
+                  toast.error('Failed to undo import');
+                }
+              },
+            }
+          : undefined;
+
+        const duration = undoAction ? 6000 : 4000;
+        if (summary.type === 'success') {
+          toast.success(summary.message, duration, undoAction);
+        } else {
+          toast.info(summary.message, duration, undoAction);
+        }
+
         window.dispatchEvent(new Event('vault:reload-documents'));
+        window.dispatchEvent(new Event('session:documents-changed'));
       } catch (error) {
         console.error('Failed to import PDFs:', error);
         const errorMessage = error instanceof Error ? error.message : String(error);
@@ -176,6 +231,16 @@ const Layout: React.FC = () => {
       } finally {
         setIsDraggingFiles(false);
       }
+    };
+
+    const computeTarget = (position?: { x: number; y: number }): DropTarget => {
+      const rect = libraryZoneRef.current?.getBoundingClientRect() ?? null;
+      return resolveDropTarget(
+        position,
+        rect,
+        Boolean(currentSessionRef.current),
+        window.devicePixelRatio || 1
+      );
     };
 
     const setupListener = async () => {
@@ -190,16 +255,33 @@ const Layout: React.FC = () => {
 
           const hasFiles = payload.paths && payload.paths.length > 0;
 
-          if (payload.type === 'enter' || payload.type === 'over') {
+          if (payload.type === 'enter') {
             if (hasFiles) {
+              draggingExternalRef.current = true;
               setIsDraggingFiles(true);
+              const nextTarget = computeTarget(payload.position);
+              dropTargetRef.current = nextTarget;
+              setDropTarget(nextTarget);
+            }
+          } else if (payload.type === 'over') {
+            if (draggingExternalRef.current || hasFiles) {
+              draggingExternalRef.current = true;
+              setIsDraggingFiles(true);
+              const nextTarget = computeTarget(payload.position);
+              dropTargetRef.current = nextTarget;
+              setDropTarget(nextTarget);
             }
           } else if (payload.type === 'drop') {
+            draggingExternalRef.current = false;
             if (hasFiles && payload.paths) {
-              handleFileDrop(payload.paths);
+              const finalTarget = payload.position
+                ? computeTarget(payload.position)
+                : dropTargetRef.current;
+              void handleFileDrop(payload.paths, finalTarget);
             }
             setIsDraggingFiles(false);
           } else if (payload.type === 'leave' || payload.type === 'cancel') {
+            draggingExternalRef.current = false;
             setIsDraggingFiles(false);
           }
         });
@@ -263,7 +345,6 @@ const Layout: React.FC = () => {
           onIndicatorClick={handleIndicatorClick}
           onOpenDocument={openDocumentTab}
           onNoteSelect={openNoteTab}
-          isDraggingFiles={isDraggingFiles}
         />
 
         {/* Main Content Area */}
@@ -297,6 +378,13 @@ const Layout: React.FC = () => {
       />
 
       <SettingsModal isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
+
+      <DropTargetOverlay
+        visible={isDraggingFiles}
+        sessionTitle={currentSession?.title}
+        activeTarget={dropTarget}
+        libraryZoneRef={libraryZoneRef}
+      />
 
       {/* Session Form Modal */}
       <SessionForm
