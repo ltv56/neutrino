@@ -87,6 +87,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         linksAnnouncedRef.current = false;
         setLastSavedTitle(note.title);
         noteCreatedAtRef.current = note.created_at;
+        // Restored tabs may carry a title saved before a rename
+        window.dispatchEvent(new CustomEvent('note-title-changed', {
+          detail: { noteId: note.id, title: note.title }
+        }));
 
         // Initialize prevLinks for tracking changes
         const initialLinks = noteLinkService.parseLinks(note.content);
@@ -241,8 +245,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             setErrorTitleRef(null);
           }
 
-          // Update lastSavedTitle and dispatch events if title changed
-          if (titleChanged && newTitle !== lastSavedTitle) {
+          // Compare titles, not the flag: a body edit inside the debounce replaces the title-change call
+          if (newTitle !== lastSavedTitle) {
             setLastSavedTitle(newTitle);
 
             // Update tab title and sidebar
