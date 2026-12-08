@@ -3,10 +3,8 @@ import EdgeIndicator from './sidebar/EdgeIndicator';
 import SidebarBackdrop from './sidebar/SidebarBackdrop';
 import SidebarPanel from './sidebar/SidebarPanel';
 import SidebarFooter from './sidebar/SidebarFooter';
-import VaultPanel from '@/components/vault/VaultPanel';
 import { useSidebarAnimation } from '@/hooks';
 import { useSessionsContext } from '@/hooks';
-import SessionSelector from '@/components/sessions/SessionSelector';
 import { SessionForm } from '@/components/sessions/SessionForm';
 import type { ResearchSession } from '@/types';
 
@@ -36,18 +34,11 @@ const Sidebar: React.FC<SidebarProps> = ({
   const isFloating = mode === 'floating';
   const showBackdrop = isFloating && isVisible;
 
-  const [isLibraryOpen, setIsLibraryOpen] = useState(false);
-
-  // Dropping files from the OS imports into the Library, so show it.
-  useEffect(() => {
-    if (isDraggingFiles) setIsLibraryOpen(true);
-  }, [isDraggingFiles]);
-
   const containerRef = useRef<HTMLElement>(null);
   const focusOnOpenRef = useRef(false);
 
   // Session management
-  const { sessions, createSession, updateSession, currentSession, selectSession } = useSessionsContext();
+  const { createSession, updateSession, selectSession } = useSessionsContext();
   const [showSessionForm, setShowSessionForm] = useState(false);
   const [editingSession, setEditingSession] = useState<ResearchSession | null>(null);
 
@@ -82,8 +73,15 @@ const Sidebar: React.FC<SidebarProps> = ({
         }
       }
     };
+    const handleThemeEvent = () => {
+      setIsDarkMode(document.documentElement.getAttribute('data-theme') !== 'light');
+    };
     window.addEventListener('storage', handleStorageChange);
-    return () => window.removeEventListener('storage', handleStorageChange);
+    window.addEventListener('neutrino:theme-changed', handleThemeEvent);
+    return () => {
+      window.removeEventListener('storage', handleStorageChange);
+      window.removeEventListener('neutrino:theme-changed', handleThemeEvent);
+    };
   }, []);
 
   const toggleTheme = () => {
@@ -98,6 +96,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       document.documentElement.setAttribute('data-theme', 'light');
       localStorage.setItem('neutrino-theme', 'light');
     }
+    window.dispatchEvent(new Event('neutrino:theme-changed'));
   };
 
   // Handle sidebar animation state
@@ -200,18 +199,9 @@ const Sidebar: React.FC<SidebarProps> = ({
             >
               <SidebarPanel onNoteSelect={onNoteSelect} onDocumentSelect={onOpenDocument} />
 
-              {isLibraryOpen && (
-                <div
-                  className="flex flex-col flex-1 min-h-0"
-                  style={{ borderTop: '1px solid var(--border-light)' }}
-                >
-                  <VaultPanel onOpenDocument={onOpenDocument} isDraggingFiles={isDraggingFiles} />
-                </div>
-              )}
-
               <SidebarFooter
-                isLibraryOpen={isLibraryOpen}
-                onToggleLibrary={() => setIsLibraryOpen(open => !open)}
+                onOpenLibrary={() => window.dispatchEvent(new Event('workspace:open-library'))}
+                onOpenSettings={() => window.dispatchEvent(new Event('workspace:open-settings'))}
                 isDarkMode={isDarkMode}
                 onToggleTheme={toggleTheme}
               />

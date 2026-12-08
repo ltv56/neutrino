@@ -156,14 +156,13 @@ const TitleBar: React.FC<TitleBarProps> = ({
         )}
 
         {/* Session Selector */}
-        <div style={{ minWidth: '180px' }}>
-          <SessionSelector
-            sessions={sessions}
-            currentSession={currentSession}
-            onSelectSession={selectSession}
-            onCreateNew={onCreateSession || (() => { })}
-          />
-        </div>
+        <SessionSelector
+          sessions={sessions}
+          currentSession={currentSession}
+          onSelectSession={selectSession}
+          onCreateNew={onCreateSession || (() => { })}
+          onViewAll={() => window.dispatchEvent(new Event('workspace:open-sessions'))}
+        />
       </div>
 
       {/* Center - Navigation + Search Bar */}

@@ -1,8 +1,7 @@
 import React, { lazy, Suspense } from 'react';
-import { Routes, Route, useLocation } from 'react-router-dom';
 import type { Tab } from './TabBar';
 import SessionsPage from '@/pages/SessionsPage';
-import { ROUTES } from '@/constants/routes';
+import LibraryTab from '@/components/library/LibraryTab';
 import { NoteEditor } from '@/components/notes/NoteEditor';
 import { useSessionsContext } from '@/hooks';
 import './TabBar.css';
@@ -18,13 +17,11 @@ interface MainContentProps {
 }
 
 const MainContent: React.FC<MainContentProps> = ({ activeTab, isFocused = true, isDimmed = false }) => {
-  const location = useLocation();
   const { currentSession } = useSessionsContext();
 
   const renderTabContent = () => {
     if (!activeTab) return null;
 
-    // For document tabs, render PDFViewer with lazy loading
     if (activeTab.type === 'document' && activeTab.documentId) {
       return (
         <Suspense fallback={
@@ -42,42 +39,24 @@ const MainContent: React.FC<MainContentProps> = ({ activeTab, isFocused = true, 
       );
     }
 
-    // For note tabs, render NoteEditor
     if (activeTab.type === 'note') {
       return (
         <NoteEditor
           noteId={activeTab.noteId}
           sessionId={currentSession?.id}
-          onClose={() => { }} // User can close via TabBar X button
+          onClose={() => { }}
           onSave={(noteId) => {
-            // Note saved successfully
             log.debug('Note saved:', noteId);
           }}
         />
       );
     }
 
-    // For other tabs, use pre-defined content
+    if (activeTab.type === 'library') return <LibraryTab />;
+    if (activeTab.type === 'sessions') return <SessionsPage />;
+
     return activeTab.content;
   };
-
-  // For sessions route, use Routes
-  if (location.pathname === ROUTES.SESSIONS) {
-    return (
-      <div className="flex-1 overflow-hidden">
-        <Routes>
-          <Route
-            path={ROUTES.SESSIONS}
-            element={
-              <div className="h-full" style={{ padding: '24px', maxWidth: '1400px', margin: '0 auto' }}>
-                <SessionsPage />
-              </div>
-            }
-          />
-        </Routes>
-      </div>
-    );
-  }
 
   return (
     <div

@@ -1,22 +1,26 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { BookOpen, Plus, X } from 'lucide-react';
+import { BookOpen, Ellipsis, Plus, X } from 'lucide-react';
 import { documentService, pdfService, alreadyInLibraryMessage } from '@/services';
 import { useToast } from '@/contexts/ToastContext';
 import { useSessionsContext, useSidebarGroupCollapsed } from '@/hooks';
 import { matchesFilter } from '@/lib/sidebarFilter';
+import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 import SidebarGroupHeader, { HeaderAction } from '@/components/layout/sidebar/SidebarGroupHeader';
 import SidebarRow, { SidebarRowAction } from '@/components/layout/sidebar/SidebarRow';
 import GroupMessage from '@/components/layout/sidebar/GroupMessage';
+import AnchoredMenu from '@/components/layout/sidebar/AnchoredMenu';
 import type { Document } from '@/types';
 
 interface SessionDocumentsListProps {
   query: string;
+  activeDocumentId?: string | null;
   onDocumentSelect?: (documentId: string, title: string) => void;
   onTotalChange?: (total: number) => void;
 }
 
 const SessionDocumentsList: React.FC<SessionDocumentsListProps> = ({
   query,
+  activeDocumentId,
   onDocumentSelect,
   onTotalChange,
 }) => {
@@ -25,7 +29,7 @@ const SessionDocumentsList: React.FC<SessionDocumentsListProps> = ({
   const { collapsed, toggle } = useSidebarGroupCollapsed('papers');
   const [documents, setDocuments] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
+  const [openMenu, setOpenMenu] = useState<{ doc: Document; anchor: HTMLElement } | null>(null);
 
   const loadDocuments = useCallback(async () => {
     if (!currentSession?.id) {
@@ -92,7 +96,6 @@ const SessionDocumentsList: React.FC<SessionDocumentsListProps> = ({
   }, [currentSession, documents, toast]);
 
   const handleDocumentClick = (doc: Document) => {
-    setSelectedDocId(doc.id);
     onDocumentSelect?.(doc.id, doc.title);
   };
 
@@ -143,16 +146,57 @@ const SessionDocumentsList: React.FC<SessionDocumentsListProps> = ({
             key={doc.id}
             icon={BookOpen}
             title={doc.title}
-            selected={selectedDocId === doc.id}
+            selected={activeDocumentId === doc.id}
             onClick={() => handleDocumentClick(doc)}
             meta={doc.reading_progress > 0 ? `p.${doc.reading_progress}` : undefined}
             actions={
-              <SidebarRowAction label="Remove from session" onClick={() => handleRemoveDocument(doc.id)}>
-                <X size={12} />
+              <SidebarRowAction
+                label={`Actions for ${doc.title}`}
+                menuOpen={openMenu?.doc.id === doc.id}
+                onClick={(e) =>
+                  setOpenMenu(
+                    openMenu?.doc.id === doc.id ? null : { doc, anchor: e.currentTarget as HTMLElement }
+                  )
+                }
+              >
+                <Ellipsis size={13} strokeWidth={1.75} />
               </SidebarRowAction>
             }
           />
         ))}
+        {openMenu && (
+          <AnchoredMenu anchor={openMenu.anchor} onClose={() => setOpenMenu(null)}>
+            <button
+              type="button"
+              role="menuitem"
+              autoFocus
+              onClick={() => {
+                const target = openMenu.doc;
+                setOpenMenu(null);
+                handleDocumentClick(target);
+              }}
+              className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
+              style={{ color: 'var(--fg-primary)' }}
+            >
+              <BookOpen size={12} strokeWidth={1.75} />
+              <span>Open</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                const id = openMenu.doc.id;
+                setOpenMenu(null);
+                void handleRemoveDocument(id);
+              }}
+              className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
+              style={{ color: 'var(--danger)' }}
+            >
+              <X size={12} strokeWidth={1.75} />
+              <span>Remove from session</span>
+            </button>
+          </AnchoredMenu>
+        )}
       </div>
     );
   };

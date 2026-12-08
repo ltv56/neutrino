@@ -1,17 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import TitleBar from './TitleBar';
 import Sidebar from './Sidebar';
 import CommandPalette from '@/components/ui/CommandPalette';
 import DebugOverlay from '@/components/debug/DebugOverlay';
-import { ROUTES, SEARCH_CONTEXTS } from '@/constants/routes';
+import { SEARCH_CONTEXTS } from '@/constants/routes';
 import { useEdgeDetection, useSidebarMode, useSessionsContext, useImportPdf } from '@/hooks';
 import { isSidebarInputFocused } from '@/hooks/useEdgeDetection';
 import { useToast } from '@/contexts/ToastContext';
 import { documentService, alreadyInLibraryMessage } from '@/services';
 import { SessionForm } from '@/components/sessions/SessionForm';
-import SessionsPage from '@/pages/SessionsPage';
+import { SettingsModal } from '@/components/settings/SettingsModal';
 import WorkspacePage from '@/pages/WorkspacePage';
 
 // Module-level unlisten function to prevent duplicate listener registration
@@ -21,12 +21,12 @@ let setupInProgress = false;
 
 const Layout: React.FC = () => {
   const location = useLocation();
-  const navigate = useNavigate();
-  const { refetch: refetchSessions, selectSession, createSession, updateSession, sessions, currentSession } = useSessionsContext();
+  const { selectSession, createSession, updateSession, currentSession } = useSessionsContext();
   const toast = useToast();
   const importPdf = useImportPdf();
 
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [showSessionForm, setShowSessionForm] = useState(false);
   const [splitViewOpen, setSplitViewOpen] = useState(false);
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
@@ -81,6 +81,11 @@ const Layout: React.FC = () => {
       // AltGr arrives as Ctrl+Alt, so Alt is excluded.
       const plainMod = (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey;
       const key = e.key.toLowerCase();
+      if (plainMod && key === ',') {
+        e.preventDefault();
+        setSettingsOpen((prev) => !prev);
+      }
+
       if (plainMod && (key === 'n' || key === 'o')) {
         e.preventDefault();
         if (e.repeat || commandPaletteOpen || document.querySelector('[aria-modal="true"]') !== null) return;
@@ -115,8 +120,14 @@ const Layout: React.FC = () => {
       setCommandPaletteOpen(prev => !prev);
     };
 
+    const handleOpenSettings = () => setSettingsOpen(true);
+
     window.addEventListener('command-palette:toggle', handleCommandPaletteToggle);
-    return () => window.removeEventListener('command-palette:toggle', handleCommandPaletteToggle);
+    window.addEventListener('workspace:open-settings', handleOpenSettings);
+    return () => {
+      window.removeEventListener('command-palette:toggle', handleCommandPaletteToggle);
+      window.removeEventListener('workspace:open-settings', handleOpenSettings);
+    };
   }, []);
 
 
@@ -264,16 +275,10 @@ const Layout: React.FC = () => {
             overflow: 'hidden',
           }}
         >
-          {location.pathname === ROUTES.SESSIONS ? (
-            // Sessions Page
-            <SessionsPage />
-          ) : (
-            // Workspace Page
-            <WorkspacePage
-              splitViewOpen={splitViewOpen}
-              onSplitViewChange={setSplitViewOpen}
-            />
-          )}
+          <WorkspacePage
+            splitViewOpen={splitViewOpen}
+            onSplitViewChange={setSplitViewOpen}
+          />
         </div>
       </div>
       <CommandPalette
@@ -284,12 +289,14 @@ const Layout: React.FC = () => {
         actions={{
           onCreateSession: () => setShowSessionForm(true),
           onCreateNote: createNewNote,
-          onOpenSettings: () => toast.info('Settings page coming soon!'),
+          onOpenSettings: () => setSettingsOpen(true),
           onOpenDocument: openDocumentTab,
           onOpenNote: openNoteTab,
-          onNavigateToSessions: () => navigate(ROUTES.SESSIONS),
+          onNavigateToSessions: () => window.dispatchEvent(new Event('workspace:open-sessions')),
         }}
       />
+
+      <SettingsModal isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
 
       {/* Session Form Modal */}
       <SessionForm

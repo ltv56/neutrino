@@ -434,17 +434,25 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
     return () => window.removeEventListener('document-deleted', handleDocumentDeleted as EventListener);
   }, [onSplitViewChange, activeSecondaryTabId]);
 
-  // Track active document changes for behavior tracking
+  // Track active document changes for behavior tracking and sync sidebar selection
   useEffect(() => {
-    const activeTab = tabs.find(tab => tab.id === activeTabId);
+    const activeTab =
+      splitViewOpen && focusedPanel === 'secondary'
+        ? secondaryTabs.find((tab) => tab.id === activeSecondaryTabId)
+        : tabs.find((tab) => tab.id === activeTabId);
+
+    const detail = activeTab
+      ? { type: activeTab.type, documentId: activeTab.documentId, noteId: activeTab.noteId }
+      : null;
+    window.__activeWorkspaceTab = detail;
+    window.dispatchEvent(new CustomEvent('workspace:active-tab-changed', { detail }));
+
     if (activeTab?.type === 'document' && activeTab.documentId) {
-      // Document tab active → start/resume tracking
       readingBehaviorTracker.setActiveDocument(activeTab.documentId);
     } else {
-      // Non-document tab active (Note, Welcome, etc.) → pause document tracking
       readingBehaviorTracker.endDocument();
     }
-  }, [activeTabId, tabs]);
+  }, [activeTabId, activeSecondaryTabId, focusedPanel, splitViewOpen, tabs, secondaryTabs]);
 
   // Listen for split view requests
   useEffect(() => {
@@ -614,6 +622,39 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
     }
   }, [currentSession, refetch, selectSession, toast]);
 
+  const openSingletonTab = useCallback(
+    (type: 'library' | 'sessions') => {
+      const titles: Record<'library' | 'sessions', string> = {
+        library: 'Library',
+        sessions: 'Sessions',
+      };
+      const tabId = `tab-${type}`;
+
+      // Focus if already open in either panel
+      if (tabs.some((t) => t.id === tabId)) {
+        setActiveTabId(tabId);
+        setFocusedPanel('primary');
+        return;
+      }
+      if (splitViewOpen && secondaryTabs.some((t) => t.id === tabId)) {
+        setActiveSecondaryTabId(tabId);
+        setFocusedPanel('secondary');
+        return;
+      }
+
+      const newTab: Tab = { id: tabId, title: titles[type], type };
+      if (splitViewOpen && focusedPanel === 'secondary') {
+        setSecondaryTabs((prev) => [...prev, newTab]);
+        setActiveSecondaryTabId(tabId);
+      } else {
+        setTabs((prev) => [...prev, newTab]);
+        setActiveTabId(tabId);
+        setFocusedPanel('primary');
+      }
+    },
+    [tabs, secondaryTabs, splitViewOpen, focusedPanel]
+  );
+
   // Expose handlers via window events
   useEffect(() => {
     const handleOpenDocument = (e: CustomEvent) => {
@@ -631,16 +672,23 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
       createNewNote(folderId);
     };
 
+    const handleOpenLibrary = () => openSingletonTab('library');
+    const handleOpenSessions = () => openSingletonTab('sessions');
+
     window.addEventListener('workspace:open-document', handleOpenDocument as EventListener);
     window.addEventListener('workspace:open-note', handleOpenNote as EventListener);
     window.addEventListener('workspace:create-note', handleCreateNote as EventListener);
+    window.addEventListener('workspace:open-library', handleOpenLibrary);
+    window.addEventListener('workspace:open-sessions', handleOpenSessions);
 
     return () => {
       window.removeEventListener('workspace:open-document', handleOpenDocument as EventListener);
       window.removeEventListener('workspace:open-note', handleOpenNote as EventListener);
       window.removeEventListener('workspace:create-note', handleCreateNote as EventListener);
+      window.removeEventListener('workspace:open-library', handleOpenLibrary);
+      window.removeEventListener('workspace:open-sessions', handleOpenSessions);
     };
-  }, [openDocumentTab, openNoteTab, createNewNote]);
+  }, [openDocumentTab, openNoteTab, createNewNote, openSingletonTab]);
 
   // Restore tabs from localStorage on mount
   useEffect(() => {
@@ -670,6 +718,8 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
             // older saved states can repeat an id
             const taken = restoredTabs.some(t => t.id === tabState.id);
             restoredTabs.push(createEmptyTab(taken ? undefined : tabState.id));
+          } else if (tabState.type === 'library' || tabState.type === 'sessions') {
+            restoredTabs.push({ id: `tab-${tabState.type}`, title: tabState.title, type: tabState.type });
           }
         }
 
@@ -695,6 +745,8 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
             } else if (tabState.type === 'note' && tabState.noteId) {
               const tab = createNoteTab(tabState.noteId, tabState.title);
               restoredSecondaryTabs.push(tab);
+            } else if (tabState.type === 'library' || tabState.type === 'sessions') {
+              restoredSecondaryTabs.push({ id: `tab-${tabState.type}`, title: tabState.title, type: tabState.type });
             }
           }
 

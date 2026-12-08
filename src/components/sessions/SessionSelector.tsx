@@ -69,25 +69,26 @@ const SessionSelector: React.FC<SessionSelectorProps> = ({
       {/* Session Selector Button */}
       <Tooltip content={currentSession?.title || 'No Session'} placement="right">
         <button
+          type="button"
           ref={buttonRef}
           onClick={() => setIsOpen(!isOpen)}
-          className="flex items-center gap-2 px-2 py-1 rounded hover:bg-[var(--bg-active)] transition-colors"
+          className="flex items-center gap-1.5 h-7 px-2 rounded-md hover:bg-[var(--bg-active)] transition-colors"
           style={{
             backgroundColor: isOpen ? 'var(--bg-active)' : 'transparent',
           }}
         >
-          <Layers size={16} strokeWidth={1.75} style={{ color: 'var(--fg-primary)', flexShrink: 0 }} />
+          <Layers size={14} strokeWidth={1.75} style={{ color: 'var(--fg-secondary)', flexShrink: 0 }} />
           <span
-            className="text-sm font-medium truncate"
-            style={{ color: 'var(--fg-primary)', maxWidth: '200px' }}
+            className="text-xs font-medium truncate"
+            style={{ color: 'var(--fg-primary)', maxWidth: '180px' }}
           >
             {currentSession?.title || 'No Session'}
           </span>
           <ChevronsUpDown
-            size={14}
+            size={13}
             strokeWidth={1.75}
             style={{
-              color: 'var(--fg-secondary)',
+              color: 'var(--fg-tertiary)',
               flexShrink: 0,
             }}
           />
