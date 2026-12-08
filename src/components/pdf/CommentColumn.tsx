@@ -95,7 +95,7 @@ const CommentColumn: React.FC<CommentColumnProps> = ({
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
       if (editingId) return;
-      if ((e.target as Element).closest('[data-comment-card]')) return;
+      if ((e.target as Element).closest('[data-comment-card],[role="menu"]')) return;
       onActivate(null);
     };
     // Esc closes the open card; preventDefault tells the layout not to close the split view as well

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ChevronDown, ChevronUp, Library, Settings } from 'lucide-react';
+import { ChevronDown, ChevronUp, LibraryBig, Settings } from 'lucide-react';
 import { documentService } from '@/services';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 import ThemeToggle from '../titlebar/ThemeToggle';
@@ -52,7 +52,7 @@ const SidebarFooter: React.FC<SidebarFooterProps> = ({
           isLibraryOpen ? 'text-[var(--fg-primary)]' : 'text-[var(--fg-secondary)]'
         } ${FOCUS_RING_CLASS}`}
       >
-        <Library size={16} className="shrink-0" />
+        <LibraryBig size={16} strokeWidth={1.75} className="shrink-0" />
         <span className="flex-1 text-left">Library</span>
         {count !== null && (
           <span className="text-[11px] tabular-nums" style={{ color: 'var(--fg-tertiary)' }}>
@@ -67,7 +67,7 @@ const SidebarFooter: React.FC<SidebarFooterProps> = ({
       <ThemeToggle isDarkMode={isDarkMode} onToggleTheme={onToggleTheme} />
       <Tooltip content="Settings (coming soon)" placement="top">
         <button type="button" aria-label="Settings" aria-disabled="true" className={SETTINGS_BUTTON_CLASS}>
-          <Settings size={16} />
+          <Settings size={16} strokeWidth={1.75} />
         </button>
       </Tooltip>
     </div>

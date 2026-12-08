@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { GitBranch, FileText, StickyNote } from 'lucide-react';
+import { Waypoints, BookOpen, FilePenLine } from 'lucide-react';
 import PanelSection from '@/components/links/PanelSection';
 import PanelItem from '@/components/links/PanelItem';
 import { conceptService } from '@/services';
@@ -46,7 +46,7 @@ const CrossReferencesPanel: React.FC<CrossReferencesPanelProps> = ({
       {crossRefs.map((ref, index) => (
         <React.Fragment key={`${ref.concept_name}-${index}`}>
           <PanelItem
-            icon={GitBranch}
+            icon={Waypoints}
             title={ref.concept_name}
             meta={ref.confidence < 1 ? `${Math.round(ref.confidence * 100)}% confidence` : undefined}
           />
@@ -54,7 +54,7 @@ const CrossReferencesPanel: React.FC<CrossReferencesPanelProps> = ({
             <PanelItem
               key={doc.document_id}
               depth={1}
-              icon={FileText}
+              icon={BookOpen}
               title={doc.document_title}
               meta={doc.relationship}
               onClick={() => onNavigateToDocument?.(doc.document_id, doc.document_title)}
@@ -64,7 +64,7 @@ const CrossReferencesPanel: React.FC<CrossReferencesPanelProps> = ({
             <PanelItem
               key={note.note_id}
               depth={1}
-              icon={StickyNote}
+              icon={FilePenLine}
               title={note.note_title}
               meta={note.relationship}
               onClick={() => onNavigateToNote?.(note.note_id)}

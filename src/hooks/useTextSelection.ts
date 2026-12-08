@@ -4,7 +4,7 @@ import { textNodeRects } from '@/components/pdf/selectionRects';
 export interface TextSelectionState {
   text: string;
   range: Range | null;
-  position: { x: number; y: number };
+  position: { x: number; top: number; bottom: number };
 }
 
 interface UseTextSelectionOptions {
@@ -56,10 +56,10 @@ export function useTextSelection({
       setTextSelection({
         text: selectedText,
         range,
-        // below the selection, starting at its first character (like Google Docs)
         position: {
           x: first.left - textLayerRect.left,
-          y: last.bottom - textLayerRect.top,
+          top: first.top - textLayerRect.top,
+          bottom: last.bottom - textLayerRect.top,
         },
       });
     };

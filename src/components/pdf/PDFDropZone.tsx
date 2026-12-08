@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import { Upload, FileText, AlertCircle } from 'lucide-react';
+import { FileUp, BookOpen, AlertCircle } from 'lucide-react';
 import { open } from '@tauri-apps/plugin-dialog';
 import type { Document } from '@/types';
 import { documentService, alreadyInLibraryMessage } from '@/services';
@@ -149,7 +149,7 @@ export const PDFDropZone: React.FC<PDFDropZoneProps> = ({
         {isDragging && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
             <div className="text-center">
-              <FileText size={64} style={{ color: 'var(--fg-primary)' }} className="mx-auto mb-3 animate-pulse" />
+              <BookOpen size={64} strokeWidth={1.75} style={{ color: 'var(--fg-primary)' }} className="mx-auto mb-3 animate-pulse" />
               <p className="text-2xl font-bold" style={{ color: 'var(--fg-primary)' }}>
                 Drop PDF files here
               </p>
@@ -171,7 +171,7 @@ export const PDFDropZone: React.FC<PDFDropZoneProps> = ({
                 className="p-4 rounded-full"
                 style={{ backgroundColor: 'var(--bg-tertiary)' }}
               >
-                <Upload size={32} style={{ color: 'var(--fg-tertiary)' }} />
+                <FileUp size={32} strokeWidth={1.75} style={{ color: 'var(--fg-tertiary)' }} />
               </div>
 
               <div className="text-center">

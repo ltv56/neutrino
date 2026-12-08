@@ -8,11 +8,11 @@ import { usePDFCache } from '@/contexts';
 import HighlightOverlay from './HighlightOverlay';
 import PDFToolbar from './PDFToolbar';
 import { useHighlights } from '@/hooks/useHighlights';
+import { useLinkCount } from '@/hooks/useLinkCount';
 import { useTextSelection } from '@/hooks/useTextSelection';
 import { ZOOM_STEP, MIN_ZOOM, MAX_ZOOM } from '@/constants/pdfZoom';
 import { COMMENT_COLUMN_WIDTH, COMMENT_COLUMN_MIN_CONTAINER, COMMENT_FIT_MIN_CONTAINER } from '@/constants/comments';
 import CommentColumn from './CommentColumn';
-import CommentsToggle from './CommentsToggle';
 import { countComments, hasComment } from '@/lib/comments';
 import BacklinksSlidePanel from '@/components/links/BacklinksSlidePanel';
 import SelectionToolbar from './SelectionToolbar';
@@ -41,6 +41,8 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
  */
 
 const COMMENTS_OPEN_KEY = 'neutrino.commentsOpen';
+// Below this width the Links panel covers the PDF instead of docking beside it.
+const DOCK_MIN_WIDTH = 640;
 
 interface PDFViewerProps {
   documentId: string;
@@ -50,11 +52,13 @@ interface PDFViewerProps {
 }
 
 const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, initialScrollPosition }) => {
+  const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const textLayerRef = useRef<HTMLDivElement>(null);
   const pdfDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
   const renderTaskRef = useRef<pdfjsLib.RenderTask | null>(null);
+  const lastContainerSizeRef = useRef({ width: 0, height: 0 });
 
   const [document, setDocument] = useState<Document | null>(null);
   const [loading, setLoading] = useState(true);
@@ -76,22 +80,52 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
     }
   });
   const [containerWidth, setContainerWidth] = useState(0);
+  const [canDockLinks, setCanDockLinks] = useState(true);
   const [floatAll, setFloatAll] = useState(false);
   // narrow viewer: the comments button shrinks the page so the column fits beside it
   const [fitColumn, setFitColumn] = useState(false);
+  const linkCount = useLinkCount(documentId, 'document');
 
   useEffect(() => {
     setFloatAll(false);
   }, [currentPage]);
 
   useEffect(() => {
-    const el = containerRef.current;
+    const el = rootRef.current;
     if (!el) return;
-    const observer = new ResizeObserver(() => setContainerWidth(el.clientWidth));
+    const update = () => setCanDockLinks(el.clientWidth >= DOCK_MIN_WIDTH);
+    update();
+    const observer = new ResizeObserver(update);
     observer.observe(el);
-    setContainerWidth(el.clientWidth);
     return () => observer.disconnect();
   }, [loading]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    let rafId: number | null = null;
+    const sync = () => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      setContainerWidth(w);
+      const prev = lastContainerSizeRef.current;
+      const changed = prev.width !== 0 && (prev.width !== w || prev.height !== h);
+      lastContainerSizeRef.current = { width: w, height: h };
+      if (changed && zoomMode !== 'manual') {
+        setNeedsRender(true);
+      }
+    };
+    const observer = new ResizeObserver(() => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(sync);
+    });
+    observer.observe(el);
+    sync();
+    return () => {
+      observer.disconnect();
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
+  }, [loading, zoomMode]);
 
   const { textSelection, clearTextSelection } = useTextSelection({
     textLayerRef,
@@ -163,10 +197,10 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
     const verticalPadding = 32; // Top + bottom padding (p-4 = 16px each)
     const availableHeight = containerHeight - verticalPadding;
     const scaleToFitHeight = availableHeight / baseViewport.height;
-    // Wide viewers keep room for the comment column (plus the page wrapper padding)
+    // Wide viewers keep room for the comment column (plus outer + page wrapper padding = 64px)
     const reserveColumn = commentsOpen && (containerWidth >= COMMENT_COLUMN_MIN_CONTAINER || fitColumn);
-    const columnReserve = reserveColumn ? COMMENT_COLUMN_WIDTH + 32 : 0;
-    const scaleToFitWidth = (containerWidth - 32 - columnReserve) / baseViewport.width; // Horizontal padding
+    const columnReserve = reserveColumn ? COMMENT_COLUMN_WIDTH : 0;
+    const scaleToFitWidth = (containerWidth - 64 - columnReserve) / baseViewport.width;
 
     let finalScale: number;
     if (zoomMode === 'manual') {
@@ -658,100 +692,106 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
   );
 
   return (
-    <div className="relative h-full">
-      {/* Scrollable canvas area */}
-      {/* stable gutter: a scrollbar showing up must not shrink the width the column check uses */}
-      <div ref={containerRef} className="h-full overflow-auto p-4 pb-20" style={{ scrollbarGutter: 'stable' }}>
-        <div className="min-h-full flex items-center">
-          <div
-            style={{
-              position: 'relative',
-              display: 'inline-block',
-              padding: '0 16px',
-              margin: '0 auto'
-            }}
-          >
-            <canvas
-              ref={canvasRef}
-              className="shadow-lg"
-              style={{
-                backgroundColor: 'white',
-                display: 'block'
-              }}
-            />
-            {/* Text layer for text selection */}
-            <div
-              ref={textLayerRef}
-              className="textLayer text-selectable"
-            />
-            {/* Highlight overlay */}
-            <HighlightOverlay
-              highlights={highlights}
-              canvasWidth={canvasDimensions.width}
-              canvasHeight={canvasDimensions.height}
-              currentScale={currentScale}
-              onHighlightClick={(h) => startEdit(h.id)}
-              onAnchorActivate={(h) => activateFromAnchor(h.id)}
-              activeId={activeId}
-              anchorPulse={anchorPulse}
-              onHighlightDelete={deleteHighlight}
-            />
-
-            {/* Text selection toolbar */}
-            {textSelection && (
-              <SelectionToolbar
-                position={textSelection.position}
-                onHighlight={() => createFromSelection()}
-                onComment={() => createFromSelection('comment')}
-              />
-            )}
-            {!showColumn && (
+    <div ref={rootRef} className="relative flex h-full overflow-hidden">
+      <div className="relative flex flex-1 min-w-0 flex-col overflow-hidden">
+        {/* Scrollable canvas area */}
+        {/* stable gutter: a scrollbar showing up must not shrink the width the column check uses */}
+        <div ref={containerRef} className="flex-1 min-h-0 overflow-auto p-4" style={{ scrollbarGutter: 'stable' }}>
+          <div className="min-h-full flex items-center">
+            <div className="flex items-start" style={{ margin: '0 auto' }}>
               <div
                 style={{
-                  position: 'absolute',
-                  top: 0,
-                  left: 16,
-                  width: canvasDimensions.width,
-                  height: canvasDimensions.height,
-                  pointerEvents: 'none',
-                  zIndex: 1000,
+                  position: 'relative',
+                  flexShrink: 0,
+                  padding: '0 16px',
                 }}
               >
-                {commentColumn('overlay')}
+                <canvas
+                  ref={canvasRef}
+                  className="shadow-lg"
+                  style={{
+                    backgroundColor: 'white',
+                    display: 'block'
+                  }}
+                />
+                {/* Text layer for text selection */}
+                <div
+                  ref={textLayerRef}
+                  className="textLayer text-selectable"
+                />
+                {/* Highlight overlay */}
+                <HighlightOverlay
+                  highlights={highlights}
+                  canvasWidth={canvasDimensions.width}
+                  canvasHeight={canvasDimensions.height}
+                  currentScale={currentScale}
+                  onHighlightClick={(h) => startEdit(h.id)}
+                  onAnchorActivate={(h) => activateFromAnchor(h.id)}
+                  activeId={activeId}
+                  anchorPulse={anchorPulse}
+                  onHighlightDelete={deleteHighlight}
+                />
+
+                {/* Text selection toolbar */}
+                {textSelection && (
+                  <SelectionToolbar
+                    position={textSelection.position}
+                    pageWidth={canvasDimensions.width}
+                    onHighlight={() => createFromSelection()}
+                    onComment={() => createFromSelection('comment')}
+                  />
+                )}
+                {!showColumn && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      left: 16,
+                      width: canvasDimensions.width,
+                      height: canvasDimensions.height,
+                      pointerEvents: 'none',
+                      zIndex: 1000,
+                    }}
+                  >
+                    {commentColumn('overlay')}
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-          {showColumn && (
-            <div style={{ position: 'relative', width: COMMENT_COLUMN_WIDTH, height: canvasDimensions.height, flexShrink: 0 }}>
-              {commentColumn('column')}
+              {showColumn && (
+                <div style={{ position: 'relative', width: COMMENT_COLUMN_WIDTH, height: canvasDimensions.height, flexShrink: 0 }}>
+                  {commentColumn('column')}
+                </div>
+              )}
             </div>
-          )}
+          </div>
         </div>
+
+        <PDFToolbar
+          zoomMode={zoomMode}
+          manualZoom={manualZoom}
+          onZoomIn={zoomIn}
+          onZoomOut={zoomOut}
+          onFitPage={fitToPage}
+          onFitWidth={fitToWidth}
+          onSetZoomLevel={setZoomLevel}
+          isBacklinksOpen={isBacklinksPanelOpen}
+          linkCount={linkCount}
+          onToggleBacklinks={() => setIsBacklinksPanelOpen(!isBacklinksPanelOpen)}
+          commentsOpen={commentsVisible}
+          commentCount={countComments(highlights)}
+          onToggleComments={toggleComments}
+          currentPage={currentPage}
+          totalPages={totalPages}
+          onPrevPage={goToPreviousPage}
+          onNextPage={goToNextPage}
+          onGoToPage={goToPage}
+        />
       </div>
-
-      <CommentsToggle open={commentsVisible} count={countComments(highlights)} onToggle={toggleComments} />
-
-      <PDFToolbar
-        trailingInset={showColumn ? COMMENT_COLUMN_WIDTH : 0}
-        zoomMode={zoomMode}
-        manualZoom={manualZoom}
-        onZoomIn={zoomIn}
-        onZoomOut={zoomOut}
-        onFitPage={fitToPage}
-        onFitWidth={fitToWidth}
-        onSetZoomLevel={setZoomLevel}
-        isBacklinksOpen={isBacklinksPanelOpen}
-        onToggleBacklinks={() => setIsBacklinksPanelOpen(!isBacklinksPanelOpen)}
-        currentPage={currentPage}
-        totalPages={totalPages}
-        onPrevPage={goToPreviousPage}
-        onNextPage={goToNextPage}
-        onGoToPage={goToPage}
-      />
 
       {/* Backlinks Slide Panel */}
       <BacklinksSlidePanel
         isOpen={isBacklinksPanelOpen}
+        docked={canDockLinks}
         onClose={() => setIsBacklinksPanelOpen(false)}
         documentId={documentId}
         onNoteSelect={(noteId, title) => {

@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Link2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Minus, Plus, MessageSquare } from 'lucide-react';
 import Tooltip from '@/components/common/Tooltip';
 import { MIN_ZOOM, MAX_ZOOM, ZOOM_LEVELS } from '@/constants/pdfZoom';
+import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 
 interface PDFToolbarProps {
   zoomMode: 'fit-page' | 'fit-width' | 'manual';
@@ -12,19 +13,21 @@ interface PDFToolbarProps {
   onFitWidth: () => void;
   onSetZoomLevel: (level: number) => void;
   isBacklinksOpen: boolean;
+  linkCount: number;
   onToggleBacklinks: () => void;
+  commentsOpen: boolean;
+  commentCount: number;
+  onToggleComments: () => void;
   currentPage: number;
   totalPages: number;
   onPrevPage: () => void;
   onNextPage: () => void;
   onGoToPage: (page: number) => void;
-  // Space on the right the bar steps around, so it stays centered under the page when the comment column is open
-  trailingInset?: number;
 }
 
-const iconButton =
-  'p-1 rounded-full hover:bg-[var(--bg-tertiary)] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer';
-const menuItem = 'w-full px-3 py-1.5 text-center hover:bg-[var(--bg-active)] transition-colors';
+const pillIconButton = `w-6 h-6 grid place-items-center rounded-full text-[var(--fg-secondary)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--fg-primary)] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer ${FOCUS_RING_CLASS}`;
+const stripButton = `h-7 rounded-full px-2.5 text-xs hover:bg-[var(--bg-active)] transition-colors cursor-pointer ${FOCUS_RING_CLASS}`;
+const menuItem = `w-full px-3 py-1.5 text-center hover:bg-[var(--bg-active)] transition-colors ${FOCUS_RING_CLASS}`;
 
 const PDFToolbar: React.FC<PDFToolbarProps> = ({
   zoomMode,
@@ -35,13 +38,16 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
   onFitWidth,
   onSetZoomLevel,
   isBacklinksOpen,
+  linkCount,
   onToggleBacklinks,
+  commentsOpen,
+  commentCount,
+  onToggleComments,
   currentPage,
   totalPages,
   onPrevPage,
   onNextPage,
   onGoToPage,
-  trailingInset = 0,
 }) => {
   const [isZoomDropdownOpen, setIsZoomDropdownOpen] = useState(false);
   const zoomDropdownRef = useRef<HTMLDivElement>(null);
@@ -53,8 +59,15 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
         setIsZoomDropdownOpen(false);
       }
     };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsZoomDropdownOpen(false);
+    };
     window.document.addEventListener('mousedown', handleClickOutside);
-    return () => window.document.removeEventListener('mousedown', handleClickOutside);
+    window.document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.document.removeEventListener('mousedown', handleClickOutside);
+      window.document.removeEventListener('keydown', handleKeyDown);
+    };
   }, [isZoomDropdownOpen]);
 
   const zoomLabel =
@@ -66,40 +79,93 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
 
   return (
     <div
-      className="absolute bottom-0 left-0 right-0 flex justify-center p-3 pointer-events-none"
-      style={{ paddingRight: 12 + trailingInset }}
+      className="h-12 shrink-0 px-3 pb-1 grid grid-cols-[1fr_auto_1fr] items-center gap-2 select-none"
     >
-      <div className="flex items-center gap-2 px-3 py-1.5 rounded-full shadow-lg bg-secondary border border-[var(--border)] z-10 pointer-events-auto">
-        <Tooltip content="Zoom out (Ctrl -)">
+      <div />
+
+      <div
+        className="justify-self-center flex items-center gap-1 h-8 px-2 rounded-full bg-secondary border border-[var(--border)] shadow-md"
+      >
+        <Tooltip content="Previous page (← or PageUp)" placement="top">
           <button
+            type="button"
+            aria-label="Previous page (← or PageUp)"
+            onClick={onPrevPage}
+            disabled={currentPage <= 1}
+            className={pillIconButton}
+          >
+            <ChevronLeft size={15} strokeWidth={1.75} />
+          </button>
+        </Tooltip>
+
+        <div className="flex items-center gap-1 px-0.5">
+          <input
+            type="number"
+            aria-label="Current page"
+            min={1}
+            max={totalPages}
+            value={currentPage}
+            onChange={(e) => {
+              const page = parseInt(e.target.value, 10);
+              if (!isNaN(page)) onGoToPage(page);
+            }}
+            className="w-8 h-5 text-center text-[11px] leading-none tabular-nums rounded border border-transparent bg-transparent text-[var(--fg-primary)] hover:bg-[var(--bg-tertiary)] focus:bg-[var(--bg-primary)] focus:border-[var(--border)] focus:outline-none transition-colors"
+          />
+          <span className="text-[11px] leading-none tabular-nums text-[var(--fg-tertiary)]">/ {totalPages}</span>
+        </div>
+
+        <Tooltip content="Next page (→ or PageDown)" placement="top">
+          <button
+            type="button"
+            aria-label="Next page (→ or PageDown)"
+            onClick={onNextPage}
+            disabled={currentPage >= totalPages}
+            className={pillIconButton}
+          >
+            <ChevronRight size={15} strokeWidth={1.75} />
+          </button>
+        </Tooltip>
+
+        <div className="w-px h-4 mx-0.5 bg-[var(--border)]" />
+
+        <Tooltip content="Zoom out (Ctrl -)" placement="top">
+          <button
+            type="button"
             aria-label="Zoom out (Ctrl -)"
             onClick={onZoomOut}
             disabled={zoomMode === 'manual' && manualZoom <= MIN_ZOOM}
-            className={iconButton}
+            className={pillIconButton}
           >
-            <ZoomOut size={16} />
+            <Minus size={14} strokeWidth={1.75} />
           </button>
         </Tooltip>
 
         <div className="relative" ref={zoomDropdownRef}>
           <button
+            type="button"
+            aria-label="Zoom level"
+            aria-haspopup="menu"
+            aria-expanded={isZoomDropdownOpen}
             onClick={() => setIsZoomDropdownOpen(!isZoomDropdownOpen)}
-            className="w-20 h-6 text-center text-[11px] border rounded bg-[var(--bg-primary)] text-[var(--fg-primary)] border-[var(--border)] hover:bg-[var(--bg-tertiary)] transition-colors cursor-pointer flex items-center justify-center"
+            className={`min-w-12 h-5 px-2 text-center text-[11px] tabular-nums rounded text-[var(--fg-primary)] hover:bg-[var(--bg-tertiary)] transition-colors cursor-pointer flex items-center justify-center ${FOCUS_RING_CLASS}`}
           >
             {zoomLabel}
           </button>
 
           {isZoomDropdownOpen && (
             <div
-              className="absolute bottom-full left-0 mb-2 rounded shadow-lg z-50"
+              role="menu"
+              className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 rounded-md shadow-lg z-50"
               style={{
                 backgroundColor: 'var(--bg-secondary)',
                 border: '1px solid var(--border)',
-                minWidth: '120px',
+                minWidth: '112px',
               }}
             >
               <div className="py-1">
                 <button
+                  type="button"
+                  role="menuitem"
                   onClick={() => {
                     onFitPage();
                     setIsZoomDropdownOpen(false);
@@ -110,6 +176,8 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
                   <span className="text-[11px]" style={{ color: 'var(--fg-primary)' }}>Fit Page</span>
                 </button>
                 <button
+                  type="button"
+                  role="menuitem"
                   onClick={() => {
                     onFitWidth();
                     setIsZoomDropdownOpen(false);
@@ -124,6 +192,8 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
 
                 {ZOOM_LEVELS.map((level) => (
                   <button
+                    type="button"
+                    role="menuitem"
                     key={level}
                     onClick={() => {
                       onSetZoomLevel(level);
@@ -140,58 +210,43 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
           )}
         </div>
 
-        <Tooltip content="Zoom in (Ctrl +)">
+        <Tooltip content="Zoom in (Ctrl +)" placement="top">
           <button
+            type="button"
             aria-label="Zoom in (Ctrl +)"
             onClick={onZoomIn}
             disabled={zoomMode === 'manual' && manualZoom >= MAX_ZOOM}
-            className={iconButton}
+            className={pillIconButton}
           >
-            <ZoomIn size={16} />
+            <Plus size={14} strokeWidth={1.75} />
           </button>
         </Tooltip>
+      </div>
 
-        <div className="w-px h-5 bg-[var(--border)]" />
-
-        <Tooltip content="Backlinks" placement="top">
+      <div className="justify-self-end flex items-center gap-1">
+        <Tooltip content={commentsOpen ? 'Hide comments' : 'Show comments'} placement="top">
           <button
-            aria-label="Backlinks"
-            onClick={onToggleBacklinks}
-            className={`p-1 rounded-full hover:bg-[var(--bg-tertiary)] transition-colors cursor-pointer ${isBacklinksOpen ? 'bg-[var(--bg-tertiary)]' : ''}`}
-            style={{ color: isBacklinksOpen ? 'var(--fg-primary)' : 'var(--fg-secondary)' }}
+            type="button"
+            aria-label={commentsOpen ? 'Hide comments' : 'Show comments'}
+            aria-pressed={commentsOpen}
+            onClick={onToggleComments}
+            className={`${stripButton} inline-flex items-center gap-1.5 ${commentsOpen ? 'bg-[var(--bg-active)]' : ''}`}
+            style={{ color: commentsOpen ? 'var(--fg-primary)' : 'var(--fg-secondary)' }}
           >
-            <Link2 size={16} />
+            <MessageSquare size={13} strokeWidth={1.75} style={{ color: commentsOpen ? 'var(--info-text)' : 'currentColor' }} />
+            {commentCount > 0 && <span className="tabular-nums">{commentCount}</span>}
           </button>
         </Tooltip>
 
-        <div className="w-px h-5 bg-[var(--border)]" />
-
-        <Tooltip content="Previous page (← or PageUp)">
-          <button aria-label="Previous page (← or PageUp)" onClick={onPrevPage} disabled={currentPage <= 1} className={iconButton}>
-            <ChevronLeft size={18} />
-          </button>
-        </Tooltip>
-
-        <div className="flex items-center gap-1">
-          <input
-            type="number"
-            min={1}
-            max={totalPages}
-            value={currentPage}
-            onChange={(e) => {
-              const page = parseInt(e.target.value);
-              if (!isNaN(page)) onGoToPage(page);
-            }}
-            className="w-10 h-6 text-center text-[11px] leading-none tabular-nums border rounded bg-[var(--bg-primary)] text-[var(--fg-primary)] border-[var(--border)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
-          />
-          <span className="text-[11px] leading-none tabular-nums text-[var(--fg-tertiary)]">/ {totalPages}</span>
-        </div>
-
-        <Tooltip content="Next page (→ or PageDown)">
-          <button aria-label="Next page (→ or PageDown)" onClick={onNextPage} disabled={currentPage >= totalPages} className={iconButton}>
-            <ChevronRight size={18} />
-          </button>
-        </Tooltip>
+        <button
+          type="button"
+          aria-pressed={isBacklinksOpen}
+          onClick={onToggleBacklinks}
+          className={`${stripButton} whitespace-nowrap ${isBacklinksOpen ? 'bg-[var(--bg-active)]' : ''}`}
+          style={{ color: isBacklinksOpen ? 'var(--fg-primary)' : 'var(--fg-secondary)' }}
+        >
+          Links {linkCount}
+        </button>
       </div>
     </div>
   );

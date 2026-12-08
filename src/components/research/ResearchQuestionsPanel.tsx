@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { HelpCircle } from 'lucide-react';
+import { MessageCircleQuestion } from 'lucide-react';
 import { noteService, researchQuestionsService } from '@/services';
 import type { ResearchQuestion } from '@/services/researchQuestions';
 import { useSessionsContext } from '@/hooks';
@@ -58,7 +58,7 @@ const ResearchQuestionsPanel: React.FC<ResearchQuestionsPanelProps> = ({
       {questions.map((question, index) => (
         <PanelItem
           key={`${question.sourceNoteId}-${index}`}
-          icon={HelpCircle}
+          icon={MessageCircleQuestion}
           title={question.text}
           meta={question.sourceNoteTitle}
           onClick={() => onNavigateToNote?.(question.sourceNoteId)}

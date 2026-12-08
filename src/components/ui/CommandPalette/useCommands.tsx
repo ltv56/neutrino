@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Search, FolderOpen } from 'lucide-react';
+import { Search, Layers } from 'lucide-react';
 import { parseSearchQuery } from '@/utils/searchParser';
 import type { DocumentSearchResult } from '@/services/documents';
 import type { NoteSearchResult } from '@/services/notes';
@@ -87,7 +87,7 @@ export const useCommands = (
         subtitle: isCurrent
           ? `${session.goal || 'Research session'} • Current Session`
           : session.goal || 'Research session',
-        icon: <FolderOpen size={18} />,
+        icon: <Layers size={18} strokeWidth={1.75} />,
         category: 'session' as const,
         action: () => {
           actions.onNavigate?.(`/sessions`);

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ExternalLink, FileText, StickyNote, Highlighter } from 'lucide-react';
+import { ExternalLink, BookOpen, FilePenLine, Highlighter } from 'lucide-react';
 import { noteLinkService, highlightService, documentService } from '@/services';
 import type { BacklinksResult, Highlight } from '@/types';
 import { stripMarkdown } from '@/lib/stripMarkdown';
@@ -163,7 +163,7 @@ export const LinksPanel: React.FC<LinksPanelProps> = ({
             return (
               <PanelItem
                 key={link.id}
-                icon={resolved ? (isNoteLink ? StickyNote : FileText) : ExternalLink}
+                icon={resolved ? (isNoteLink ? FilePenLine : BookOpen) : ExternalLink}
                 title={stripMdExtension(target_title || link.link_text)}
                 meta={resolved ? undefined : 'Not found'}
                 disabled={!resolved}
@@ -201,7 +201,7 @@ export const LinksPanel: React.FC<LinksPanelProps> = ({
         {incoming.map(({ link, source_title, source_content_preview }) => (
           <PanelItem
             key={link.id}
-            icon={StickyNote}
+            icon={FilePenLine}
             title={stripMdExtension(source_title)}
             snippet={stripMarkdown(source_content_preview)}
             onClick={() => onNoteSelect?.(link.source_note_id, source_title)}

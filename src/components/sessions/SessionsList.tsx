@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Edit2, Trash2, FolderOpen } from 'lucide-react';
+import { Pencil, Trash, Layers } from 'lucide-react';
 import { useSessionsContext } from '@/hooks';
 import Tooltip from '@/components/common/Tooltip';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -82,7 +82,7 @@ export const SessionsList: React.FC<SessionsListProps> = ({
   if (sortedSessions.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center h-full py-12">
-        <FolderOpen size={64} style={{ color: 'var(--fg-tertiary)', marginBottom: '16px' }} />
+        <Layers size={64} strokeWidth={1.75} style={{ color: 'var(--fg-tertiary)', marginBottom: '16px' }} />
         <p className="text-lg font-medium" style={{ color: 'var(--fg-secondary)' }}>
           No sessions yet
         </p>
@@ -160,7 +160,7 @@ export const SessionsList: React.FC<SessionsListProps> = ({
                     }}
                     className="p-1.5 rounded hover:bg-[var(--bg-active)] transition-colors"
                   >
-                    <Edit2 size={14} style={{ color: 'var(--fg-secondary)' }} />
+                    <Pencil size={14} strokeWidth={1.75} style={{ color: 'var(--fg-secondary)' }} />
                   </button>
                 </Tooltip>
                 <Tooltip content="Delete">
@@ -172,7 +172,7 @@ export const SessionsList: React.FC<SessionsListProps> = ({
                     }}
                     className="p-1.5 rounded hover:bg-red-500/20 transition-colors"
                   >
-                    <Trash2 size={14} style={{ color: 'var(--fg-secondary)' }} />
+                    <Trash size={14} strokeWidth={1.75} style={{ color: 'var(--fg-secondary)' }} />
                   </button>
                 </Tooltip>
               </div>

@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { BookOpenText, CaseSensitive, Check, MoreHorizontal, type LucideIcon } from 'lucide-react';
+import { BookOpen, CaseSensitive, Check, MoreHorizontal, type LucideIcon } from 'lucide-react';
 import AnchoredMenu from '@/components/layout/sidebar/AnchoredMenu';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 
@@ -35,7 +35,7 @@ const MenuToggle: React.FC<MenuToggleProps> = ({ icon: Icon, iconSize = 14, labe
     style={{ color: 'var(--fg-primary)' }}
   >
     <span className="grid w-4 place-items-center">
-      <Icon size={iconSize} />
+      <Icon size={iconSize} strokeWidth={1.75} />
     </span>
     <span className="flex-1 whitespace-nowrap">{label}</span>
     <Check size={12} className="ml-2" style={{ visibility: checked ? 'visible' : 'hidden' }} />
@@ -86,7 +86,7 @@ const NoteHeader: React.FC<NoteHeaderProps> = ({
       </button>
       {menuAnchor && (
         <AnchoredMenu anchor={menuAnchor} onClose={closeMenu}>
-          <MenuToggle icon={BookOpenText} label="Reading mode" checked={readingMode} autoFocus onClick={choose(onToggleReadingMode)} />
+          <MenuToggle icon={BookOpen} label="Reading mode" checked={readingMode} autoFocus onClick={choose(onToggleReadingMode)} />
           <MenuToggle icon={CaseSensitive} iconSize={18} label="Show toolbar" checked={showToolbar} onClick={choose(onToggleToolbar)} />
         </AnchoredMenu>
       )}

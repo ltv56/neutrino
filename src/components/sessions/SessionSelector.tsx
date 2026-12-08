@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { ChevronDown, Plus, FolderOpen } from 'lucide-react';
+import { ChevronsUpDown, Plus, Layers } from 'lucide-react';
 import type { ResearchSession } from '@/types';
 import Tooltip from '@/components/common/Tooltip';
 
@@ -76,19 +76,18 @@ const SessionSelector: React.FC<SessionSelectorProps> = ({
             backgroundColor: isOpen ? 'var(--bg-active)' : 'transparent',
           }}
         >
-          <FolderOpen size={16} style={{ color: 'var(--fg-primary)', flexShrink: 0 }} />
+          <Layers size={16} strokeWidth={1.75} style={{ color: 'var(--fg-primary)', flexShrink: 0 }} />
           <span
             className="text-sm font-medium truncate"
             style={{ color: 'var(--fg-primary)', maxWidth: '200px' }}
           >
             {currentSession?.title || 'No Session'}
           </span>
-          <ChevronDown
+          <ChevronsUpDown
             size={14}
+            strokeWidth={1.75}
             style={{
               color: 'var(--fg-secondary)',
-              transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-              transition: 'transform 0.2s',
               flexShrink: 0,
             }}
           />
@@ -181,7 +180,7 @@ const SessionSelector: React.FC<SessionSelectorProps> = ({
               }}
               className="w-full px-3 py-2 text-left hover:bg-[var(--bg-active)] transition-colors flex items-center gap-2"
             >
-              <FolderOpen size={16} style={{ color: 'var(--fg-secondary)' }} />
+              <Layers size={16} strokeWidth={1.75} style={{ color: 'var(--fg-secondary)' }} />
               <span className="text-sm" style={{ color: 'var(--fg-primary)' }}>
                 View All Sessions {sessions.length > 0 && `(${sessions.length})`}
               </span>

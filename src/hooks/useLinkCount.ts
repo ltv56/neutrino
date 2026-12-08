@@ -2,18 +2,24 @@ import { useEffect, useState } from 'react';
 import { noteLinkService } from '@/services';
 import { log } from '@/lib/logger';
 
-export function useLinkCount(noteId: string | undefined): number {
+export function useLinkCount(
+  entityId: string | undefined,
+  entityType: 'note' | 'document' = 'note'
+): number {
   const [count, setCount] = useState(0);
 
   useEffect(() => {
-    if (!noteId) {
+    if (!entityId) {
       setCount(0);
       return;
     }
     let stale = false;
     const load = async (): Promise<void> => {
       try {
-        const links = await noteLinkService.getBacklinks(noteId);
+        const links =
+          entityType === 'document'
+            ? await noteLinkService.getDocumentBacklinks(entityId)
+            : await noteLinkService.getBacklinks(entityId);
         if (!stale) setCount(links.outgoing.length + links.incoming.length);
       } catch (err) {
         log.debug('[useLinkCount] Failed to load links:', err);
@@ -26,7 +32,7 @@ export function useLinkCount(noteId: string | undefined): number {
       stale = true;
       window.removeEventListener('links-updated', load);
     };
-  }, [noteId]);
+  }, [entityId, entityType]);
 
   return count;
 }

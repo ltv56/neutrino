@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { FileText, StickyNote } from 'lucide-react';
+import { BookOpen, FilePenLine } from 'lucide-react';
 import { noteLinkService } from '@/services';
 import type { LinkTarget } from '@/types';
 import { useSessionsContext } from '@/hooks';
@@ -180,13 +180,15 @@ export const LinkAutocomplete: React.FC<LinkAutocompleteProps> = ({
             >
               <div className="flex items-start gap-2">
                 {isNote ? (
-                  <StickyNote
+                  <FilePenLine
                     size={16}
+                    strokeWidth={1.75}
                     style={{ color: 'var(--fg-tertiary)', marginTop: '2px', flexShrink: 0 }}
                   />
                 ) : (
-                  <FileText
+                  <BookOpen
                     size={16}
+                    strokeWidth={1.75}
                     style={{ color: 'var(--fg-tertiary)', marginTop: '2px', flexShrink: 0 }}
                   />
                 )}
