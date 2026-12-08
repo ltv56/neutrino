@@ -65,7 +65,7 @@ const TimeTrackingDebug = () => {
       });
 
       // Calculate phase detection scores
-      type Scorer = (b: typeof behavior, sig: typeof signals, st: typeof stats) => { phase: string; score: number; reasons: string[] };
+      type Scorer = (b: typeof behavior, sig: typeof signals, st: typeof stats) => { phase: ResearchPhase; score: number; reasons: string[] };
       const service = phaseDetectionService as unknown as Record<
         'scoreExploration' | 'scoreDeepDive' | 'scoreSynthesis' | 'scoreValidation',
         Scorer

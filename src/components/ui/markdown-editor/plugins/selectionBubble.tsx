@@ -23,7 +23,9 @@ const dragTracker = ViewPlugin.fromClass(
       document.removeEventListener('mouseup', this.onUp);
       this.view.dispatch({ effects: setDragging.of(false) });
     };
-    constructor(private readonly view: EditorView) {
+    private readonly view: EditorView;
+    constructor(view: EditorView) {
+      this.view = view;
       view.dom.addEventListener('mousedown', this.onDown);
     }
     private readonly onDown = (e: MouseEvent): void => {

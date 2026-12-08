@@ -7,7 +7,7 @@ import PanelSection from '@/components/links/PanelSection';
 import PanelItem from '@/components/links/PanelItem';
 
 interface ResearchQuestionsPanelProps {
-  onNavigateToNote?: (noteId: string) => void;
+  onNavigateToNote?: (noteId: string, title: string) => void;
 }
 
 const ResearchQuestionsPanel: React.FC<ResearchQuestionsPanelProps> = ({
@@ -61,7 +61,7 @@ const ResearchQuestionsPanel: React.FC<ResearchQuestionsPanelProps> = ({
           icon={MessageCircleQuestion}
           title={question.text}
           meta={question.sourceNoteTitle}
-          onClick={() => onNavigateToNote?.(question.sourceNoteId)}
+          onClick={() => onNavigateToNote?.(question.sourceNoteId, question.sourceNoteTitle)}
         />
       ))}
     </PanelSection>
