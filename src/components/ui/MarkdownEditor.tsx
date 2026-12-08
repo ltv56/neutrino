@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { EditorState, Compartment } from '@codemirror/state';
-import { EditorView, keymap } from '@codemirror/view';
+import { EditorView, keymap, placeholder as placeholderExt } from '@codemirror/view';
 import type { ViewUpdate } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
@@ -82,6 +82,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
         }
       }),
       EditorView.lineWrapping,
+      ...(readOnly || !placeholder ? [] : [placeholderExt(placeholder)]),
     ];
 
     const startState = EditorState.create({

@@ -3,7 +3,6 @@ import { sessionService } from '@/services/sessions';
 import { noteService } from '@/services/notes';
 import { draftStorage, type Draft } from '@/services/draftStorage';
 import { MarkdownEditor } from '@/components/ui/MarkdownEditor';
-import { MarkdownToolbar } from '@/components/ui/MarkdownToolbar';
 import { FloatingNoteTitleBar } from './FloatingNoteTitleBar';
 import { FloatingNoteBottomBar } from './FloatingNoteBottomBar';
 import { RecentDraftsDropdown } from './RecentDraftsDropdown';
@@ -36,7 +35,7 @@ export const FloatingNote: React.FC = () => {
   const startNewNoteRef = useRef<(() => void) | null>(null);
 
   // Custom hooks
-  const { editorViewRef, handleInsert } = useEditorInsert();
+  const { editorViewRef } = useEditorInsert();
   useAutoSaveDraft(content, currentNoteId, currentDraftId);
 
   // Dismiss banner with animation
@@ -327,14 +326,11 @@ export const FloatingNote: React.FC = () => {
             boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)',
           }}
         >
-          {/* Toolbar */}
-          <MarkdownToolbar onInsert={handleInsert} />
-
           {/* Editor */}
           <MarkdownEditor
             content={content}
             onChange={setContent}
-            placeholder="Capture your thoughts..."
+            placeholder="Write a quick note…"
             autoFocus={true}
             onEditorReady={(view) => { editorViewRef.current = view; }}
           />
@@ -454,6 +450,7 @@ export const FloatingNote: React.FC = () => {
           {/* Bottom Bar with Actions */}
           <FloatingNoteBottomBar
             content={content}
+            targetLabel="Quick Notes"
             saveSuccess={saveSuccess}
             isSaving={isSaving}
             onClear={startNewNote}
