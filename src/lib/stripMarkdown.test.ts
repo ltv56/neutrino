@@ -14,6 +14,12 @@ describe('stripMarkdown', () => {
     expect(stripMarkdown('See [[Masked LM]] and [[note:BERT|the BERT note]]')).toBe('See Masked LM and the BERT note');
   });
 
+  it('drops the page anchor from wiki link targets', () => {
+    expect(stripMarkdown('From [[Attention Is All You Need#page=4]] and [[doc:BERT#page=2|BERT]]')).toBe(
+      'From Attention Is All You Need and BERT'
+    );
+  });
+
   it('drops heading, quote and list markers and joins lines', () => {
     expect(stripMarkdown('## Title\n> quoted\n- item one\n1. item two\n- [ ] todo')).toBe('Title quoted item one item two todo');
   });

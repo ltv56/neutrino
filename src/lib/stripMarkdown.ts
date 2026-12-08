@@ -3,7 +3,9 @@ export function stripMarkdown(markdown: string): string {
   return markdown
     .replace(/^\s*```.*$/gm, '')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
-    .replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, (_m, shown: string) => shown.replace(/^(?:note|doc):/, ''))
+    .replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, (_m, alias: string | undefined, shown: string) =>
+      alias ? shown : shown.replace(/^(?:note|doc):/, '').replace(/#.*$/, '')
+    )
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)/gm, '')
     .replace(/(\*\*|__)(.+?)\1/g, '$2')

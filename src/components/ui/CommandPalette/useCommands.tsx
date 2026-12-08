@@ -4,12 +4,14 @@ import { parseSearchQuery } from '@/utils/searchParser';
 import type { DocumentSearchResult } from '@/services/documents';
 import type { NoteSearchResult } from '@/services/notes';
 import type { ResearchSession } from '@/types';
+import type { RecentPaletteItem } from '@/lib/commandPalette';
 import type { CommandItem, CommandPaletteActions, Suggestion } from './types';
 import type { ParsedQuery } from '@/utils/searchParser';
 
 export const useCommands = (
   query: string,
   searchResults: { documents: DocumentSearchResult[]; notes: NoteSearchResult[]; sessions: ResearchSession[] },
+  recentItems: RecentPaletteItem[],
   currentSessionId: string | null | undefined,
   staticCommands: CommandItem[],
   suggestions: Suggestion[],
@@ -144,14 +146,30 @@ export const useCommands = (
       },
     }));
 
+    const recentCommands: CommandItem[] = recentItems.map((item) => ({
+      id: `recent-${item.kind}-${item.id}`,
+      title: item.title,
+      subtitle: item.subtitle,
+      icon: <Search size={18} />,
+      category: item.kind === 'document' ? 'document' : 'note',
+      action: () => {
+        if (item.kind === 'document') {
+          actions.onOpenDocument(item.id, item.title);
+        } else {
+          actions.onOpenNote(item.id, item.title);
+        }
+        onClose();
+      },
+    }));
+
     if (parsed.mode === 'command') {
       return [...suggestionCommands, ...filteredStaticCommands];
     }
     if (query.trim().length >= 1) {
       return [...suggestionCommands, ...searchCommands, ...filteredStaticCommands];
     }
-    return filteredStaticCommands;
-  }, [query, searchCommands, filteredStaticCommands, suggestions, parsed, setQuery, inputRef]);
+    return [...recentCommands, ...filteredStaticCommands];
+  }, [query, recentItems, searchCommands, filteredStaticCommands, suggestions, parsed, actions, onClose, setQuery, inputRef]);
 
   return { groupedDocuments, filteredCommands, filteredStaticCommands, parsed };
 };

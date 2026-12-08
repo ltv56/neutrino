@@ -1,6 +1,8 @@
 import React from 'react';
 import { BookOpen, FilePenLine, Layers } from 'lucide-react';
 import { CommandItem } from './CommandItem';
+import { stripMarkdown } from '@/lib/stripMarkdown';
+import type { RecentPaletteItem } from '@/lib/commandPalette';
 import type { CommandItem as CommandItemType } from './types';
 import type { DocumentSearchResult } from '@/services/documents';
 import type { NoteSearchResult } from '@/services/notes';
@@ -8,6 +10,8 @@ import type { ResearchSession } from '@/types';
 
 interface ResultsSectionProps {
   query: string;
+  searchText: string;
+  recentItems: RecentPaletteItem[];
   suggestions: Array<{ label: string; value: string; description: string }>;
   documents: {
     currentSession: DocumentSearchResult[];
@@ -26,6 +30,8 @@ interface ResultsSectionProps {
 
 export const ResultsSection: React.FC<ResultsSectionProps> = ({
   query,
+  searchText,
+  recentItems,
   suggestions,
   documents,
   notes,
@@ -47,6 +53,39 @@ export const ResultsSection: React.FC<ResultsSectionProps> = ({
 
   return (
     <div className="py-2">
+      {query.trim().length === 0 && recentItems.length > 0 && (
+        <>
+          <div className="mb-1">
+            <div className="px-4 py-1 text-xs font-semibold" style={{ color: 'var(--fg-secondary)' }}>
+              Recent
+            </div>
+          </div>
+          {recentItems.map((item) => {
+            const cmdId = `recent-${item.kind}-${item.id}`;
+            const globalIndex = filteredCommands.findIndex(c => c.id === cmdId);
+            return (
+              <div key={cmdId} data-command-index={globalIndex}>
+                <CommandItem
+                  icon={
+                    item.kind === 'document'
+                      ? <BookOpen size={17} strokeWidth={1.75} />
+                      : <FilePenLine size={17} strokeWidth={1.75} />
+                  }
+                  title={item.title}
+                  subtitle={item.subtitle}
+                  isSelected={globalIndex === selectedIndex}
+                  onClick={() =>
+                    item.kind === 'document'
+                      ? onDocumentClick(item.id, item.title)
+                      : onNoteClick(item.id, item.title)
+                  }
+                />
+              </div>
+            );
+          })}
+        </>
+      )}
+
       {suggestions.length > 0 && (
         <>
           <div className="mb-1">
@@ -62,6 +101,7 @@ export const ResultsSection: React.FC<ResultsSectionProps> = ({
                   icon={cmd.icon}
                   title={cmd.title}
                   subtitle={cmd.subtitle}
+                  highlightQuery={searchText}
                   isSelected={globalIndex === selectedIndex}
                   onClick={cmd.action}
                 />
@@ -86,6 +126,7 @@ export const ResultsSection: React.FC<ResultsSectionProps> = ({
                   icon={<BookOpen size={18} strokeWidth={1.75} />}
                   title={doc.title}
                   subtitle={doc.content_type.toUpperCase()}
+                  highlightQuery={searchText}
                   isSelected={globalIndex === selectedIndex}
                   onClick={() => onDocumentClick(doc.id, doc.title)}
                 />
@@ -109,7 +150,8 @@ export const ResultsSection: React.FC<ResultsSectionProps> = ({
                 <CommandItem
                   icon={<BookOpen size={18} strokeWidth={1.75} />}
                   title={doc.title}
-                  subtitle={`${doc.content_type.toUpperCase()} • Vault`}
+                  subtitle={`${doc.content_type.toUpperCase()} • Library`}
+                  highlightQuery={searchText}
                   isSelected={globalIndex === selectedIndex}
                   onClick={() => onDocumentClick(doc.id, doc.title)}
                 />
@@ -125,6 +167,7 @@ export const ResultsSection: React.FC<ResultsSectionProps> = ({
                   icon={<BookOpen size={18} strokeWidth={1.75} />}
                   title={doc.title}
                   subtitle={`${doc.content_type.toUpperCase()} • ${sessionName}`}
+                  highlightQuery={searchText}
                   isSelected={globalIndex === selectedIndex}
                   onClick={() => onDocumentClick(doc.id, doc.title)}
                 />
@@ -143,13 +186,14 @@ export const ResultsSection: React.FC<ResultsSectionProps> = ({
           </div>
           {notes.map((note) => {
             const globalIndex = filteredCommands.findIndex(c => c.id === `note-${note.id}`);
-            const subtitle = note.content_preview || '';
+            const subtitle = stripMarkdown(note.content_preview || '');
             return (
               <div key={`note-${note.id}`} data-command-index={globalIndex}>
                 <CommandItem
                   icon={<FilePenLine size={18} strokeWidth={1.75} />}
                   title={note.title}
                   subtitle={subtitle}
+                  highlightQuery={searchText}
                   isSelected={globalIndex === selectedIndex}
                   onClick={() => onNoteClick(note.id, note.title)}
                 />
@@ -175,6 +219,7 @@ export const ResultsSection: React.FC<ResultsSectionProps> = ({
                   icon={cmd?.icon || <Layers size={18} strokeWidth={1.75} />}
                   title={cmd?.title || session.title}
                   subtitle={cmd?.subtitle}
+                  highlightQuery={searchText}
                   isSelected={globalIndex === selectedIndex}
                   onClick={() => cmd?.action()}
                 />
@@ -201,6 +246,7 @@ export const ResultsSection: React.FC<ResultsSectionProps> = ({
                   icon={cmd.icon}
                   title={cmd.title}
                   subtitle={cmd.subtitle}
+                  highlightQuery={searchText}
                   isSelected={globalIndex === selectedIndex}
                   onClick={cmd.action}
                 />
