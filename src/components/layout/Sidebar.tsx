@@ -17,7 +17,6 @@ interface SidebarProps {
   onIndicatorClick?: () => void;
   onOpenDocument?: (documentId: string, title: string) => void;
   onNoteSelect?: (noteId: string, title: string) => void;
-  isDraggingFiles?: boolean;
 }
 
 const Sidebar: React.FC<SidebarProps> = ({
@@ -29,7 +28,6 @@ const Sidebar: React.FC<SidebarProps> = ({
   onIndicatorClick,
   onOpenDocument,
   onNoteSelect,
-  isDraggingFiles,
 }) => {
   const isFloating = mode === 'floating';
   const showBackdrop = isFloating && isVisible;
