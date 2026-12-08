@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { NotebookPen, Plus, Trash2, FolderPlus, Folder as FolderIcon, FolderOpen, MoreVertical, Edit2 } from 'lucide-react';
+import { FilePenLine, Plus, Trash, FolderPlus, Folder as FolderIcon, FolderOpen, MoreVertical, Pencil } from 'lucide-react';
 import { noteService, folderService, type Note, type Folder } from '@/services';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useToast } from '@/contexts/ToastContext';
@@ -281,14 +281,14 @@ export const NotesList: React.FC<NotesListProps> = ({
   const renderNote = (note: Note, depth: number): React.ReactNode => (
     <SidebarRow
       key={note.id}
-      icon={NotebookPen}
+      icon={FilePenLine}
       title={note.title || 'Untitled'}
       depth={depth}
       selected={selectedNoteId === note.id}
       onClick={() => handleNoteClick(note.id, note.title)}
       actions={
         <SidebarRowAction label="Delete note" danger onClick={() => handleDeleteNote(note.id, note.title)}>
-          <Trash2 size={12} />
+          <Trash size={12} strokeWidth={1.75} />
         </SidebarRowAction>
       }
     />
@@ -424,7 +424,7 @@ export const NotesList: React.FC<NotesListProps> = ({
                                   className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 ${FOCUS_RING_CLASS}`}
                                   style={{ color: 'var(--fg-primary)' }}
                                 >
-                                  <Edit2 size={12} />
+                                  <Pencil size={12} strokeWidth={1.75} />
                                   Rename
                                 </button>
                                 <button
@@ -436,7 +436,7 @@ export const NotesList: React.FC<NotesListProps> = ({
                                   className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 ${FOCUS_RING_CLASS}`}
                                   style={{ color: 'var(--danger)' }}
                                 >
-                                  <Trash2 size={12} />
+                                  <Trash size={12} strokeWidth={1.75} />
                                   Delete
                                 </button>
                               </AnchoredMenu>

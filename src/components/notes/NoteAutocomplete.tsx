@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { FileText, FileIcon } from 'lucide-react';
+import { BookOpen, FilePenLine } from 'lucide-react';
 
 interface NoteOrDocument {
   id: string;
@@ -92,7 +92,7 @@ export const NoteAutocomplete: React.FC<NoteAutocompleteProps> = ({
     >
       {items.map(({ item, type }, index) => {
         const isNote = type === 'note';
-        const Icon = isNote ? FileText : FileIcon;
+        const Icon = isNote ? FilePenLine : BookOpen;
 
         return (
           <div
@@ -116,7 +116,7 @@ export const NoteAutocomplete: React.FC<NoteAutocompleteProps> = ({
               }
             }}
           >
-            <Icon size={14} style={{ color: 'var(--fg-secondary)', flexShrink: 0 }} />
+            <Icon size={14} strokeWidth={1.75} style={{ color: 'var(--fg-secondary)', flexShrink: 0 }} />
             <div className="flex-1 min-w-0">
               <div className="font-medium truncate">
                 {isNote ? `${item.title}.md` : item.title}

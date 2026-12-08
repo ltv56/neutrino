@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
-import { FileText, Upload, ArrowUpDown, ArrowUp, ArrowDown, Check, Trash2, Plus } from 'lucide-react';
+import { BookOpen, FileUp, ArrowUpDown, ArrowUp, ArrowDown, Check, Trash, Plus } from 'lucide-react';
 import { documentService, pdfService, alreadyInLibraryMessage } from '@/services';
 import { useToast } from '@/contexts/ToastContext';
 import { useSessionsContext } from '@/hooks';
@@ -320,7 +320,7 @@ const VaultPanel: React.FC<VaultPanelProps> = ({ onOpenDocument, isDraggingFiles
                 boxShadow: '0 4px 16px rgba(0, 0, 0, 0.1)',
               }}
             >
-              <Upload size={32} style={{ color: 'var(--fg-primary)', margin: '0 auto', display: 'block' }} />
+              <FileUp size={32} strokeWidth={1.75} style={{ color: 'var(--fg-primary)', margin: '0 auto', display: 'block' }} />
               <p className="text-sm mt-2 font-medium" style={{ color: 'var(--fg-primary)' }}>
                 Drop PDF files here
               </p>
@@ -392,7 +392,7 @@ const VaultPanel: React.FC<VaultPanelProps> = ({ onOpenDocument, isDraggingFiles
               return (
                 <SidebarRow
                   key={doc.id}
-                  icon={FileText}
+                  icon={BookOpen}
                   title={doc.title}
                   selected={selectedDocId === doc.id}
                   onClick={() => {
@@ -429,7 +429,7 @@ const VaultPanel: React.FC<VaultPanelProps> = ({ onOpenDocument, isDraggingFiles
                         </SidebarRowAction>
                       )}
                       <SidebarRowAction label="Delete from Library" danger onClick={() => handleDeleteDocument(doc.id, doc.title)}>
-                        <Trash2 size={12} />
+                        <Trash size={12} strokeWidth={1.75} />
                       </SidebarRowAction>
                     </>
                   }
@@ -462,7 +462,7 @@ const VaultPanel: React.FC<VaultPanelProps> = ({ onOpenDocument, isDraggingFiles
             opacity: 0.95,
           }}
         >
-          <FileText size={14} style={{ color: 'var(--fg-primary)', flexShrink: 0 }} />
+          <BookOpen size={14} strokeWidth={1.75} style={{ color: 'var(--fg-primary)', flexShrink: 0 }} />
           <span
             className="text-xs font-medium truncate"
             style={{ color: 'var(--fg-primary)' }}

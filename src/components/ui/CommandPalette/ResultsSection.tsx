@@ -1,5 +1,5 @@
 import React from 'react';
-import { File, StickyNote, FolderOpen } from 'lucide-react';
+import { BookOpen, FilePenLine, Layers } from 'lucide-react';
 import { CommandItem } from './CommandItem';
 import type { CommandItem as CommandItemType } from './types';
 import type { DocumentSearchResult } from '@/services/documents';
@@ -83,7 +83,7 @@ export const ResultsSection: React.FC<ResultsSectionProps> = ({
             return (
               <div key={`doc-${doc.id}`} data-command-index={globalIndex}>
                 <CommandItem
-                  icon={<File size={18} />}
+                  icon={<BookOpen size={18} strokeWidth={1.75} />}
                   title={doc.title}
                   subtitle={doc.content_type.toUpperCase()}
                   isSelected={globalIndex === selectedIndex}
@@ -107,7 +107,7 @@ export const ResultsSection: React.FC<ResultsSectionProps> = ({
             return (
               <div key={`doc-${doc.id}`} data-command-index={globalIndex}>
                 <CommandItem
-                  icon={<File size={18} />}
+                  icon={<BookOpen size={18} strokeWidth={1.75} />}
                   title={doc.title}
                   subtitle={`${doc.content_type.toUpperCase()} • Vault`}
                   isSelected={globalIndex === selectedIndex}
@@ -122,7 +122,7 @@ export const ResultsSection: React.FC<ResultsSectionProps> = ({
             return (
               <div key={`doc-${doc.id}`} data-command-index={globalIndex}>
                 <CommandItem
-                  icon={<File size={18} />}
+                  icon={<BookOpen size={18} strokeWidth={1.75} />}
                   title={doc.title}
                   subtitle={`${doc.content_type.toUpperCase()} • ${sessionName}`}
                   isSelected={globalIndex === selectedIndex}
@@ -147,7 +147,7 @@ export const ResultsSection: React.FC<ResultsSectionProps> = ({
             return (
               <div key={`note-${note.id}`} data-command-index={globalIndex}>
                 <CommandItem
-                  icon={<StickyNote size={18} />}
+                  icon={<FilePenLine size={18} strokeWidth={1.75} />}
                   title={note.title}
                   subtitle={subtitle}
                   isSelected={globalIndex === selectedIndex}
@@ -172,7 +172,7 @@ export const ResultsSection: React.FC<ResultsSectionProps> = ({
             return (
               <div key={`session-${session.id}`} data-command-index={globalIndex}>
                 <CommandItem
-                  icon={cmd?.icon || <FolderOpen size={18} />}
+                  icon={cmd?.icon || <Layers size={18} strokeWidth={1.75} />}
                   title={cmd?.title || session.title}
                   subtitle={cmd?.subtitle}
                   isSelected={globalIndex === selectedIndex}

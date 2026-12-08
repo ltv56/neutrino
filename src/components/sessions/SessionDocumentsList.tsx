@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { FileText, Plus, X } from 'lucide-react';
+import { BookOpen, Plus, X } from 'lucide-react';
 import { documentService, pdfService, alreadyInLibraryMessage } from '@/services';
 import { useToast } from '@/contexts/ToastContext';
 import { useSessionsContext, useSidebarGroupCollapsed } from '@/hooks';
@@ -141,7 +141,7 @@ const SessionDocumentsList: React.FC<SessionDocumentsListProps> = ({
         {visible.map((doc) => (
           <SidebarRow
             key={doc.id}
-            icon={FileText}
+            icon={BookOpen}
             title={doc.title}
             selected={selectedDocId === doc.id}
             onClick={() => handleDocumentClick(doc)}

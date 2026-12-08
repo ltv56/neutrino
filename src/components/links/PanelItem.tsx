@@ -23,7 +23,7 @@ const PanelItem: React.FC<PanelItemProps> = ({ icon: Icon, title, snippet, meta,
     className={`mx-1.5 flex items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors enabled:hover:bg-[var(--bg-tertiary)] ${FOCUS_RING_CLASS}`}
     style={{ marginLeft: `calc(0.375rem + ${depth} * 1rem)`, opacity: disabled ? 0.6 : 1 }}
   >
-    <Icon size={14} className="mt-[3px] shrink-0" style={{ color: 'var(--fg-secondary)' }} />
+    <Icon size={14} strokeWidth={1.75} className="mt-[3px] shrink-0" style={{ color: 'var(--fg-secondary)' }} />
     <span className="min-w-0 flex-1">
       <span className="block truncate text-[13px] leading-5" style={{ color: disabled ? 'var(--fg-secondary)' : 'var(--fg-primary)' }}>
         {title}

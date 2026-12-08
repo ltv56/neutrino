@@ -1,5 +1,5 @@
 import React, { type ReactNode, type RefObject } from 'react';
-import { X, Minimize2, Clock, Plus, ExternalLink } from 'lucide-react';
+import { X, Minus, History, Plus, ExternalLink } from 'lucide-react';
 import Tooltip from '@/components/common/Tooltip';
 import { getCurrentWindow, getAllWindows } from '@tauri-apps/api/window';
 
@@ -123,7 +123,7 @@ export const FloatingNoteTitleBar: React.FC<FloatingNoteTitleBarProps> = ({
                 color: 'var(--fg-secondary)',
               }}
             >
-              <Clock size={13} />
+              <History size={13} strokeWidth={1.75} />
             </button>
           </Tooltip>
 
@@ -139,7 +139,7 @@ export const FloatingNoteTitleBar: React.FC<FloatingNoteTitleBarProps> = ({
             color: 'var(--fg-secondary)',
           }}
         >
-          <Minimize2 size={13} />
+          <Minus size={13} strokeWidth={1.75} />
         </button>
         <button
           aria-label="Close"

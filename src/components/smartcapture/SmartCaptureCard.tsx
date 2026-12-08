@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, X, ExternalLink, ChevronDown, ChevronUp } from 'lucide-react';
+import { CircleCheck, X, ExternalLink, ChevronDown, ChevronUp } from 'lucide-react';
 import type { ClipboardContent } from '@/types';
 
 interface SmartCaptureCardProps {
@@ -366,7 +366,7 @@ const SmartCaptureCard: React.FC<SmartCaptureCardProps> = ({
                             e.currentTarget.style.transform = 'translateY(0)';
                         }}
                     >
-                        <CheckCircle2 size={16} />
+                        <CircleCheck size={16} strokeWidth={1.75} />
                         Insert
                     </button>
                 </div>

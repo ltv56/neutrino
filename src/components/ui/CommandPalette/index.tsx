@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Search, Filter } from 'lucide-react';
+import { Search, ListFilter } from 'lucide-react';
 import { FilterBadge } from './FilterBadge';
 import { FilterDropdown } from './FilterDropdown';
 import { ResultsSection } from './ResultsSection';
@@ -132,7 +132,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
           <button ref={filterButtonRef} onClick={() => setShowFilters(!showFilters)}
                   className="flex items-center gap-1.5 px-2 py-1 rounded text-xs hover:bg-[var(--bg-tertiary)] transition-colors"
                   style={{ border: '1px solid var(--border)', color: 'var(--fg-secondary)' }}>
-            <Filter size={14} />
+            <ListFilter size={14} strokeWidth={1.75} />
             <span>Filters</span>
           </button>
         </div>
