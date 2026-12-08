@@ -12,6 +12,8 @@ pub mod transactions;
 mod fts_tests;
 #[cfg(test)]
 mod note_title_migration_tests;
+#[cfg(test)]
+mod orphan_notes_tests;
 
 use repositories::{SessionRepository, DocumentRepository, NoteRepository, ReadingEventRepository, SessionDocumentRepository, NoteLinkRepository, FolderRepository, DocumentPageRepository};
 use transactions::*;
@@ -86,9 +88,17 @@ impl Database {
         }
 
         let pool = Arc::new(pool);
+        let sessions = SessionRepository::new(pool.clone());
+
+        // Notes left without a session (older data, deleted sessions) are invisible in the UI.
+        match sessions.adopt_orphan_notes().await {
+            Ok(0) => {}
+            Ok(moved) => log::info!("[Startup] Moved {} notes without a session into Quick Notes", moved),
+            Err(e) => log::warn!("[Startup] Could not move notes without a session: {}", e),
+        }
 
         Ok(Self {
-            sessions: SessionRepository::new(pool.clone()),
+            sessions,
             documents: DocumentRepository::new(pool.clone()),
             notes: NoteRepository::new(pool.clone()),
             reading_events: ReadingEventRepository::new(pool.clone()),

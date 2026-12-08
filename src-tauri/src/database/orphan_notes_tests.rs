@@ -1,0 +1,91 @@
+use super::repositories::SessionRepository;
+use sqlx::sqlite::SqlitePoolOptions;
+use sqlx::SqlitePool;
+use std::sync::Arc;
+
+async fn setup() -> (Arc<SqlitePool>, SessionRepository) {
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    sqlx::query("PRAGMA foreign_keys = ON").execute(&pool).await.unwrap();
+    sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+    let pool = Arc::new(pool);
+    (pool.clone(), SessionRepository::new(pool))
+}
+
+async fn add_note(pool: &SqlitePool, id: &str, session_id: Option<&str>) {
+    sqlx::query("INSERT INTO notes (id, session_id, title, content, created_at, updated_at) VALUES (?, ?, ?, '', 'then', 'then')")
+        .bind(id)
+        .bind(session_id)
+        .bind(id)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+async fn session_of(pool: &SqlitePool, note_id: &str) -> Option<String> {
+    sqlx::query_scalar("SELECT session_id FROM notes WHERE id = ?")
+        .bind(note_id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+async fn quick_notes_ids(pool: &SqlitePool) -> Vec<String> {
+    sqlx::query_scalar("SELECT id FROM research_sessions WHERE title = 'Quick Notes'")
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn moves_orphan_notes_into_the_existing_quick_notes_session() {
+    let (pool, sessions) = setup().await;
+    let quick = sessions.create("Quick Notes".into(), None).await.unwrap();
+    let other = sessions.create("Thesis".into(), None).await.unwrap();
+    add_note(&pool, "orphan", None).await;
+    add_note(&pool, "kept", Some(&other.id.to_string())).await;
+
+    assert_eq!(sessions.adopt_orphan_notes().await.unwrap(), 1);
+
+    assert_eq!(session_of(&pool, "orphan").await, Some(quick.id.to_string()));
+    assert_eq!(session_of(&pool, "kept").await, Some(other.id.to_string()));
+    assert_eq!(quick_notes_ids(&pool).await.len(), 1);
+}
+
+#[tokio::test]
+async fn creates_one_quick_notes_session_when_missing() {
+    let (pool, sessions) = setup().await;
+    add_note(&pool, "a", None).await;
+    add_note(&pool, "b", None).await;
+
+    assert_eq!(sessions.adopt_orphan_notes().await.unwrap(), 2);
+    assert_eq!(sessions.adopt_orphan_notes().await.unwrap(), 0);
+
+    let ids = quick_notes_ids(&pool).await;
+    assert_eq!(ids.len(), 1);
+    assert_eq!(session_of(&pool, "a").await, Some(ids[0].clone()));
+    assert_eq!(session_of(&pool, "b").await, Some(ids[0].clone()));
+}
+
+#[tokio::test]
+async fn creates_nothing_when_no_note_is_orphaned() {
+    let (pool, sessions) = setup().await;
+    assert_eq!(sessions.adopt_orphan_notes().await.unwrap(), 0);
+    assert!(quick_notes_ids(&pool).await.is_empty());
+}
+
+#[tokio::test]
+async fn deleting_a_session_moves_its_notes_to_quick_notes() {
+    let (pool, sessions) = setup().await;
+    let doomed = sessions.create("Old project".into(), None).await.unwrap();
+    add_note(&pool, "n1", Some(&doomed.id.to_string())).await;
+
+    assert!(sessions.delete(doomed.id).await.unwrap());
+
+    let ids = quick_notes_ids(&pool).await;
+    assert_eq!(ids.len(), 1);
+    assert_eq!(session_of(&pool, "n1").await, Some(ids[0].clone()));
+}

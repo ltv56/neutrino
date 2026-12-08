@@ -5,6 +5,10 @@ use sqlx::SqlitePool;
 use std::sync::Arc;
 use uuid::Uuid;
 
+// Same title and goal as the frontend's getOrCreateQuickNotesSession (src/services/sessions.ts).
+const QUICK_NOTES_TITLE: &str = "Quick Notes";
+const QUICK_NOTES_GOAL: &str = "Default session for quick notes and standalone notes";
+
 #[derive(Clone)]
 pub struct SessionRepository {
     pool: Arc<SqlitePool>,
@@ -142,7 +146,53 @@ impl SessionRepository {
             .execute(&*self.pool)
             .await?;
 
+        // notes.session_id is ON DELETE SET NULL, and the UI only lists notes by session.
+        // If this step fails, the startup run picks the notes up.
+        self.adopt_orphan_notes().await?;
+
         Ok(result.rows_affected() > 0)
+    }
+
+    /// Moves notes without a session into "Quick Notes" (created if missing). Returns how many moved.
+    pub async fn adopt_orphan_notes(&self) -> DbResult<u64> {
+        let mut tx = self.pool.begin().await?;
+
+        let orphans: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM notes WHERE session_id IS NULL")
+            .fetch_one(&mut *tx)
+            .await?;
+        if orphans == 0 {
+            return Ok(0);
+        }
+
+        // One statement, so two callers can't both create the session.
+        let now = Utc::now().to_rfc3339();
+        sqlx::query(
+            "INSERT INTO research_sessions (id, title, goal, phase, created_at, updated_at)
+             SELECT ?1, ?2, ?3, 'exploration', ?4, ?4
+             WHERE NOT EXISTS (SELECT 1 FROM research_sessions WHERE title = ?2)",
+        )
+        .bind(Uuid::new_v4().to_string())
+        .bind(QUICK_NOTES_TITLE)
+        .bind(QUICK_NOTES_GOAL)
+        .bind(&now)
+        .execute(&mut *tx)
+        .await?;
+
+        let quick_id: String = sqlx::query_scalar(
+            "SELECT id FROM research_sessions WHERE title = ? ORDER BY created_at LIMIT 1",
+        )
+        .bind(QUICK_NOTES_TITLE)
+        .fetch_one(&mut *tx)
+        .await?;
+
+        let moved = sqlx::query("UPDATE notes SET session_id = ? WHERE session_id IS NULL")
+            .bind(&quick_id)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+
+        tx.commit().await?;
+        Ok(moved)
     }
 
     pub async fn save_context_snapshot(&self, id: Uuid, snapshot: &crate::database::models::ContextSnapshot) -> DbResult<()> {
