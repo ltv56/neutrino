@@ -71,6 +71,8 @@ const SessionSelector: React.FC<SessionSelectorProps> = ({
         <button
           type="button"
           ref={buttonRef}
+          aria-label={`Session: ${currentSession?.title || 'No Session'}`}
+          aria-expanded={isOpen}
           onClick={() => setIsOpen(!isOpen)}
           className="flex items-center gap-1.5 h-7 px-2 rounded-md hover:bg-[var(--bg-active)] transition-colors"
           style={{

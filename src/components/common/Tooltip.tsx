@@ -150,7 +150,7 @@ const Tooltip: React.FC<TooltipProps> = ({
       {isVisible && createPortal(
         <div
           ref={tooltipRef}
-          className="tooltip"
+          className="tooltip motion-tooltip"
           style={{
             position: 'fixed',
             top: `${position.top}px`,
@@ -166,7 +166,6 @@ const Tooltip: React.FC<TooltipProps> = ({
             zIndex: 99999, // Portal renders outside sidebar stacking context
             boxShadow: '0 4px 12px rgba(0, 0, 0, 0.5)',
             border: '1px solid var(--border)',
-            animation: 'tooltipFadeIn 0.15s ease-out',
             transformOrigin: getTransformOrigin(),
           }}
         >
@@ -175,18 +174,6 @@ const Tooltip: React.FC<TooltipProps> = ({
         document.body
       )}
 
-      <style>{`
-        @keyframes tooltipFadeIn {
-          from {
-            opacity: 0;
-            transform: scale(0.95);
-          }
-          to {
-            opacity: 1;
-            transform: scale(1);
-          }
-        }
-      `}</style>
     </>
   );
 };

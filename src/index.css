@@ -512,6 +512,11 @@
   to { opacity: 1; transform: scale(1); }
 }
 
+@keyframes tooltipIn {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+
 @keyframes toastIn {
   from { opacity: 0; transform: translateY(-6px) scale(0.98); }
   to { opacity: 1; transform: translateY(0) scale(1); }
@@ -544,6 +549,10 @@
   animation: toastIn 150ms ease-out both;
 }
 
+.motion-tooltip {
+  animation: tooltipIn 150ms ease-out both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .drop-overlay-enter,
   .drop-overlay-card-enter,
@@ -552,7 +561,8 @@
   .motion-palette-panel,
   .motion-popover,
   .motion-fade,
-  .motion-toast {
+  .motion-toast,
+  .motion-tooltip {
     animation: none;
   }
 }
