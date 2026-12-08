@@ -41,7 +41,8 @@ const dragTracker = ViewPlugin.fromClass(
 
 const createBubble = (view: EditorView): TooltipView => {
   const dom = document.createElement('div');
-  dom.className = 'cm-selection-bubble';
+  // Fade only: a scale would skew CodeMirror's size measure on mount
+  dom.className = 'cm-selection-bubble motion-fade';
   dom.setAttribute('role', 'toolbar');
   dom.setAttribute('aria-label', 'Format selection');
   // Keeps the editor selection alive when a button is pressed.

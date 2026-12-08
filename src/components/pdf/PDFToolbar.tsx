@@ -155,7 +155,7 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
           {isZoomDropdownOpen && (
             <div
               role="menu"
-              className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 rounded-md shadow-lg z-50"
+              className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 rounded-md shadow-lg z-50 motion-popover origin-bottom"
               style={{
                 backgroundColor: 'var(--bg-secondary)',
                 border: '1px solid var(--border)',

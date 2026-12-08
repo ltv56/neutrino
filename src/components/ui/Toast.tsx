@@ -33,37 +33,14 @@ export const Toast: React.FC<ToastProps> = ({
 
   return (
     <div
-      className="flex items-center gap-3 px-3 py-2.5 rounded-lg shadow-lg"
+      className="flex items-center gap-3 px-3 py-2.5 rounded-lg shadow-lg motion-toast"
       style={{
         backgroundColor: 'var(--bg-secondary)',
         border: '1px solid var(--border)',
         minWidth: '300px',
         maxWidth: '400px',
-        animation: 'slideInRight 0.3s cubic-bezier(0.16, 1, 0.3, 1)',
       }}
     >
-      <style>{`
-        @keyframes slideInRight {
-          from {
-            transform: translateX(100%);
-            opacity: 0;
-          }
-          to {
-            transform: translateX(0);
-            opacity: 1;
-          }
-        }
-
-        @keyframes fadeOut {
-          from {
-            opacity: 1;
-          }
-          to {
-            opacity: 0;
-          }
-        }
-      `}</style>
-
       <StatusIcon kind={type} />
 
       <div className="flex-1 min-w-0">

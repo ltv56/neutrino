@@ -45,6 +45,7 @@ const SelectionToolbar: React.FC<SelectionToolbarProps> = ({ position, pageWidth
     <div
       role="toolbar"
       aria-label="Selection actions"
+      className="motion-popover origin-bottom"
       onMouseDown={(e) => e.preventDefault()}
       style={{
         position: 'absolute',

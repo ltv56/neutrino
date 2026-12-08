@@ -99,7 +99,7 @@ const SessionSelector: React.FC<SessionSelectorProps> = ({
       {isOpen && createPortal(
         <div
           ref={dropdownRef}
-          className="fixed rounded shadow-lg"
+          className="fixed rounded-md shadow-lg motion-popover origin-top-left"
           style={{
             backgroundColor: 'var(--bg-secondary)',
             border: '1px solid var(--border)',
