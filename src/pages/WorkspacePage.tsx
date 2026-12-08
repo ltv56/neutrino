@@ -108,7 +108,7 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
     let pendingSave: (() => Promise<void>) | null = null;
 
     const updateSnapshotIncremental = async (eventType: string, detail?: SnapshotEventDetail) => {
-      if (!currentSession) {
+      if (!currentSession || !detail) {
         return;
       }
 
@@ -155,6 +155,7 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
           // Add the new activity data
           if (eventType === 'note-saved') {
             const { noteId } = detail;
+            if (!noteId) return;
             const note = await noteService.getById(noteId);
             if (note) {
               const noteInfo = {
@@ -180,6 +181,7 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
             }
           } else if (eventType === 'highlight-created') {
             const { highlightId, pageNumber, content } = detail;
+            if (!highlightId || pageNumber === undefined) return;
             const highlightInfo = {
               id: highlightId,
               content: content || '',
@@ -197,6 +199,7 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
             snapshot.last_highlight = snapshot.recent_highlights[0];
           } else if (eventType === 'pdf:page-change') {
             const { documentId, documentTitle } = detail;
+            if (!documentId || !documentTitle) return;
             // Read from centralized tracker (single source of truth, updated immediately by PDFViewer)
             const pageNumber = documentPositionTracker.getPage(documentId) || detail.pageNumber || 1;
             snapshot.last_document = {
