@@ -1,19 +1,20 @@
 import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Toast, type ToastType } from '@/components/ui/Toast';
+import { Toast, type ToastAction, type ToastType } from '@/components/ui/Toast';
 
 interface ToastMessage {
   id: string;
   message: string;
   type: ToastType;
   duration?: number;
+  action?: ToastAction;
 }
 
 interface ToastContextType {
-  showToast: (message: string, type?: ToastType, duration?: number) => void;
-  success: (message: string, duration?: number) => void;
+  showToast: (message: string, type?: ToastType, duration?: number, action?: ToastAction) => void;
+  success: (message: string, duration?: number, action?: ToastAction) => void;
   error: (message: string, duration?: number) => void;
-  info: (message: string, duration?: number) => void;
+  info: (message: string, duration?: number, action?: ToastAction) => void;
 }
 
 const ToastContext = createContext<ToastContextType | undefined>(undefined);
@@ -21,25 +22,28 @@ const ToastContext = createContext<ToastContextType | undefined>(undefined);
 export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
-  const showToast = useCallback((message: string, type: ToastType = 'info', duration = 4000) => {
-    const id = Math.random().toString(36).substring(2, 9);
-    setToasts((prev) => [...prev, { id, message, type, duration }]);
-  }, []);
+  const showToast = useCallback(
+    (message: string, type: ToastType = 'info', duration = 4000, action?: ToastAction) => {
+      const id = Math.random().toString(36).substring(2, 9);
+      setToasts((prev) => [...prev, { id, message, type, duration, action }]);
+    },
+    []
+  );
 
   const removeToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((toast) => toast.id !== id));
   }, []);
 
-  const success = useCallback((message: string, duration = 4000) => {
-    showToast(message, 'success', duration);
+  const success = useCallback((message: string, duration = 4000, action?: ToastAction) => {
+    showToast(message, 'success', duration, action);
   }, [showToast]);
 
   const error = useCallback((message: string, duration = 5000) => {
     showToast(message, 'error', duration);
   }, [showToast]);
 
-  const info = useCallback((message: string, duration = 4000) => {
-    showToast(message, 'info', duration);
+  const info = useCallback((message: string, duration = 4000, action?: ToastAction) => {
+    showToast(message, 'info', duration, action);
   }, [showToast]);
 
   return (
@@ -64,6 +68,7 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
                 message={toast.message}
                 type={toast.type}
                 duration={toast.duration}
+                action={toast.action}
                 onClose={() => removeToast(toast.id)}
               />
             </div>

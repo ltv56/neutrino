@@ -6,7 +6,9 @@ import { anchorLanes, hitsAt, overlapGroups } from '@/lib/anchorLanes';
 import { markerSpot, mergeNearbyMarkers, type MarkerGroup } from '@/lib/commentMarker';
 import { hasComment, isCommentOnly } from '@/lib/comments';
 import type { Pulse } from '@/hooks/useHighlights';
-import { Pencil, Link2, MessageSquare, Trash2 } from 'lucide-react';
+import { Pencil, Link2, MessageSquare, Ellipsis, Trash } from 'lucide-react';
+import AnchoredMenu from '@/components/layout/sidebar/AnchoredMenu';
+import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 
 interface HighlightOverlayProps {
   highlights: Highlight[];
@@ -24,7 +26,6 @@ const CANVAS_OFFSET = 16; // canvas is centered with 16px padding in the viewer
 const HIGHLIGHT_OPACITY = 0.38;
 const ACTIVE_HIGHLIGHT_OPACITY = 0.75;
 const TOOLBAR_HEIGHT = 26;
-const CONFIRM_MS = 3000;
 const MARKER_W = 20;
 const MARKER_H = 18;
 const HOVER_PAD = 3;
@@ -52,13 +53,14 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
   anchorPulse,
 }) => {
   const [hoveredHighlight, setHoveredHighlight] = useState<Highlight | null>(null);
-  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const confirmTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoveredIdRef = useRef<string | null>(null);
+  const menuAnchorRef = useRef<HTMLElement | null>(null);
+  menuAnchorRef.current = menuAnchor;
   const svgRef = useRef<SVGSVGElement>(null);
   const [flashId, setFlashId] = useState<string | null>(null);
-  // Highlights with a comment get their Edit/Delete beside the margin marker, plain ones above the text
+  // Highlights with a comment get their Edit/More beside the margin marker, plain ones above the text
   const [hoverFromMarker, setHoverFromMarker] = useState(false);
   const latest = useRef({ activeId, onAnchorActivate });
   latest.current = { activeId, onAnchorActivate };
@@ -84,30 +86,16 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
   };
 
   const handleMouseLeave = () => {
-    if (hoverTimeoutRef.current) return;
+    if (menuAnchorRef.current || hoverTimeoutRef.current) return;
     hoverTimeoutRef.current = setTimeout(() => {
       hoverTimeoutRef.current = null;
-      setHover(null);
+      if (!menuAnchorRef.current) setHover(null);
     }, LEAVE_DELAY_MS);
-  };
-
-  // Two clicks to delete: the first arms the button, it disarms itself after a few seconds
-  const handleDeleteClick = (highlight: Highlight) => {
-    if (confirmingId === highlight.id) {
-      if (confirmTimeoutRef.current) clearTimeout(confirmTimeoutRef.current);
-      setConfirmingId(null);
-      onHighlightDelete?.(highlight);
-      return;
-    }
-    setConfirmingId(highlight.id);
-    if (confirmTimeoutRef.current) clearTimeout(confirmTimeoutRef.current);
-    confirmTimeoutRef.current = setTimeout(() => setConfirmingId(null), CONFIRM_MS);
   };
 
   useEffect(() => {
     return () => {
       if (hoverTimeoutRef.current) clearTimeout(hoverTimeoutRef.current);
-      if (confirmTimeoutRef.current) clearTimeout(confirmTimeoutRef.current);
     };
   }, []);
 
@@ -128,8 +116,8 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
     };
 
     const onMove = (e: MouseEvent) => {
-      if (e.buttons !== 0) return;
-      if ((e.target as Element).closest('[role="toolbar"]')) return;
+      if (e.buttons !== 0 || menuAnchorRef.current) return;
+      if ((e.target as Element).closest('[role="toolbar"],[role="menu"]')) return;
       const ids = hitsAt(pointOf(e), shapes, HOVER_PAD);
       const hit = ids.length ? byId.get(ids[0]) : undefined;
       if (textLayer) textLayer.style.cursor = ids.some((id) => hasComment(byId.get(id)!)) ? 'pointer' : '';
@@ -140,7 +128,7 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
     };
     // Overlapping comments: a click picks the most specific one, the next click on the same spot the wider one
     const onClick = (e: MouseEvent) => {
-      if ((e.target as Element).closest('[role="toolbar"],[data-comment-card]')) return;
+      if ((e.target as Element).closest('[role="toolbar"],[role="menu"],[data-comment-card]')) return;
       const selection = window.getSelection();
       if (selection && !selection.isCollapsed) return;
       const ids = hitsAt(pointOf(e), shapes.filter((s) => hasComment(byId.get(s.id)!)), HOVER_PAD);
@@ -149,11 +137,12 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
       latest.current.onAnchorActivate?.(byId.get(ids[(at + 1) % ids.length])!);
     };
     const onDown = (e: MouseEvent) => {
-      if ((e.target as Element).closest('[role="toolbar"]')) return;
+      if ((e.target as Element).closest('[role="toolbar"],[role="menu"]')) return;
       if (hoverTimeoutRef.current) {
         clearTimeout(hoverTimeoutRef.current);
         hoverTimeoutRef.current = null;
       }
+      setMenuAnchor(null);
       setHover(null);
     };
 
@@ -316,10 +305,10 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
       {hoveredHighlight && (!hasComment(hoveredHighlight) || hoverFromMarker) && (() => {
         const rects = scaled(pdfRects(hoveredHighlight));
         const first = rects[0];
-        const armed = confirmingId === hoveredHighlight.id;
+        if (!first) return null;
         const found = markers.find((m) => m.ids.includes(hoveredHighlight.id));
         const marker = found ? { side: found.side, cx: markerCx(found.side), cy: found.y } : null;
-        // Edit/Delete sit on the page side of the marker
+        // Edit/More sit on the page side of the marker
         const placement: React.CSSProperties = marker
           ? marker.side === 'left'
             ? {
@@ -358,18 +347,50 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
                 zIndex: 999,
               }}
             >
-              <ToolbarButton label="Edit note" onClick={() => onHighlightClick?.(hoveredHighlight)}>
-                <Pencil size={13} />
+              <ToolbarButton
+                label="Edit note"
+                onClick={() => {
+                  setMenuAnchor(null);
+                  onHighlightClick?.(hoveredHighlight);
+                }}
+              >
+                <Pencil size={13} strokeWidth={1.75} />
               </ToolbarButton>
               <ToolbarButton
-                label={armed ? 'Click again to delete' : 'Delete highlight'}
-                danger={armed}
-                onClick={() => handleDeleteClick(hoveredHighlight)}
+                label="More actions"
+                hasPopup
+                expanded={menuAnchor !== null}
+                onClick={(e) => setMenuAnchor(menuAnchor ? null : e.currentTarget)}
               >
-                <Trash2 size={13} />
-                {armed && <span style={{ fontSize: '11px', marginLeft: '4px' }}>Delete?</span>}
+                <Ellipsis size={13} strokeWidth={1.75} />
               </ToolbarButton>
             </div>
+            {menuAnchor && (
+              <AnchoredMenu
+                anchor={menuAnchor}
+                onClose={() => {
+                  setMenuAnchor(null);
+                  setHover(null);
+                }}
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  autoFocus
+                  onClick={() => {
+                    const target = hoveredHighlight;
+                    setMenuAnchor(null);
+                    setHover(null);
+                    onHighlightDelete?.(target);
+                  }}
+                  className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
+                  style={{ color: 'var(--danger)' }}
+                >
+                  <Trash size={13} strokeWidth={1.75} />
+                  <span>Delete highlight</span>
+                </button>
+              </AnchoredMenu>
+            )}
           </>
         );
       })()}
@@ -379,19 +400,22 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
 
 interface ToolbarButtonProps {
   label: string;
-  danger?: boolean;
-  onClick: () => void;
+  hasPopup?: boolean;
+  expanded?: boolean;
+  onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
   children: React.ReactNode;
 }
 
-const ToolbarButton: React.FC<ToolbarButtonProps> = ({ label, danger, onClick, children }) => (
+const ToolbarButton: React.FC<ToolbarButtonProps> = ({ label, hasPopup, expanded, onClick, children }) => (
   <button
     type="button"
     title={label}
     aria-label={label}
+    aria-haspopup={hasPopup ? 'menu' : undefined}
+    aria-expanded={hasPopup ? expanded : undefined}
     onClick={(e) => {
       e.stopPropagation();
-      onClick();
+      onClick(e);
     }}
     style={{
       display: 'inline-flex',
@@ -400,15 +424,15 @@ const ToolbarButton: React.FC<ToolbarButtonProps> = ({ label, danger, onClick, c
       padding: '0 6px',
       border: 'none',
       borderRadius: '4px',
-      background: danger ? 'var(--danger)' : 'transparent',
-      color: danger ? 'white' : 'var(--fg-secondary)',
+      background: 'transparent',
+      color: 'var(--fg-secondary)',
       cursor: 'pointer',
     }}
     onMouseEnter={(e) => {
-      if (!danger) e.currentTarget.style.background = 'var(--bg-tertiary)';
+      e.currentTarget.style.background = 'var(--bg-tertiary)';
     }}
     onMouseLeave={(e) => {
-      if (!danger) e.currentTarget.style.background = 'transparent';
+      e.currentTarget.style.background = 'transparent';
     }}
   >
     {children}

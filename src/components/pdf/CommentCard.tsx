@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link2, Pencil, Trash2 } from 'lucide-react';
+import { Link2, Ellipsis, Pencil, Trash } from 'lucide-react';
 import type { Highlight } from '@/types';
 import { useToast } from '@/contexts/ToastContext';
 import { DEFAULT_HIGHLIGHT_COLOR, displayHighlightColor } from '@/constants/highlight';
 import { formatCommentTime } from '@/lib/formatCommentTime';
+import AnchoredMenu from '@/components/layout/sidebar/AnchoredMenu';
+import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 import NoteLinkPicker from './NoteLinkPicker';
 
 interface CommentCardProps {
@@ -19,7 +21,6 @@ interface CommentCardProps {
   onHeight: (id: string, height: number) => void;
 }
 
-const CONFIRM_MS = 3000;
 const QUOTE_MAX = 90;
 
 const CommentCard: React.FC<CommentCardProps> = ({
@@ -39,7 +40,7 @@ const CommentCard: React.FC<CommentCardProps> = ({
   const [note, setNote] = useState(highlight.note ?? '');
   const [linkedNoteId, setLinkedNoteId] = useState(highlight.linked_note_id);
   const [saving, setSaving] = useState(false);
-  const [armed, setArmed] = useState(false);
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!editing) {
@@ -71,10 +72,8 @@ const CommentCard: React.FC<CommentCardProps> = ({
   }, [pulseN]);
 
   useEffect(() => {
-    if (!armed) return;
-    const timer = setTimeout(() => setArmed(false), CONFIRM_MS);
-    return () => clearTimeout(timer);
-  }, [armed]);
+    if (!active || editing) setMenuAnchor(null);
+  }, [active, editing]);
 
   const save = async () => {
     setSaving(true);
@@ -118,16 +117,34 @@ const CommentCard: React.FC<CommentCardProps> = ({
         <span style={{ fontSize: 11, color: 'var(--fg-tertiary)' }}>{formatCommentTime(highlight.created_at)}</span>
         {active && !editing && (
           <div style={{ display: 'flex', gap: 2 }}>
-            <CardButton onClick={onStartEdit} icon title="Edit"><Pencil size={12} /></CardButton>
+            <CardButton onClick={onStartEdit} icon title="Edit"><Pencil size={12} strokeWidth={1.75} /></CardButton>
             <CardButton
-              onClick={() => (armed ? onDelete() : setArmed(true))}
+              onClick={(e) => setMenuAnchor(menuAnchor ? null : e.currentTarget)}
               icon
-              danger={armed}
-              title={armed ? 'Click again to delete' : 'Delete'}
+              title="More actions"
+              hasPopup
+              expanded={menuAnchor !== null}
             >
-              <Trash2 size={12} />
-              {armed && <span style={{ marginLeft: 4, fontSize: 11 }}>Delete?</span>}
+              <Ellipsis size={12} strokeWidth={1.75} />
             </CardButton>
+            {menuAnchor && (
+              <AnchoredMenu anchor={menuAnchor} onClose={() => setMenuAnchor(null)}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  autoFocus
+                  onClick={() => {
+                    setMenuAnchor(null);
+                    onDelete();
+                  }}
+                  className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
+                  style={{ color: 'var(--danger)' }}
+                >
+                  <Trash size={12} strokeWidth={1.75} />
+                  <span>Delete</span>
+                </button>
+              </AnchoredMenu>
+            )}
           </div>
         )}
       </div>
@@ -196,23 +213,36 @@ const CommentCard: React.FC<CommentCardProps> = ({
 };
 
 interface CardButtonProps {
-  onClick: () => void;
+  onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
   disabled?: boolean;
   primary?: boolean;
-  danger?: boolean;
   icon?: boolean;
   title?: string;
+  hasPopup?: boolean;
+  expanded?: boolean;
   children: React.ReactNode;
 }
 
-const CardButton: React.FC<CardButtonProps> = ({ onClick, disabled, primary, danger, icon, title, children }) => (
+const CardButton: React.FC<CardButtonProps> = ({
+  onClick,
+  disabled,
+  primary,
+  icon,
+  title,
+  hasPopup,
+  expanded,
+  children,
+}) => (
   <button
     type="button"
     title={title}
+    aria-label={icon ? title : undefined}
+    aria-haspopup={hasPopup ? 'menu' : undefined}
+    aria-expanded={hasPopup ? expanded : undefined}
     disabled={disabled}
     onClick={(e) => {
       e.stopPropagation();
-      onClick();
+      onClick(e);
     }}
     style={{
       display: 'inline-flex',
@@ -220,11 +250,11 @@ const CardButton: React.FC<CardButtonProps> = ({ onClick, disabled, primary, dan
       height: 24,
       padding: icon ? '0 6px' : '0 10px',
       fontSize: 12,
-      border: primary || danger ? 'none' : icon ? 'none' : '1px solid var(--border)',
+      border: primary || icon ? 'none' : '1px solid var(--border)',
       borderRadius: 4,
       cursor: disabled ? 'default' : 'pointer',
-      background: danger ? 'var(--danger)' : primary ? 'var(--accent)' : 'transparent',
-      color: danger || primary ? 'white' : 'var(--fg-secondary)',
+      background: primary ? 'var(--accent)' : 'transparent',
+      color: primary ? 'white' : 'var(--fg-secondary)',
       opacity: disabled ? 0.6 : 1,
     }}
   >

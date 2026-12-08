@@ -63,7 +63,8 @@ const AnchoredMenu: React.FC<AnchoredMenuProps> = ({ anchor, onClose, children }
         left: position?.left ?? 0,
         // Hidden until measured so it never flashes at the wrong spot.
         visibility: position ? 'visible' : 'hidden',
-        zIndex: 200,
+        // Above comment cards (1000) and hover toolbars (999), below toasts (10000).
+        zIndex: 1100,
         backgroundColor: 'var(--bg-secondary)',
         border: '1px solid var(--border)',
         minWidth: '120px',

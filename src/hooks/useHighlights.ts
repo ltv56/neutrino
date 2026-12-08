@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { highlightService } from '@/services';
 import type { Highlight, HighlightPosition } from '@/types';
 import { mergeLineRects } from '@/lib/highlightGeometry';
 import { DEFAULT_HIGHLIGHT_COLOR } from '@/constants/highlight';
 import { textNodeRects } from '@/components/pdf/selectionRects';
+import { useToast } from '@/contexts/ToastContext';
 import type { TextSelectionState } from './useTextSelection';
 import { useSessionsContext } from './sessions/useSessionsContext';
 
@@ -29,8 +30,11 @@ export function useHighlights({
   textSelection,
   clearTextSelection,
 }: UseHighlightsOptions) {
+  const toast = useToast();
   const { currentSession } = useSessionsContext();
   const sessionId = currentSession?.id;
+  const viewRef = useRef({ documentId, currentPage });
+  viewRef.current = { documentId, currentPage };
   const [highlights, setHighlights] = useState<Highlight[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -110,22 +114,69 @@ export function useHighlights({
     }
   }, [textSelection, documentId, canvasRef, currentScale, addHighlight, clearTextSelection]);
 
-  const deleteHighlight = useCallback(async (highlight: Highlight) => {
+  const restoreHighlight = useCallback(async (snapshot: Highlight) => {
     try {
-      if (await highlightService.delete(highlight.id)) {
-        setHighlights((prev) => prev.filter((h) => h.id !== highlight.id));
-        setActiveId((id) => (id === highlight.id ? null : id));
-        setEditingId((id) => (id === highlight.id ? null : id));
+      const kind = snapshot.metadata?.kind;
+      const recreated = await highlightService.create(
+        snapshot.document_id,
+        snapshot.page_number,
+        snapshot.position_data,
+        snapshot.content,
+        kind ? undefined : snapshot.metadata?.color || DEFAULT_HIGHLIGHT_COLOR,
+        kind,
+        snapshot.session_id ?? undefined
+      );
+      if (snapshot.note) {
+        await highlightService.updateNote(recreated.id, snapshot.note);
+        recreated.note = snapshot.note;
+      }
+      if (snapshot.linked_note_id) {
+        await highlightService.linkToNote(recreated.id, snapshot.linked_note_id);
+        recreated.linked_note_id = snapshot.linked_note_id;
+      }
+      if (
+        viewRef.current.documentId === snapshot.document_id &&
+        viewRef.current.currentPage === snapshot.page_number
+      ) {
+        setHighlights((prev) => [...prev, recreated]);
       }
     } catch (err) {
-      console.error('Failed to delete highlight:', err);
+      console.error('Failed to restore highlight:', err);
+      toast.error('Failed to undo highlight deletion');
     }
-  }, []);
+  }, [toast]);
+
+  const deleteHighlight = useCallback(
+    async (highlight: Highlight, options?: { undoable?: boolean }) => {
+      const undoable = options?.undoable ?? true;
+      try {
+        if (await highlightService.delete(highlight.id)) {
+          setHighlights((prev) => prev.filter((h) => h.id !== highlight.id));
+          setActiveId((id) => (id === highlight.id ? null : id));
+          setEditingId((id) => (id === highlight.id ? null : id));
+          if (undoable) {
+            let undone = false;
+            toast.info('Highlight deleted', 5000, {
+              label: 'Undo',
+              onClick: () => {
+                if (undone) return;
+                undone = true;
+                void restoreHighlight(highlight);
+              },
+            });
+          }
+        }
+      } catch (err) {
+        console.error('Failed to delete highlight:', err);
+      }
+    },
+    [toast, restoreHighlight]
+  );
 
   const saveNote = useCallback(async (highlight: Highlight, note: string, linkedNoteId: string | undefined) => {
     // A comment anchor without text or link has nothing to show, so it goes away
     if (highlight.metadata?.kind === 'comment' && !note && !linkedNoteId) {
-      await deleteHighlight(highlight);
+      await deleteHighlight(highlight, { undoable: false });
       return;
     }
     await highlightService.updateNote(highlight.id, note);
@@ -141,7 +192,7 @@ export function useHighlights({
   const cancelEdit = useCallback(async (highlight: Highlight) => {
     setEditingId(null);
     if (highlight.metadata?.kind === 'comment' && !highlight.note && !highlight.linked_note_id) {
-      await deleteHighlight(highlight);
+      await deleteHighlight(highlight, { undoable: false });
     }
   }, [deleteHighlight]);
 
