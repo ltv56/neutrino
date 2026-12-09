@@ -138,3 +138,79 @@ async fn cannot_delete_quick_notes_session() {
     let err = sessions.delete(quick.id).await;
     assert!(err.is_err());
 }
+
+async fn add_folder(pool: &SqlitePool, id: &str, name: &str, session_id: Option<&str>) {
+    sqlx::query("INSERT INTO folders (id, name, session_id, created_at, updated_at) VALUES (?, ?, ?, 'then', 'then')")
+        .bind(id)
+        .bind(name)
+        .bind(session_id)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+async fn put_in_folder(pool: &SqlitePool, note_id: &str, folder_id: &str) {
+    sqlx::query("UPDATE notes SET folder_id = ? WHERE id = ?")
+        .bind(folder_id)
+        .bind(note_id)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+async fn folder_row(pool: &SqlitePool, folder_id: &str) -> (Option<String>, String) {
+    sqlx::query_as("SELECT session_id, name FROM folders WHERE id = ?")
+        .bind(folder_id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+async fn folder_of(pool: &SqlitePool, note_id: &str) -> Option<String> {
+    sqlx::query_scalar("SELECT folder_id FROM notes WHERE id = ?")
+        .bind(note_id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn deleting_a_session_moves_its_folders_with_their_notes() {
+    let (pool, sessions) = setup().await;
+    let quick = sessions.create("Quick Notes".into(), None).await.unwrap().id.to_string();
+    let doomed = sessions.create("Old project".into(), None).await.unwrap();
+    let doomed_id = doomed.id.to_string();
+    add_folder(&pool, "f1", "Chapter 2", Some(&doomed_id)).await;
+    add_note(&pool, "n1", Some(&doomed_id)).await;
+    put_in_folder(&pool, "n1", "f1").await;
+
+    sessions.delete(doomed.id).await.unwrap();
+
+    assert_eq!(session_of(&pool, "n1").await, Some(quick.clone()));
+    assert_eq!(folder_of(&pool, "n1").await, Some("f1".to_string()));
+    assert_eq!(folder_row(&pool, "f1").await, (Some(quick), "Chapter 2".to_string()));
+}
+
+#[tokio::test]
+async fn adopted_folder_names_do_not_clash_with_quick_notes_folders() {
+    let (pool, sessions) = setup().await;
+    let quick = sessions.create("Quick Notes".into(), None).await.unwrap().id.to_string();
+    add_folder(&pool, "fq", "Chapter 2", Some(&quick)).await;
+    let doomed = sessions.create("Old project".into(), None).await.unwrap();
+    add_folder(&pool, "f1", "Chapter 2", Some(&doomed.id.to_string())).await;
+
+    sessions.delete(doomed.id).await.unwrap();
+
+    assert_eq!(folder_row(&pool, "f1").await, (Some(quick), "Chapter 2 (2)".to_string()));
+}
+
+#[tokio::test]
+async fn startup_adopts_folders_left_without_a_session() {
+    let (pool, sessions) = setup().await;
+    let quick = sessions.create("Quick Notes".into(), None).await.unwrap().id.to_string();
+    add_folder(&pool, "f1", "Stray", None).await;
+
+    sessions.adopt_orphan_notes().await.unwrap();
+
+    assert_eq!(folder_row(&pool, "f1").await.0, Some(quick));
+}
