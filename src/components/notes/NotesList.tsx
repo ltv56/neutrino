@@ -55,12 +55,14 @@ export const NotesList: React.FC<NotesListProps> = ({
     folderName: string;
   }>({ isOpen: false, folderId: '', folderName: '' });
 
+  const cancellingFolderRef = useRef(false);
+
   const loadNotes = useCallback(async () => {
     setIsLoading(true);
     try {
       const [notesResult, foldersResult] = await Promise.all([
         noteService.getAll(sessionId),
-        folderService.getAll()
+        folderService.getAll(sessionId)
       ]);
       setNotes(notesResult);
       setFolders(foldersResult);
@@ -143,6 +145,10 @@ export const NotesList: React.FC<NotesListProps> = ({
   };
 
   const handleCreateFolder = async () => {
+    if (cancellingFolderRef.current) {
+      cancellingFolderRef.current = false;
+      return;
+    }
     if (!newFolderName.trim()) {
       setIsCreatingFolder(false);
       setNewFolderName('');
@@ -150,7 +156,7 @@ export const NotesList: React.FC<NotesListProps> = ({
     }
 
     try {
-      await folderService.create(newFolderName.trim());
+      await folderService.create(newFolderName.trim(), null, sessionId ?? null);
       setNewFolderName('');
       setIsCreatingFolder(false);
       loadNotes();
@@ -163,6 +169,7 @@ export const NotesList: React.FC<NotesListProps> = ({
   };
 
   const handleCancelCreateFolder = () => {
+    cancellingFolderRef.current = true;
     setIsCreatingFolder(false);
     setNewFolderName('');
   };

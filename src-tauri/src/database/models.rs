@@ -108,6 +108,7 @@ pub struct Folder {
     pub id: Uuid,
     pub name: String,
     pub parent_folder_id: Option<Uuid>,
+    pub session_id: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
