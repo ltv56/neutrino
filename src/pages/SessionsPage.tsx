@@ -13,7 +13,7 @@ const SessionsPage: React.FC = () => {
   const [editingSession, setEditingSession] = useState<ResearchSession | null>(null);
 
   return (
-    <div className="h-full flex flex-col overflow-hidden" style={{ backgroundColor: 'var(--bg-primary)' }}>
+    <div className="h-full flex flex-col overflow-hidden">
       {/* Header matching LibraryTab */}
       <div
         className="shrink-0 px-5 py-3 flex flex-wrap items-center justify-between gap-2.5"
