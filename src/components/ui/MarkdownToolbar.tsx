@@ -1,5 +1,13 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import type { EditorView } from '@codemirror/view';
+import type { StateCommand } from '@codemirror/state';
+import {
+  toggleMarkup,
+  wrapLink,
+  applyHeadingLevel,
+  applyLinePrefix,
+} from './markdown-editor/config/formatKeymap';
 import {
   Bold,
   Italic,
@@ -21,6 +29,7 @@ import Tooltip from '../common/Tooltip';
 
 interface MarkdownToolbarProps {
   onInsert: (text: string, offset?: number) => void;
+  editorViewRef?: React.RefObject<EditorView | null>;
 }
 
 const HEADING_OPTIONS = [
@@ -33,7 +42,7 @@ const HEADING_OPTIONS = [
   { label: 'Body', value: '', prefix: '', level: 0 },
 ];
 
-export const MarkdownToolbar: React.FC<MarkdownToolbarProps> = ({ onInsert }) => {
+export const MarkdownToolbar: React.FC<MarkdownToolbarProps> = ({ onInsert, editorViewRef }) => {
   const [showHeadingMenu, setShowHeadingMenu] = useState(false);
   const [showListMenu, setShowListMenu] = useState(false);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
@@ -131,29 +140,39 @@ export const MarkdownToolbar: React.FC<MarkdownToolbarProps> = ({ onInsert }) =>
     };
   }, []);
 
+  const runEditorCommand = (cmd: StateCommand, fallback: () => void) => {
+    const view = editorViewRef?.current;
+    if (view) {
+      cmd({ state: view.state, dispatch: view.dispatch });
+      view.focus();
+      return;
+    }
+    fallback();
+  };
+
   const handleHeading = (level: number, prefix: string) => {
-    onInsert(prefix);
+    runEditorCommand(applyHeadingLevel(level), () => onInsert(prefix));
     setShowHeadingMenu(false);
   };
 
   const handleBold = () => {
-    onInsert('****', -2);
+    runEditorCommand(toggleMarkup('**'), () => onInsert('****', -2));
   };
 
   const handleItalic = () => {
-    onInsert('**', -1);
+    runEditorCommand(toggleMarkup('*'), () => onInsert('**', -1));
   };
 
   const handleStrikethrough = () => {
-    onInsert('~~~~', -2);
+    runEditorCommand(toggleMarkup('~~'), () => onInsert('~~~~', -2));
   };
 
   const handleInlineCode = () => {
-    onInsert('``', -1);
+    runEditorCommand(toggleMarkup('`'), () => onInsert('``', -1));
   };
 
   const handleLink = () => {
-    onInsert('[]()', -3);
+    runEditorCommand(wrapLink, () => onInsert('[]()', -3));
   };
 
   const handleImage = () => {
@@ -161,22 +180,22 @@ export const MarkdownToolbar: React.FC<MarkdownToolbarProps> = ({ onInsert }) =>
   };
 
   const handleBulletList = () => {
-    onInsert('- ');
+    runEditorCommand(applyLinePrefix('bullet'), () => onInsert('- '));
     setShowListMenu(false);
   };
 
   const handleNumberedList = () => {
-    onInsert('1. ');
+    runEditorCommand(applyLinePrefix('ordered'), () => onInsert('1. '));
     setShowListMenu(false);
   };
 
   const handleTaskList = () => {
-    onInsert('- [ ] ');
+    runEditorCommand(applyLinePrefix('task'), () => onInsert('- [ ] '));
     setShowListMenu(false);
   };
 
   const handleBlockquote = () => {
-    onInsert('> ');
+    runEditorCommand(applyLinePrefix('quote'), () => onInsert('> '));
   };
 
   const handleCodeBlock = () => {

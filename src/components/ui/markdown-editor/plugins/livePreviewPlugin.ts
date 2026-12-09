@@ -23,7 +23,9 @@ export const livePreviewPlugin = ViewPlugin.fromClass(
 
     buildDecorations(view: EditorView): DecorationSet {
       const decorations = [];
-      const cursorPos = view.state.selection.main.head;
+      const sel = view.state.selection.main;
+      const cursorPos = sel.head;
+      const isRangeSelection = sel.from !== sel.to;
       const doc = view.state.doc;
 
       // Check if in reading mode (parent has reading-mode class)
@@ -160,8 +162,13 @@ export const livePreviewPlugin = ViewPlugin.fromClass(
             }
           }
 
-          // Skip other elements if cursor is in them (show raw syntax) - unless in reading mode
-          if (cursorInNode && !isReadingMode) {
+          // Skip other elements if a collapsed cursor is inside them (show raw syntax) - unless in reading mode.
+          // When a non-empty range is selected (e.g. clicking Bold/Italic on the bubble), keep inline marks hidden so styling renders immediately.
+          const isInlineStyleNode =
+            node.name === 'StrongEmphasis' ||
+            node.name === 'Emphasis' ||
+            node.name === 'Strikethrough';
+          if (cursorInNode && !isReadingMode && !(isRangeSelection && isInlineStyleNode)) {
             // Only skip elements that should show raw markdown
             // Keep styling for: headings, code blocks, inline code, blockquotes
             if (node.name !== 'ATXHeading1' && node.name !== 'ATXHeading2' &&

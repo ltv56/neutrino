@@ -491,7 +491,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               className="mx-8 mt-2 overflow-hidden rounded-md"
               style={{ backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border)' }}
             >
-              <MarkdownToolbar onInsert={handleInsert} />
+              <MarkdownToolbar onInsert={handleInsert} editorViewRef={editorViewRef} />
             </div>
           )}
 
