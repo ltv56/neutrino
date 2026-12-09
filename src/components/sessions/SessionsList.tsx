@@ -184,7 +184,7 @@ export const SessionsList: React.FC<SessionsListProps> = ({
                 <td className="py-2 px-3 text-xs tabular-nums" style={{ color: 'var(--fg-secondary)' }}>
                   {c ? c.notes : '—'}
                 </td>
-                <td className="py-2 px-3 text-xs tabular-nums" style={{ color: 'var(--fg-tertiary)' }}>
+                <td className="py-2 px-3 text-xs tabular-nums whitespace-nowrap" style={{ color: 'var(--fg-tertiary)' }}>
                   {formatUpdated(session.updated_at)}
                 </td>
                 {showActions && onEditSession && (
