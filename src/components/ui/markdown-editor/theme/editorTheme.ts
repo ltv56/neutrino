@@ -53,7 +53,10 @@ export const markdownTheme = EditorView.theme({
   },
 
   '.cm-line': {
-    lineHeight: '1.7',
+    // Keep lineHeight tight so the caret matches text height; padding preserves reading rhythm.
+    lineHeight: '1.42',
+    paddingTop: '2px',
+    paddingBottom: '2px',
     color: 'var(--fg-primary)',
   },
   '.cm-cursor': {

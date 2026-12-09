@@ -243,7 +243,7 @@ const LibraryTab: React.FC = () => {
           <table className="w-full border-collapse text-left">
             <thead>
               <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                <th className="py-2 pr-4 font-medium">
+                <th className="py-2 pl-2 pr-4 font-medium">
                   <button type="button" className={thButton} onClick={() => toggleSort('title')}>
                     Title {sortIndicator('title')}
                   </button>
@@ -265,7 +265,7 @@ const LibraryTab: React.FC = () => {
                     Updated {sortIndicator('updated')}
                   </button>
                 </th>
-                <th className="py-2 pl-2 w-10" aria-label="Actions" />
+                <th className="py-2 pl-2 pr-2 w-10" aria-label="Actions" />
               </tr>
             </thead>
             <tbody>
@@ -278,7 +278,7 @@ const LibraryTab: React.FC = () => {
                     className="group cursor-pointer transition-colors hover:bg-[var(--bg-secondary)]"
                     style={{ borderBottom: '1px solid var(--border-light)' }}
                   >
-                    <td className="py-2 pr-4">
+                    <td className="py-2 pl-2 pr-4">
                       <div className="flex items-center gap-2 min-w-0">
                         <BookOpen size={14} strokeWidth={1.75} className="shrink-0" style={{ color: 'var(--fg-tertiary)' }} />
                         <span className="text-[13px] truncate" style={{ color: 'var(--fg-primary)' }}>
@@ -314,7 +314,7 @@ const LibraryTab: React.FC = () => {
                     <td className="py-2 px-3 text-xs tabular-nums" style={{ color: 'var(--fg-tertiary)' }}>
                       {formatUpdated(doc.updated_at)}
                     </td>
-                    <td className="py-2 pl-2 text-right" onClick={(e) => e.stopPropagation()}>
+                    <td className="py-2 pl-2 pr-2 text-right" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
                         aria-label={`Actions for ${doc.title}`}
@@ -347,10 +347,10 @@ const LibraryTab: React.FC = () => {
               setMenuState(null);
               openDocument(target);
             }}
-            className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
+            className={`w-full px-2.5 py-1.5 rounded-md text-left text-[13px] font-normal hover:bg-[var(--bg-tertiary)] flex items-center gap-2.5 whitespace-nowrap transition-colors ${FOCUS_RING_CLASS}`}
             style={{ color: 'var(--fg-primary)' }}
           >
-            <BookOpen size={13} strokeWidth={1.75} />
+            <BookOpen size={14} strokeWidth={1.65} style={{ color: 'var(--fg-secondary)' }} />
             <span>Open</span>
           </button>
           {currentSession && (
@@ -362,22 +362,23 @@ const LibraryTab: React.FC = () => {
                 setMenuState(null);
                 void handleToggleSession(target);
               }}
-              className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
+              className={`w-full px-2.5 py-1.5 rounded-md text-left text-[13px] font-normal hover:bg-[var(--bg-tertiary)] flex items-center gap-2.5 whitespace-nowrap transition-colors ${FOCUS_RING_CLASS}`}
               style={{ color: 'var(--fg-primary)' }}
             >
               {sessionDocIds.has(menuState.doc.id) ? (
                 <>
-                  <X size={13} strokeWidth={1.75} />
+                  <X size={14} strokeWidth={1.65} style={{ color: 'var(--fg-secondary)' }} />
                   <span>Remove from session</span>
                 </>
               ) : (
                 <>
-                  <Plus size={13} strokeWidth={1.75} />
+                  <Plus size={14} strokeWidth={1.65} style={{ color: 'var(--fg-secondary)' }} />
                   <span>Add to session</span>
                 </>
               )}
             </button>
           )}
+          <div className="my-1" style={{ borderTop: '1px solid var(--border-light)' }} />
           <button
             type="button"
             role="menuitem"
@@ -386,10 +387,10 @@ const LibraryTab: React.FC = () => {
               setMenuState(null);
               setConfirmDelete(target);
             }}
-            className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
+            className={`w-full px-2.5 py-1.5 rounded-md text-left text-[13px] font-normal hover:bg-[var(--danger-bg)] flex items-center gap-2.5 whitespace-nowrap transition-colors ${FOCUS_RING_CLASS}`}
             style={{ color: 'var(--danger)' }}
           >
-            <Trash size={13} strokeWidth={1.75} />
+            <Trash size={14} strokeWidth={1.65} />
             <span>Delete from library</span>
           </button>
         </AnchoredMenu>

@@ -71,6 +71,7 @@ async fn toggle_floating_note(app: tauri::AppHandle) -> Result<(), String> {
                 let _ = app.emit("floating-note-context", context);
             }
 
+            let _ = window.unminimize();
             window.show().map_err(|e| e.to_string())?;
             window.set_focus().map_err(|e| e.to_string())?;
         }
@@ -94,6 +95,7 @@ async fn toggle_floating_note(app: tauri::AppHandle) -> Result<(), String> {
         .resizable(true)
         .decorations(false)
         .visible(false)
+        .center()
         .always_on_top(true)
         .build()
         .map_err(|e| e.to_string())?;
@@ -212,6 +214,20 @@ pub fn run() {
 
                     // Only respond to key press, not release
                     if event.state == ShortcutState::Pressed {
+                        // Guard against Windows OS key-repeat firing show/hide twice in one press.
+                        use std::sync::atomic::{AtomicU64, Ordering};
+                        use std::time::{SystemTime, UNIX_EPOCH};
+                        static LAST_PRESS_MS: AtomicU64 = AtomicU64::new(0);
+                        let now_ms = SystemTime::now()
+                            .duration_since(UNIX_EPOCH)
+                            .map(|d| d.as_millis() as u64)
+                            .unwrap_or(0);
+                        let prev_ms = LAST_PRESS_MS.load(Ordering::Relaxed);
+                        if now_ms.saturating_sub(prev_ms) < 300 {
+                            return;
+                        }
+                        LAST_PRESS_MS.store(now_ms, Ordering::Relaxed);
+
                         // Check which shortcut was pressed
                         let is_main_window_shortcut = shortcut.matches(Modifiers::CONTROL | Modifiers::ALT, Code::KeyN);
                         let is_floating_note_shortcut = shortcut.matches(Modifiers::CONTROL | Modifiers::SHIFT, Code::KeyF);

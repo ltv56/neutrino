@@ -137,7 +137,7 @@ export const SessionsList: React.FC<SessionsListProps> = ({
                 className="group cursor-pointer transition-colors hover:bg-[var(--bg-secondary)]"
                 style={{ borderBottom: '1px solid var(--border-light)' }}
               >
-                <td className="py-2 pr-4">
+                <td className="py-2 pl-2 pr-4">
                   <div className="flex items-center gap-2 min-w-0">
                     <span
                       aria-hidden="true"
@@ -178,7 +178,7 @@ export const SessionsList: React.FC<SessionsListProps> = ({
                   {formatUpdated(session.updated_at)}
                 </td>
                 {showActions && onEditSession && (
-                  <td className="py-2 pl-2 text-right" onClick={(e) => e.stopPropagation()}>
+                  <td className="py-2 pl-2 pr-2 text-right" onClick={(e) => e.stopPropagation()}>
                     <button
                       type="button"
                       aria-label={`Actions for ${session.title}`}
@@ -211,10 +211,10 @@ export const SessionsList: React.FC<SessionsListProps> = ({
                 setMenuState(null);
                 handleSelect(target);
               }}
-              className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
+              className={`w-full px-2.5 py-1.5 rounded-md text-left text-[13px] font-normal hover:bg-[var(--bg-tertiary)] flex items-center gap-2.5 whitespace-nowrap transition-colors ${FOCUS_RING_CLASS}`}
               style={{ color: 'var(--fg-primary)' }}
             >
-              <Check size={13} strokeWidth={1.75} />
+              <Check size={14} strokeWidth={1.65} style={{ color: 'var(--fg-secondary)' }} />
               <span>Switch to session</span>
             </button>
           )}
@@ -227,12 +227,13 @@ export const SessionsList: React.FC<SessionsListProps> = ({
               setMenuState(null);
               onEditSession?.(target);
             }}
-            className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
+            className={`w-full px-2.5 py-1.5 rounded-md text-left text-[13px] font-normal hover:bg-[var(--bg-tertiary)] flex items-center gap-2.5 whitespace-nowrap transition-colors ${FOCUS_RING_CLASS}`}
             style={{ color: 'var(--fg-primary)' }}
           >
-            <Pencil size={13} strokeWidth={1.75} />
+            <Pencil size={14} strokeWidth={1.65} style={{ color: 'var(--fg-secondary)' }} />
             <span>Edit</span>
           </button>
+          <div className="my-1" style={{ borderTop: '1px solid var(--border-light)' }} />
           <button
             type="button"
             role="menuitem"
@@ -241,10 +242,10 @@ export const SessionsList: React.FC<SessionsListProps> = ({
               setMenuState(null);
               handleDelete(id);
             }}
-            className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
+            className={`w-full px-2.5 py-1.5 rounded-md text-left text-[13px] font-normal hover:bg-[var(--danger-bg)] flex items-center gap-2.5 whitespace-nowrap transition-colors ${FOCUS_RING_CLASS}`}
             style={{ color: 'var(--danger)' }}
           >
-            <Trash size={13} strokeWidth={1.75} />
+            <Trash size={14} strokeWidth={1.65} />
             <span>Delete</span>
           </button>
         </AnchoredMenu>

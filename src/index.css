@@ -37,7 +37,7 @@
 
   --success: #4da860;
   --status-glyph: #202020;
-  --danger: #dc2626;
+  --danger: #ef4444;
   --danger-bg: rgba(220, 38, 38, 0.1);
   --danger-ring: rgba(220, 38, 38, 0.2);
 
@@ -84,6 +84,7 @@
   /* the dark-theme amber and green are too pale on a light background */
   --success: #1a7f37;
   --status-glyph: #ffffff;
+  --danger: #dc2626;
   --warning: #b45309;
 
   /* Glassmorphism */
@@ -520,6 +521,11 @@
 @keyframes toastIn {
   from { opacity: 0; transform: translateY(6px) scale(0.98); }
   to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes smartCaptureCountdown {
+  from { width: 100%; }
+  to { width: 0%; }
 }
 
 .drop-overlay-enter,

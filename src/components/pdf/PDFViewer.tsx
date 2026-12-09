@@ -160,6 +160,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
     setIsTextLayerReady(false);
   }, [currentPage]);
 
+  const hasPageComments = highlights.some((h) => h.id === editingId || hasComment(h));
+
   // PDF Cache
   const { getDocument: getCachedDocument, setDocument: cacheDocument, getPage: getCachedPage, setPage: cachePage } = usePDFCache();
 
@@ -197,8 +199,9 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
     const verticalPadding = 32; // Top + bottom padding (p-4 = 16px each)
     const availableHeight = containerHeight - verticalPadding;
     const scaleToFitHeight = availableHeight / baseViewport.height;
-    // Wide viewers keep room for the comment column (plus outer + page wrapper padding = 64px)
-    const reserveColumn = commentsOpen && (containerWidth >= COMMENT_COLUMN_MIN_CONTAINER || fitColumn);
+    // Wide viewers keep room for the comment column only when the page has comments to show.
+    const reserveColumn =
+      commentsOpen && hasPageComments && (containerWidth >= COMMENT_COLUMN_MIN_CONTAINER || fitColumn);
     const columnReserve = reserveColumn ? COMMENT_COLUMN_WIDTH : 0;
     const scaleToFitWidth = (containerWidth - 64 - columnReserve) / baseViewport.width;
 
@@ -299,7 +302,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
         console.error('Render error:', err);
       }
     }
-  }, [zoomMode, manualZoom, commentsOpen, fitColumn, documentId, getCachedPage, cachePage]);
+  }, [zoomMode, manualZoom, commentsOpen, hasPageComments, fitColumn, documentId, getCachedPage, cachePage]);
 
   // The backend knows which port it bound; probing could reach another running instance
   const getServerPort = useCallback(async (): Promise<number | null> => {
@@ -632,7 +635,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
 
   // +1: a page fitted next to the column can come out a fraction of a pixel too wide
   const wide = containerWidth + 1 >= canvasDimensions.width + 64 + COMMENT_COLUMN_WIDTH;
-  const showColumn = commentsOpen && wide;
+  const showColumn = commentsOpen && hasPageComments && wide;
   // A card shows on its own when it is the active (or edited) one, even with the column closed
   const activeCardVisible = highlights.some(
     (h) => h.id === editingId || (h.id === activeId && hasComment(h))

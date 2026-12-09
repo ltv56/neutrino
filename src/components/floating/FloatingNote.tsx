@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { Clipboard, Code2, Folder, Link2, X } from 'lucide-react';
 import { sessionService } from '@/services/sessions';
 import { noteService } from '@/services/notes';
 import { draftStorage, type Draft } from '@/services/draftStorage';
@@ -9,7 +10,7 @@ import { RecentDraftsDropdown } from './RecentDraftsDropdown';
 import { useAutoSaveDraft } from '@/hooks/useAutoSaveDraft';
 import { useEditorInsert } from '@/hooks/useEditorInsert';
 import { listen } from '@tauri-apps/api/event';
-import { smartCaptureService, type WindowContext } from '@/services/smartCapture';
+import type { WindowContext } from '@/services/smartCapture';
 
 interface ClipboardContent {
   content: string;
@@ -137,14 +138,6 @@ export const FloatingNote: React.FC = () => {
       formattedContent = `\`\`\`\n${clipboardText}\n\`\`\``;
     } else if (contentType === 'Url') {
       formattedContent = `[${clipboardText}](${clipboardText})`;
-    }
-
-    // Add context as metadata if available
-    if (latestClipboard.context) {
-      const { app_name, window_title } = latestClipboard.context;
-      const tags = smartCaptureService.generateTags(latestClipboard.context);
-      const contextLine = `\n> Captured from **${app_name}** - ${window_title}${tags.length > 0 ? ' ' + tags.join(' ') : ''}\n\n`;
-      formattedContent = contextLine + formattedContent;
     }
 
     // Insert at cursor or append
@@ -356,7 +349,7 @@ export const FloatingNote: React.FC = () => {
               <div
                 className="absolute top-0 left-0 right-0 overflow-hidden"
                 style={{
-                  backgroundColor: 'var(--bg-tertiary)',
+                  backgroundColor: 'var(--border-light)',
                   height: '2px',
                 }}
               >
@@ -364,53 +357,64 @@ export const FloatingNote: React.FC = () => {
                   key={latestClipboard?.timestamp}
                   className="h-full"
                   style={{
-                    backgroundColor: 'var(--fg-tertiary)',
+                    backgroundColor: 'var(--accent-glyph)',
+                    opacity: 0.75,
                     animation: 'shrinkProgress 5s linear forwards',
                     width: '100%',
                   }}
                 />
               </div>
 
-              <div className="flex items-center gap-2 px-3 py-1.5 relative">
-                <span className="shrink-0" style={{ fontSize: '16px' }}>
-                  {latestClipboard.content_type === 'Code' && '💻'}
-                  {latestClipboard.content_type === 'Url' && '🔗'}
-                  {latestClipboard.content_type === 'Text' && '📝'}
-                  {latestClipboard.content_type === 'FilePath' && '📁'}
+              <div className="flex items-center gap-2.5 px-3 py-2 relative">
+                <span
+                  className="w-7 h-7 rounded-md flex items-center justify-center shrink-0"
+                  style={{
+                    backgroundColor: 'var(--bg-tertiary)',
+                    color: 'var(--fg-secondary)',
+                  }}
+                >
+                  {latestClipboard.content_type === 'Code' && <Code2 size={14} strokeWidth={1.75} />}
+                  {latestClipboard.content_type === 'Url' && <Link2 size={14} strokeWidth={1.75} />}
+                  {latestClipboard.content_type === 'FilePath' && <Folder size={14} strokeWidth={1.75} />}
+                  {(latestClipboard.content_type === 'Text' || latestClipboard.content_type === 'Unknown') && (
+                    <Clipboard size={14} strokeWidth={1.75} />
+                  )}
                 </span>
                 <div className="flex-1 min-w-0">
-                  <div className="font-semibold truncate" style={{ color: 'var(--fg-primary)', fontSize: '11px', fontWeight: 400 }}>
+                  <div className="truncate text-[11px]" style={{ color: 'var(--fg-secondary)' }}>
                     {latestClipboard.context ? (
-                      <>Copied from <strong style={{ color: 'var(--fg-primary)' }}>{latestClipboard.context.app_name}</strong></>
+                      <>
+                        Copied from{' '}
+                        <span className="font-medium" style={{ color: 'var(--fg-primary)' }}>
+                          {latestClipboard.context.app_name.replace(/\.exe$/i, '')}
+                        </span>
+                      </>
                     ) : (
                       'New clipboard content'
                     )}
                   </div>
-                  <div className="truncate" style={{ color: 'var(--fg-secondary)', opacity: 0.8, fontSize: '11px', fontWeight: 400 }}>
-                    {latestClipboard.content.substring(0, 50)}
-                    {latestClipboard.content.length > 50 && '...'}
+                  <div className="truncate text-[11px] mt-0.5" style={{ color: 'var(--fg-tertiary)' }}>
+                    {latestClipboard.content.substring(0, 60)}
+                    {latestClipboard.content.length > 60 && '…'}
                   </div>
                 </div>
                 <button
+                  type="button"
                   onClick={handleInsertClipboard}
-                  className="px-3 py-1.5 font-semibold rounded transition-all hover:scale-105 hover:brightness-110 shrink-0"
-                  style={{
-                    backgroundColor: 'var(--accent)',
-                    color: 'white',
-                    boxShadow: '0 1px 3px rgba(0, 0, 0, 0.2)',
-                    fontSize: '11.5px',
-                  }}
+                  className="h-6 px-2.5 rounded-md text-[11px] font-medium transition-colors bg-[var(--bg-tertiary)] border border-[var(--border)] hover:bg-[var(--bg-active)] shrink-0"
+                  style={{ color: 'var(--fg-primary)' }}
                 >
                   Insert
                 </button>
                 <button
+                  type="button"
                   aria-label="Dismiss"
                   onClick={dismissBanner}
-                  className="p-1 text-sm rounded transition-all hover:bg-[var(--bg-active)] shrink-0"
-                  style={{ color: 'var(--fg-secondary)' }}
+                  className="w-6 h-6 rounded-md flex items-center justify-center transition-colors hover:bg-[var(--bg-active)] shrink-0"
+                  style={{ color: 'var(--fg-tertiary)' }}
                   title="Dismiss"
                 >
-                  ✕
+                  <X size={13} strokeWidth={1.75} />
                 </button>
               </div>
 

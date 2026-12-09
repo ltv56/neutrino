@@ -56,7 +56,7 @@ const AnchoredMenu: React.FC<AnchoredMenuProps> = ({ anchor, onClose, children }
       ref={menuRef}
       role="menu"
       data-sidebar-menu="true"
-      className={`py-1 rounded-md shadow-lg ${position ? 'motion-popover' : ''}`}
+      className={`p-1 rounded-lg ${position ? 'motion-popover' : ''}`}
       style={{
         position: 'fixed',
         top: position?.top ?? 0,
@@ -67,7 +67,8 @@ const AnchoredMenu: React.FC<AnchoredMenuProps> = ({ anchor, onClose, children }
         zIndex: 1100,
         backgroundColor: 'var(--bg-secondary)',
         border: '1px solid var(--border)',
-        minWidth: '120px',
+        boxShadow: '0 10px 28px rgba(0, 0, 0, 0.36)',
+        minWidth: '176px',
       }}
       onClick={(e) => e.stopPropagation()}
     >

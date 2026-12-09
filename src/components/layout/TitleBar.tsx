@@ -1,16 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { PanelLeft, PanelLeftClose } from 'lucide-react';
+import { PanelLeft, PanelLeftClose, Settings } from 'lucide-react';
 import { useTitleBarDrag, useSessionsContext } from '@/hooks';
 import { SEARCH_CONTEXTS, DEFAULT_SEARCH_CONTEXT } from '@/constants/routes';
 import WindowControls from './titlebar/WindowControls';
+import ThemeToggle from './titlebar/ThemeToggle';
 import SearchBar from './titlebar/SearchBar';
 import NavigationButtons from './titlebar/NavigationButtons';
 import Divider from '@/components/common/Divider';
 import Tooltip from '@/components/common/Tooltip';
 import SessionSelector from '@/components/sessions/SessionSelector';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
-import { Menu } from 'lucide-react';
+import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 interface TitleBarProps {
   sidebarMode?: 'floating' | 'pinned';
   onToggleSidebarPin?: () => void;
@@ -28,6 +29,51 @@ const TitleBar: React.FC<TitleBarProps> = ({
   const [isMaximized, setIsMaximized] = useState(false);
   const [showCloseDialog, setShowCloseDialog] = useState(false);
   const [closePreference, setClosePreference] = useState<'minimize' | 'exit' | null>(null);
+  const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
+    const saved = localStorage.getItem('neutrino-theme');
+    if (saved === 'light') return false;
+    if (saved === 'dark') return true;
+    return document.documentElement.getAttribute('data-theme') !== 'light';
+  });
+
+  useEffect(() => {
+    const applySaved = (saved: string | null) => {
+      const dark = saved !== 'light';
+      setIsDarkMode(dark);
+      if (dark) {
+        document.documentElement.removeAttribute('data-theme');
+      } else {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+    };
+    applySaved(localStorage.getItem('neutrino-theme'));
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'neutrino-theme') applySaved(e.newValue);
+    };
+    const onThemeEvent = () => {
+      setIsDarkMode(document.documentElement.getAttribute('data-theme') !== 'light');
+    };
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('neutrino:theme-changed', onThemeEvent);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('neutrino:theme-changed', onThemeEvent);
+    };
+  }, []);
+
+  const handleToggleTheme = () => {
+    const nextDark = !isDarkMode;
+    setIsDarkMode(nextDark);
+    if (nextDark) {
+      document.documentElement.removeAttribute('data-theme');
+      localStorage.setItem('neutrino-theme', 'dark');
+    } else {
+      document.documentElement.setAttribute('data-theme', 'light');
+      localStorage.setItem('neutrino-theme', 'light');
+    }
+    window.dispatchEvent(new Event('neutrino:theme-changed'));
+  };
 
   // Get search context based on current route
   const searchContext = SEARCH_CONTEXTS[location.pathname] || DEFAULT_SEARCH_CONTEXT;
@@ -175,17 +221,23 @@ const TitleBar: React.FC<TitleBarProps> = ({
         />
       </div>
 
-      <Tooltip content="Menu" placement='bottom-left'>
-        <button
-          aria-label="Menu"
-          className="p-1 rounded hover:bg-[var(--bg-active)] transition-colors"
-          data-no-drag
-        >
-          <Menu size={20} style={{ color: 'var(--fg-secondary)' }} />
-        </button>
-      </Tooltip>
-      
-      {/* Right side - Window controls */}
+      {/* Right side - Theme, Settings, Window controls */}
+      <div className="flex items-center gap-1" data-no-drag>
+        <ThemeToggle isDarkMode={isDarkMode} onToggleTheme={handleToggleTheme} />
+        <Tooltip content="Settings (Ctrl+,)" placement="bottom-left">
+          <button
+            type="button"
+            aria-label="Settings"
+            onClick={() => window.dispatchEvent(new Event('workspace:open-settings'))}
+            className={`flex h-7 w-7 items-center justify-center rounded-md text-[var(--fg-secondary)] transition-colors hover:bg-[var(--bg-tertiary)] hover:text-[var(--fg-primary)] ${FOCUS_RING_CLASS}`}
+          >
+            <Settings size={15} strokeWidth={1.75} />
+          </button>
+        </Tooltip>
+        <Divider height="16px" margin="0 4px" />
+      </div>
+
+      {/* Window controls */}
       <WindowControls
         isMaximized={isMaximized}
         onMinimize={handleMinimize}
