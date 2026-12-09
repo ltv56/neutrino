@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { StatusIcon } from '@/components/ui/StatusIcon';
 import { listen } from '@tauri-apps/api/event';
+import { useNoteRenameLinks } from '@/hooks/useNoteRenameLinks';
+import { useClipboardCapture } from '@/hooks/useClipboardCapture';
+import { formatClipboardForNote, appendToNote } from '@/lib/clipboardInsert';
 import { noteService, noteLinkService } from '@/services';
 import { useToast } from '@/contexts/ToastContext';
 import { MarkdownEditor } from '@/components/ui/MarkdownEditor';
@@ -11,10 +14,8 @@ import { useLinkCount } from '@/hooks/useLinkCount';
 import NoteHeader from './NoteHeader';
 import SmartCaptureCard from '@/components/smartcapture/SmartCaptureCard';
 import BacklinksSlidePanel from '@/components/links/BacklinksSlidePanel';
-import type { ClipboardContent } from '@/types';
 import './markdown.css';
 import { log } from '../../lib/logger';
-import { planRenameRewrites, type RenameRewrite } from '@/lib/wikilinkRename';
 
 // Global tracker for auto-focused notes (shared across all NoteEditor instances)
 const autoFocusedNotes = new Set<string>();
@@ -48,16 +49,19 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [isBacklinksPanelOpen, setIsBacklinksPanelOpen] = useState(false);
   const [canDockLinks, setCanDockLinks] = useState(true);
 
-  // Smart capture state
-  const [latestClipboard, setLatestClipboard] = useState<ClipboardContent | null>(null);
-  const [showSmartCapture, setShowSmartCapture] = useState(false);
-  const [captureCardDismissing, setCaptureCardDismissing] = useState(false);
+  const {
+    latestClipboard,
+    showSmartCapture,
+    captureCardDismissing,
+    dismissSmartCapture,
+    cancelDismissTimer,
+    restartDismissTimer,
+  } = useClipboardCapture();
 
   // Refs
   const rootRef = useRef<HTMLDivElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const noteCreatedAtRef = useRef<string | null>(null);
   const prevLinksRef = useRef<string>('[]'); // Track previous links as JSON string
   // Links in a freshly loaded note may not be in the DB yet, so the first save always announces them.
@@ -70,6 +74,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   // Toolbar preference (global, persisted in localStorage)
   const { showToolbar, toggleToolbar } = useToolbarPreference();
   const linkCount = useLinkCount(currentNoteId);
+
+  const { committedTitleRef, noteSessionIdRef, pendingRenameTitleRef, rewriteLinksForRename } = useNoteRenameLinks();
 
   const loadNote = useCallback(async () => {
     if (!noteId) return;
@@ -119,7 +125,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     } finally {
       setIsLoading(false);
     }
-  }, [noteId]);
+  }, [noteId, committedTitleRef, noteSessionIdRef, pendingRenameTitleRef]);
 
   // Load note on mount
   useEffect(() => {
@@ -185,54 +191,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   }, [currentNoteId]);
 
   const pendingSaveRef = useRef<{ noteId: string; title: string; content: string } | null>(null);
-
-  // Title that links in other notes point to; it moves only when a rename is committed (blur/Enter).
-  const committedTitleRef = useRef('');
-  const noteSessionIdRef = useRef<string | null>(null);
-  // Title a blur/Enter committed before its save landed; an older in-flight save must not consume it.
-  const pendingRenameTitleRef = useRef<string | null>(null);
-
-  const applyLinkRewrites = useCallback(async (items: RenameRewrite[], sourceNoteId: string) => {
-    for (const item of items) {
-      await noteService.update(item.id, item.title, item.newContent);
-      await noteLinkService.syncLinks(item.id, noteLinkService.parseLinks(item.newContent));
-      window.dispatchEvent(new CustomEvent('note-updated', {
-        detail: { noteId: item.id, title: item.title, content: item.newContent }
-      }));
-    }
-    window.dispatchEvent(new CustomEvent('links-updated', { detail: { noteId: sourceNoteId } }));
-  }, []);
-
-  const rewriteLinksForRename = useCallback(async (noteId: string, newTitle: string) => {
-    const oldTitle = committedTitleRef.current;
-    committedTitleRef.current = newTitle;
-    if (!oldTitle.trim() || oldTitle === newTitle) return;
-    const noteSession = noteSessionIdRef.current;
-    try {
-      // The renamed note itself is skipped: its text is being edited here.
-      const others = (await noteService.getAll(noteSession)).filter((n) => n.id !== noteId);
-      const plan = planRenameRewrites(others, noteSession, oldTitle, newTitle);
-      if (plan.length === 0) return;
-      await applyLinkRewrites(plan, noteId);
-      const count = plan.length;
-      toast.success(`Updated links in ${count} ${count === 1 ? 'note' : 'notes'}`, 6000, {
-        label: 'Undo',
-        onClick: async () => {
-          try {
-            // Reverse on the latest text so edits made since the rename are kept.
-            const touched = new Set(plan.map((p) => p.id));
-            const latest = (await noteService.getAll(noteSession)).filter((n) => touched.has(n.id));
-            await applyLinkRewrites(planRenameRewrites(latest, noteSession, newTitle, oldTitle), noteId);
-          } catch (undoErr) {
-            console.error('[NoteEditor] Failed to undo link rename:', undoErr);
-            toast.error('Failed to undo link updates');
-          }
-        },
-      });
-    } catch (renameErr) {
-      console.error('[NoteEditor] Failed to update wikilinks after rename:', renameErr);
-    }
-  }, [applyLinkRewrites, toast]);
 
   // Auto-save with debounce
   const autoSave = useCallback(async (newTitle: string, newContent: string, titleChanged: boolean) => {
@@ -398,7 +356,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         }
       }
     }, debounceTime);
-  }, [currentNoteId, sessionId, documentId, onSave, lastSavedTitle, toast, titleError, rewriteLinksForRename]);
+  }, [currentNoteId, sessionId, documentId, onSave, lastSavedTitle, toast, titleError, rewriteLinksForRename, committedTitleRef, noteSessionIdRef, pendingRenameTitleRef]);
 
   const handleTitleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     let newTitle = e.target.value;
@@ -462,28 +420,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     autoSave(title, newContent, false); // Content changed, title same
   };
 
-  // Smart capture: dismiss card
-  const dismissSmartCapture = useCallback(() => {
-    setCaptureCardDismissing(true);
-    setTimeout(() => {
-      setShowSmartCapture(false);
-      setCaptureCardDismissing(false);
-      setLatestClipboard(null);
-    }, 400);
-  }, []);
-
   // Smart capture: insert content
   const handleInsertClipboard = useCallback(() => {
     if (!latestClipboard) return;
 
-    let formattedContent = latestClipboard.content;
-    if (latestClipboard.content_type === 'Code') {
-      formattedContent = `\`\`\`\n${formattedContent}\n\`\`\``;
-    } else if (latestClipboard.content_type === 'Url') {
-      formattedContent = `[${formattedContent}](${formattedContent})`;
-    }
-
-    const nextContent = content.trim() ? content + '\n' + formattedContent : formattedContent;
+    const nextContent = appendToNote(content, formatClipboardForNote(latestClipboard.content, latestClipboard.content_type));
     setContent(nextContent);
     setReadingMode(false); // Switch to edit mode
     void autoSave(title, nextContent, false);
@@ -526,47 +467,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       flushPending();
     };
   }, []);
-
-  // Cancel dismiss timer (for expand)
-  const cancelDismissTimer = useCallback(() => {
-    if (dismissTimerRef.current) {
-      clearTimeout(dismissTimerRef.current);
-      dismissTimerRef.current = undefined;
-    }
-  }, []);
-
-  // Restart dismiss timer (for collapse / mouse leave)
-  const restartDismissTimer = useCallback(() => {
-    if (dismissTimerRef.current) {
-      clearTimeout(dismissTimerRef.current);
-    }
-    dismissTimerRef.current = setTimeout(() => dismissSmartCapture(), 6000);
-  }, [dismissSmartCapture]);
-
-  // Listen for clipboard changes
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-
-    const setupListener = async () => {
-      unlisten = await listen<ClipboardContent>('clipboard-changed', (event) => {
-        if (event.payload.context?.app_name.toLowerCase().includes('neutrino')) return;
-
-        if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
-
-        setLatestClipboard(event.payload);
-        setShowSmartCapture(true);
-        setCaptureCardDismissing(false);
-
-        dismissTimerRef.current = setTimeout(() => dismissSmartCapture(), 6000);
-      });
-    };
-
-    setupListener();
-    return () => {
-      if (unlisten) unlisten();
-      if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
-    };
-  }, [dismissSmartCapture]);
 
   useEffect(() => {
     const root = rootRef.current;
