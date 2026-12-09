@@ -17,7 +17,7 @@ pub fn get_active_window_context() -> Result<WindowContext, String> {
     unsafe {
         // Get foreground window handle
         let hwnd: HWND = GetForegroundWindow();
-        if hwnd.0 == std::ptr::null_mut() {
+        if hwnd.0.is_null() {
             return Err("No foreground window found".to_string());
         }
 
@@ -56,7 +56,7 @@ pub fn get_active_window_context() -> Result<WindowContext, String> {
                             // Extract just the executable name
                             full_path
                                 .split('\\')
-                                .last()
+                                .next_back()
                                 .unwrap_or("Unknown")
                                 .to_string()
                         }

@@ -47,11 +47,10 @@ impl ClipboardMonitor {
         let listener = Arc::clone(&self.listener);
 
         // Initialize with current clipboard to prevent emitting old content
-        if let Ok(mut clipboard) = Clipboard::new() {
-            if let Ok(text) = clipboard.get_text() {
+        if let Ok(mut clipboard) = Clipboard::new()
+            && let Ok(text) = clipboard.get_text() {
                 *last_content.lock().unwrap() = Some(text);
             }
-        }
 
         std::thread::spawn(move || {
             let handler = ClipboardChangeHandler { app, last_content };

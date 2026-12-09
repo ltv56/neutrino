@@ -209,10 +209,6 @@ export const NotesList: React.FC<NotesListProps> = ({
     toggleFolder(folderId);
   };
 
-  const handleRootClick = () => {
-    setSelectedFolderId(null);
-  };
-
   const handleRenameFolder = async () => {
     if (!renamingFolderId || !renameFolderName.trim()) {
       setRenamingFolderId(null);

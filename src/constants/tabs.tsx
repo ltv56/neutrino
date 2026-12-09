@@ -1,4 +1,3 @@
-import React from 'react';
 import type { Tab } from '@/components/layout/TabBar';
 import HomeTab from '@/components/welcome/HomeTab';
 

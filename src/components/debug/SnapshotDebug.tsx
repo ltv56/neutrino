@@ -29,6 +29,8 @@ const SnapshotDebug = () => {
         // Auto-refresh every 3 seconds
         const interval = setInterval(loadSnapshot, 3000);
         return () => clearInterval(interval);
+        // reload only when the session changes
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [currentSession?.id]);
 
     if (!currentSession) {

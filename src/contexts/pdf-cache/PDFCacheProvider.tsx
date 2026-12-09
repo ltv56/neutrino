@@ -12,7 +12,6 @@ const CACHE_CONFIG: CacheConfig = { maxFiles: 5, maxMemoryMB: 50 };
 export const PDFCacheProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [cache, setCache] = useState<LRUCache<string, PDFDocumentProxy> | null>(null);
   const [pageCache, setPageCache] = useState<LRUCache<string, PDFPageProxy> | null>(null);
-  const [totalEstimatedMB, setTotalEstimatedMB] = useState<number>(0);
 
   // Initialize LRU caches
   useEffect(() => {
@@ -21,8 +20,6 @@ export const PDFCacheProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const lruCache = new LRUCache<string, PDFDocumentProxy>({
         max: CACHE_CONFIG.maxFiles,
         dispose: (pdf) => {
-          const metadataSizeMB = 2;
-          setTotalEstimatedMB(prev => Math.max(0, prev - metadataSizeMB));
           void pdf.destroy().catch(() => {});
         },
       });
@@ -32,9 +29,7 @@ export const PDFCacheProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       // Create page-level cache (max 20 pages across all documents)
       const pageLruCache = new LRUCache<string, PDFPageProxy>({
         max: 20, // Keep max 20 rendered pages in memory
-        dispose: async (page, key) => {
-          const pageSizeMB = 1.5;
-          setTotalEstimatedMB(prev => Math.max(0, prev - pageSizeMB));
+        dispose: async (page) => {
           try {
             await page.cleanup();
           } catch (err) {
@@ -57,10 +52,6 @@ export const PDFCacheProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const setDocument = useCallback((documentId: string, pdf: PDFDocumentProxy) => {
     if (!cache) return;
 
-    // Document metadata only (NOT all pages) - lightweight!
-    const metadataSizeMB = 2; // ~2MB for document structure/metadata
-    setTotalEstimatedMB(prev => prev + metadataSizeMB);
-
     cache.set(documentId, pdf);
   }, [cache]);
 
@@ -74,28 +65,14 @@ export const PDFCacheProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (!pageCache) return;
     const key = `${documentId}-p${pageNum}`;
 
-    // Check if page already cached (avoid duplicate counting)
-    const alreadyCached = pageCache.has(key);
-    if (alreadyCached) {
-      // Just update LRU position, no memory change
-      pageCache.set(key, page);
-      return;
-    }
-
-    // Track page memory (each rendered page ~1-2MB average)
-    const pageSizeMB = 1.5;
-
-    // Set page (LRU will evict if needed)
+    // LRU evicts the oldest page when full
     pageCache.set(key, page);
-
-    setTotalEstimatedMB(prev => prev + pageSizeMB);
   }, [pageCache]);
 
   const clearCache = useCallback(() => {
     if (!cache || !pageCache) return;
     cache.clear();
     pageCache.clear();
-    setTotalEstimatedMB(0);
   }, [cache, pageCache]);
 
   if (!cache || !pageCache) {

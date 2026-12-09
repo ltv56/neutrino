@@ -11,7 +11,6 @@ import type { ResearchSession } from '@/types';
 interface SidebarProps {
   mode: 'floating' | 'pinned';
   isVisible: boolean;
-  onTogglePin: () => void;
   onMouseEnter?: () => void;
   onMouseLeave?: (e: React.MouseEvent) => void;
   onIndicatorClick?: () => void;
@@ -22,7 +21,6 @@ interface SidebarProps {
 const Sidebar: React.FC<SidebarProps> = ({
   mode,
   isVisible,
-  onTogglePin,
   onMouseEnter,
   onMouseLeave,
   onIndicatorClick,

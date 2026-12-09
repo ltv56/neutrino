@@ -6,12 +6,11 @@ import type { Tab } from '@/components/layout/TabBar';
 import { createEmptyTab, createDocumentTab, createNoteTab } from '@/constants/tabs';
 import { useSessionsContext } from '@/hooks';
 import { noteService, sessionService, documentService, contextService, readingBehaviorTracker, autoContextCapture, phasePersistenceService, documentPositionTracker } from '@/services';
-import { tabStateService, type WorkspaceState, type TabState } from '@/services/tabState';
+import { tabStateService, type WorkspaceState } from '@/services/tabState';
 import { tabPositionTracker } from '@/services/tabPositionTracker';
 import { useTabStatePersistence } from '@/hooks/useTabStatePersistence';
 import { useToast } from '@/contexts/ToastContext';
 import Tooltip from '@/components/common/Tooltip';
-import type { ContextSnapshot } from '@/types';
 import { log } from '../lib/logger';
 
 interface SnapshotEventDetail {
@@ -105,7 +104,6 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
   // Listen for activity events and update only the relevant part of snapshot
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
-    let pendingSave: (() => Promise<void>) | null = null;
 
     const updateSnapshotIncremental = async (eventType: string, detail?: SnapshotEventDetail) => {
       if (!currentSession || !detail) {
@@ -213,12 +211,9 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
           await contextService.saveSnapshot(currentSession.id, snapshot);
         } catch (error) {
           console.error('[ContextSnapshot] Failed to update incrementally:', error);
-        } finally {
-          pendingSave = null;
         }
       };
 
-      pendingSave = doSave;
       timer = setTimeout(doSave, 2000); // Wait 2s after last activity
     };
 
@@ -334,12 +329,6 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
       return newTabs;
     });
   }, [activeSecondaryTabId, onSplitViewChange]);
-
-  const closeSplitView = useCallback(() => {
-    onSplitViewChange(false);
-    setSecondaryTabs([]);
-    setActiveSecondaryTabId('');
-  }, [onSplitViewChange]);
 
   // Listen for note title changes
   useEffect(() => {
@@ -840,6 +829,8 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
     return () => {
       phasePersistenceService.cleanup();
     };
+    // re-init only when the session changes, not on goal or title edits
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentSession?.id]);
 
   // the first activity in a session starts a fresh snapshot

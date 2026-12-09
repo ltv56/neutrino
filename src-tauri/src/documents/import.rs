@@ -127,16 +127,14 @@ pub async fn delete_document_and_file(
     let existing = db.documents().find_by_id(id).await.map_err(|e| e.to_string())?;
     let deleted = db.documents().delete(id).await.map_err(|e| e.to_string())?;
 
-    if deleted {
-        if let Some(doc) = existing {
+    if deleted
+        && let Some(doc) = existing {
             let path = PathBuf::from(&doc.file_path);
-            if path.starts_with(docs_dir) && path.exists() {
-                if let Err(e) = std::fs::remove_file(&path) {
+            if path.starts_with(docs_dir) && path.exists()
+                && let Err(e) = std::fs::remove_file(&path) {
                     log::warn!("[Documents] Failed to remove stored PDF {}: {}", doc.file_path, e);
                 }
-            }
         }
-    }
 
     Ok(deleted)
 }

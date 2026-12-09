@@ -1,6 +1,8 @@
 use crate::database::{Database, models};
 
 #[tauri::command]
+// IPC arguments are named after the JS call
+#[allow(clippy::too_many_arguments)]
 pub async fn create_highlight(
     database: tauri::State<'_, Database>,
     document_id: String,

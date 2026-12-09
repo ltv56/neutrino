@@ -46,7 +46,6 @@ const MainContent: React.FC<MainContentProps> = ({ activeTab, isFocused = true, 
         <NoteEditor
           noteId={activeTab.noteId}
           sessionId={currentSession?.id}
-          onClose={() => { }}
           onSave={(noteId) => {
             log.debug('Note saved:', noteId);
           }}

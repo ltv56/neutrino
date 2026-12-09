@@ -94,8 +94,7 @@ class PhasePersistenceService {
         },
         readingBehavior: {
             total_reading_time_ms: number;
-        },
-        isPaused: boolean
+        }
     ): { shouldSave: boolean; reason: string } {
 
         // Condition 1: Confidence threshold
@@ -163,8 +162,7 @@ class PhasePersistenceService {
                 phaseResult.phase,
                 phaseResult.confidence,
                 snapshot.session_statistics,
-                snapshot.reading_behavior,
-                snapshot.is_paused
+                snapshot.reading_behavior
             );
 
             if (!shouldSave) {
@@ -213,8 +211,7 @@ class PhasePersistenceService {
             phaseResult.phase,
             phaseResult.confidence,
             snapshot.session_statistics,
-            snapshot.reading_behavior,
-            snapshot.is_paused
+            snapshot.reading_behavior
         );
 
         if (!shouldSave) {

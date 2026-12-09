@@ -15,6 +15,8 @@ impl ReadingEventRepository {
         Self { pool }
     }
 
+    // one column per argument
+    #[allow(clippy::too_many_arguments)]
     pub async fn create(
         &self,
         document_id: Uuid,

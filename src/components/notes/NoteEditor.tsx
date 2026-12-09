@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { StatusIcon } from '@/components/ui/StatusIcon';
 import { listen } from '@tauri-apps/api/event';
-import { noteService, documentService, noteLinkService, type Note } from '@/services';
+import { noteService, noteLinkService } from '@/services';
 import { useToast } from '@/contexts/ToastContext';
 import { MarkdownEditor } from '@/components/ui/MarkdownEditor';
 import { MarkdownToolbar } from '@/components/ui/MarkdownToolbar';
@@ -9,7 +9,6 @@ import { useEditorInsert } from '@/hooks/useEditorInsert';
 import { useToolbarPreference } from '@/hooks';
 import { useLinkCount } from '@/hooks/useLinkCount';
 import NoteHeader from './NoteHeader';
-import NoteAutocomplete from './NoteAutocomplete';
 import SmartCaptureCard from '@/components/smartcapture/SmartCaptureCard';
 import BacklinksSlidePanel from '@/components/links/BacklinksSlidePanel';
 import type { ClipboardContent } from '@/types';
@@ -27,7 +26,6 @@ interface NoteEditorProps {
   noteId?: string;
   sessionId?: string;
   documentId?: string;
-  onClose: () => void;
   onSave?: (noteId: string) => void;
 }
 
@@ -35,7 +33,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   noteId,
   sessionId,
   documentId,
-  onClose,
   onSave,
 }) => {
   const toast = useToast();

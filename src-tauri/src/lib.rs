@@ -162,11 +162,10 @@ fn apply_global_shortcuts(
         None
     };
 
-    if let (Some(m), Some(f)) = (next_main, next_floating) {
-        if m == f {
+    if let (Some(m), Some(f)) = (next_main, next_floating)
+        && m == f {
             return Err("Both global shortcuts cannot use the same key combination".to_string());
         }
-    }
 
     let mut guard = ACTIVE_SHORTCUTS.lock().unwrap();
     let prev_main = guard.main_shortcut;
@@ -198,11 +197,10 @@ fn apply_global_shortcuts(
         return Err(err);
     }
 
-    if persist {
-        if let Ok(dir) = documents::storage::data_dir(app) {
+    if persist
+        && let Ok(dir) = documents::storage::data_dir(app) {
             let _ = services::shortcuts::save_config(&dir, &config);
         }
-    }
 
     guard.config = config.clone();
     guard.main_shortcut = next_main;
@@ -561,11 +559,10 @@ pub fn run() {
                     }
                 })
                 .on_tray_icon_event(|_tray, event| {
-                    if let TrayIconEvent::Click { button, .. } = event {
-                        if button == tauri::tray::MouseButton::Left {
+                    if let TrayIconEvent::Click { button, .. } = event
+                        && button == tauri::tray::MouseButton::Left {
                             // Double-click to show window (handled by TrayIconEvent::DoubleClick in v2)
                         }
-                    }
                 })
                 .build(app)?;
             log::info!("[Setup] System tray initialized");
