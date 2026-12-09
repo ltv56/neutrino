@@ -28,7 +28,7 @@ fn looks_like_code(text: &str) -> bool {
     text.lines().any(|line| {
         let line = line.trim_start();
         CODE_LINE_STARTS.iter().any(|k| line.starts_with(k))
-            && line.contains(|c| matches!(c, '=' | '(' | '{' | ';'))
+            && line.contains(['=', '(', '{', ';'])
     })
 }
 

@@ -395,12 +395,11 @@ impl NoteRepository {
             None
         };
 
-        if let Some(ref fts_q) = fts_query {
-            if !fts_q.is_empty() {
+        if let Some(ref fts_q) = fts_query
+            && !fts_q.is_empty() {
                 where_clauses.push("notes_fts MATCH ?".to_string());
                 params.push(fts_q.clone());
             }
-        }
 
         // Type filter (match note_type)
         if let Some(type_val) = type_filter {

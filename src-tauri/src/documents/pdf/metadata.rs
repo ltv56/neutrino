@@ -1,6 +1,6 @@
-/// PDF metadata extraction
-///
-/// Handles PDF-specific operations like parsing metadata from PDF files.
+//! PDF metadata extraction
+//!
+//! Handles PDF-specific operations like parsing metadata from PDF files.
 
 use serde::{Serialize, Deserialize};
 use lopdf::Document;
@@ -17,14 +17,14 @@ pub struct PDFMetadata {
 fn decode_pdf_string(bytes: &[u8]) -> String {
     if bytes.starts_with(&[0xFE, 0xFF]) {
         let units: Vec<u16> = bytes[2..]
-            .chunks_exact(2)
+            .as_chunks::<2>().0.iter()
             .map(|c| u16::from_be_bytes([c[0], c[1]]))
             .collect();
         return String::from_utf16_lossy(&units);
     }
     if bytes.starts_with(&[0xFF, 0xFE]) {
         let units: Vec<u16> = bytes[2..]
-            .chunks_exact(2)
+            .as_chunks::<2>().0.iter()
             .map(|c| u16::from_le_bytes([c[0], c[1]]))
             .collect();
         return String::from_utf16_lossy(&units);
@@ -51,41 +51,34 @@ pub fn extract_metadata(file_path: String) -> Result<PDFMetadata, String> {
     let mut created_date = None;
     let mut modified_date = None;
 
-    if let Ok(info_dict) = doc.trailer.get(b"Info") {
-        if let Ok(info_obj_id) = info_dict.as_reference() {
-            if let Ok(info_obj) = doc.get_object(info_obj_id) {
-                if let Ok(info_dict) = info_obj.as_dict() {
+    if let Ok(info_dict) = doc.trailer.get(b"Info")
+        && let Ok(info_obj_id) = info_dict.as_reference()
+            && let Ok(info_obj) = doc.get_object(info_obj_id)
+                && let Ok(info_dict) = info_obj.as_dict() {
                     // Extract title
-                    if let Ok(title_obj) = info_dict.get(b"Title") {
-                        if let Ok(title_str) = title_obj.as_str() {
+                    if let Ok(title_obj) = info_dict.get(b"Title")
+                        && let Ok(title_str) = title_obj.as_str() {
                             title = Some(decode_pdf_string(title_str));
                         }
-                    }
 
                     // Extract author
-                    if let Ok(author_obj) = info_dict.get(b"Author") {
-                        if let Ok(author_str) = author_obj.as_str() {
+                    if let Ok(author_obj) = info_dict.get(b"Author")
+                        && let Ok(author_str) = author_obj.as_str() {
                             author = Some(decode_pdf_string(author_str));
                         }
-                    }
 
                     // Extract creation date
-                    if let Ok(created_obj) = info_dict.get(b"CreationDate") {
-                        if let Ok(created_str) = created_obj.as_str() {
+                    if let Ok(created_obj) = info_dict.get(b"CreationDate")
+                        && let Ok(created_str) = created_obj.as_str() {
                             created_date = Some(decode_pdf_string(created_str));
                         }
-                    }
 
                     // Extract modification date
-                    if let Ok(modified_obj) = info_dict.get(b"ModDate") {
-                        if let Ok(modified_str) = modified_obj.as_str() {
+                    if let Ok(modified_obj) = info_dict.get(b"ModDate")
+                        && let Ok(modified_str) = modified_obj.as_str() {
                             modified_date = Some(decode_pdf_string(modified_str));
                         }
-                    }
                 }
-            }
-        }
-    }
 
     Ok(PDFMetadata {
         title,

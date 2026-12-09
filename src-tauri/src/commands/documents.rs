@@ -136,6 +136,8 @@ pub async fn search_documents(
 }
 
 #[tauri::command]
+// IPC arguments are named after the JS call
+#[allow(clippy::too_many_arguments)]
 pub async fn search_documents_with_context(
     database: tauri::State<'_, Database>,
     query: String,

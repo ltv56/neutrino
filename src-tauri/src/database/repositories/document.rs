@@ -267,6 +267,8 @@ impl DocumentRepository {
     /// Returns documents grouped by session association
     /// Supports filtering by: file_filter, path_filter, type_filter, in_filter
     /// Supports negation for all filters via negate flags
+    // mirrors the palette filter syntax one-to-one
+    #[allow(clippy::too_many_arguments)]
     pub async fn search_with_session_context(
         &self,
         query: &str,
@@ -291,12 +293,11 @@ impl DocumentRepository {
             None
         };
 
-        if let Some(ref fts_q) = fts_query {
-            if !fts_q.is_empty() {
+        if let Some(ref fts_q) = fts_query
+            && !fts_q.is_empty() {
                 where_clauses.push("documents_fts MATCH ?".to_string());
                 params.push(fts_q.clone());
             }
-        }
 
         // File filter (match title or file_path)
         if let Some(file) = file_filter {

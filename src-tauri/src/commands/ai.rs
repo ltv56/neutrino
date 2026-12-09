@@ -116,9 +116,8 @@ async fn try_gemini_model(
         .map_err(|e| other(format!("Failed to parse Gemini response: {}", e)))?;
 
     let text = gemini_response
-        .candidates
-        .get(0)
-        .and_then(|c| c.content.parts.get(0))
+        .candidates.first()
+        .and_then(|c| c.content.parts.first())
         .map(|p| p.text.clone())
         .ok_or_else(|| other("No response text from Gemini".to_string()))?;
 

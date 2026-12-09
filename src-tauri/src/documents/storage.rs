@@ -1,7 +1,7 @@
-/// Document storage management
-///
-/// Handles file I/O operations for all document types.
-/// This is a generic layer that works with any file format.
+//! Document storage management
+//!
+//! Handles file I/O operations for all document types.
+//! This is a generic layer that works with any file format.
 
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
