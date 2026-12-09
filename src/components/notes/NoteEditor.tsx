@@ -15,7 +15,7 @@ import BacklinksSlidePanel from '@/components/links/BacklinksSlidePanel';
 import type { ClipboardContent } from '@/types';
 import './markdown.css';
 import { log } from '../../lib/logger';
-import { rewriteWikiLinksOnRename } from '@/lib/wikilinkRename';
+import { planRenameRewrites, type RenameRewrite } from '@/lib/wikilinkRename';
 
 // Global tracker for auto-focused notes (shared across all NoteEditor instances)
 const autoFocusedNotes = new Set<string>();
@@ -86,6 +86,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         setCurrentNoteId(note.id);
         linksAnnouncedRef.current = false;
         setLastSavedTitle(note.title);
+        committedTitleRef.current = note.title;
+        noteSessionIdRef.current = note.session_id ?? null;
+        pendingRenameTitleRef.current = null;
         noteCreatedAtRef.current = note.created_at;
         // Restored tabs may carry a title saved before a rename
         window.dispatchEvent(new CustomEvent('note-title-changed', {
@@ -186,6 +189,54 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
   const pendingSaveRef = useRef<{ noteId: string; title: string; content: string } | null>(null);
 
+  // Title that links in other notes point to; it moves only when a rename is committed (blur/Enter).
+  const committedTitleRef = useRef('');
+  const noteSessionIdRef = useRef<string | null>(null);
+  // Title a blur/Enter committed before its save landed; an older in-flight save must not consume it.
+  const pendingRenameTitleRef = useRef<string | null>(null);
+
+  const applyLinkRewrites = useCallback(async (items: RenameRewrite[], sourceNoteId: string) => {
+    for (const item of items) {
+      await noteService.update(item.id, item.title, item.newContent);
+      await noteLinkService.syncLinks(item.id, noteLinkService.parseLinks(item.newContent));
+      window.dispatchEvent(new CustomEvent('note-updated', {
+        detail: { noteId: item.id, title: item.title, content: item.newContent }
+      }));
+    }
+    window.dispatchEvent(new CustomEvent('links-updated', { detail: { noteId: sourceNoteId } }));
+  }, []);
+
+  const rewriteLinksForRename = useCallback(async (noteId: string, newTitle: string) => {
+    const oldTitle = committedTitleRef.current;
+    committedTitleRef.current = newTitle;
+    if (!oldTitle.trim() || oldTitle === newTitle) return;
+    const noteSession = noteSessionIdRef.current;
+    try {
+      // The renamed note itself is skipped: its text is being edited here.
+      const others = (await noteService.getAll(noteSession)).filter((n) => n.id !== noteId);
+      const plan = planRenameRewrites(others, noteSession, oldTitle, newTitle);
+      if (plan.length === 0) return;
+      await applyLinkRewrites(plan, noteId);
+      const count = plan.length;
+      toast.success(`Updated links in ${count} ${count === 1 ? 'note' : 'notes'}`, 6000, {
+        label: 'Undo',
+        onClick: async () => {
+          try {
+            // Reverse on the latest text so edits made since the rename are kept.
+            const touched = new Set(plan.map((p) => p.id));
+            const latest = (await noteService.getAll(noteSession)).filter((n) => touched.has(n.id));
+            await applyLinkRewrites(planRenameRewrites(latest, noteSession, newTitle, oldTitle), noteId);
+          } catch (undoErr) {
+            console.error('[NoteEditor] Failed to undo link rename:', undoErr);
+            toast.error('Failed to undo link updates');
+          }
+        },
+      });
+    } catch (renameErr) {
+      console.error('[NoteEditor] Failed to update wikilinks after rename:', renameErr);
+    }
+  }, [applyLinkRewrites, toast]);
+
   // Auto-save with debounce
   const autoSave = useCallback(async (newTitle: string, newContent: string, titleChanged: boolean) => {
     // Check for invalid characters in title directly (don't rely on state)
@@ -259,87 +310,18 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
           // Compare titles, not the flag: a body edit inside the debounce replaces the title-change call
           if (titleToSave === newTitle && newTitle !== lastSavedTitle) {
-            const previousTitle = lastSavedTitle;
             setLastSavedTitle(newTitle);
 
             // Update tab title and sidebar
             window.dispatchEvent(new CustomEvent('note-title-changed', {
               detail: { noteId: currentNoteId, title: newTitle }
             }));
+          }
 
-            // Rewrite [[previousTitle]] references across all notes with Undo toast
-            if (previousTitle && previousTitle.trim()) {
-              void (async () => {
-                try {
-                  const allNotes = await noteService.getAll(null);
-                  const changed: Array<{ id: string; title: string; oldContent: string; newContent: string }> = [];
-
-                  for (const n of allNotes) {
-                    const effectiveContent = n.id === currentNoteId ? newContent : n.content;
-                    const effectiveTitle = n.id === currentNoteId ? newTitle : n.title;
-                    const { content: rewritten, count } = rewriteWikiLinksOnRename(
-                      effectiveContent,
-                      previousTitle,
-                      newTitle
-                    );
-                    if (count > 0 && rewritten !== effectiveContent) {
-                      changed.push({
-                        id: n.id,
-                        title: effectiveTitle,
-                        oldContent: effectiveContent,
-                        newContent: rewritten,
-                      });
-                    }
-                  }
-
-                  for (const item of changed) {
-                    await noteService.update(item.id, item.title, item.newContent);
-                    const links = noteLinkService.parseLinks(item.newContent);
-                    await noteLinkService.syncLinks(item.id, links);
-                    if (item.id === currentNoteId) {
-                      setContent(item.newContent);
-                    }
-                    window.dispatchEvent(new CustomEvent('note-updated', {
-                      detail: { noteId: item.id, title: item.title, content: item.newContent }
-                    }));
-                  }
-
-                  if (changed.length > 0) {
-                    window.dispatchEvent(new CustomEvent('links-updated', {
-                      detail: { noteId: currentNoteId }
-                    }));
-                    const noteCount = changed.length;
-                    toast.success(
-                      `Updated links in ${noteCount} ${noteCount === 1 ? 'note' : 'notes'}`,
-                      6000,
-                      {
-                        label: 'Undo',
-                        onClick: async () => {
-                          try {
-                            for (const item of changed) {
-                              await noteService.update(item.id, item.title, item.oldContent);
-                              const links = noteLinkService.parseLinks(item.oldContent);
-                              await noteLinkService.syncLinks(item.id, links);
-                              window.dispatchEvent(new CustomEvent('note-updated', {
-                                detail: { noteId: item.id, title: item.title, content: item.oldContent }
-                              }));
-                            }
-                            window.dispatchEvent(new CustomEvent('links-updated', {
-                              detail: { noteId: currentNoteId }
-                            }));
-                          } catch (undoErr) {
-                            console.error('[NoteEditor] Failed to undo link rename:', undoErr);
-                            toast.error('Failed to undo link updates');
-                          }
-                        },
-                      }
-                    );
-                  }
-                } catch (renameErr) {
-                  console.error('[NoteEditor] Failed to update wikilinks after rename:', renameErr);
-                }
-              })();
-            }
+          // A title commit (blur/Enter) waits for its save before links move to the new title.
+          if (pendingRenameTitleRef.current === newTitle && titleToSave === newTitle) {
+            pendingRenameTitleRef.current = null;
+            void rewriteLinksForRename(currentNoteId, newTitle);
           }
         } else {
           // Create new note
@@ -360,6 +342,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           );
           setCurrentNoteId(newNote.id);
           setLastSavedTitle(newTitle);
+          committedTitleRef.current = newTitle;
+          noteSessionIdRef.current = newNote.session_id ?? null;
           onSave?.(newNote.id);
 
           // Clear error on successful save
@@ -417,7 +401,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         }
       }
     }, debounceTime);
-  }, [currentNoteId, sessionId, documentId, onSave, lastSavedTitle, toast, titleError]);
+  }, [currentNoteId, sessionId, documentId, onSave, lastSavedTitle, toast, titleError, rewriteLinksForRename]);
 
   const handleTitleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     let newTitle = e.target.value;
@@ -447,10 +431,24 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     autoSave(newTitle, content, true);
   };
 
+  // Commit the rename (blur or Enter): move links now, or once the pending title save lands.
+  const commitTitle = () => {
+    const hasInvalidChars = /[/\\:*?"<>|]/.test(title);
+    if (!currentNoteId || !title.trim() || titleError || hasInvalidChars || title === committedTitleRef.current) return;
+    if (title === lastSavedTitle) {
+      pendingRenameTitleRef.current = null;
+      void rewriteLinksForRename(currentNoteId, title);
+    } else {
+      pendingRenameTitleRef.current = title;
+    }
+  };
+
   const handleTitleBlur = () => {
     // Check for invalid characters in title directly (don't rely on state)
     const invalidCharsPattern = /[/\\:*?"<>|]/;
     const hasInvalidChars = invalidCharsPattern.test(title);
+
+    commitTitle();
 
     // Update sidebar and tabbar when blur
     // Don't update if there's an error or invalid characters
@@ -622,6 +620,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               value={title}
               onChange={handleTitleChange}
               onBlur={handleTitleBlur}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  commitTitle();
+                  if (editorViewRef.current) editorViewRef.current.focus();
+                  else e.currentTarget.blur();
+                }
+              }}
               placeholder="Untitled"
               className="font-bold outline-none border-none w-full"
               style={{

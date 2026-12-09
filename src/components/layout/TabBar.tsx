@@ -71,6 +71,28 @@ const TabBar: React.FC<TabBarProps> = ({
     }
   }, [tabs]);
 
+  // Keep the active tab in view when it changes or the pane narrows (split view).
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    const reveal = () => {
+      const tab = container.querySelector<HTMLElement>('.tab-active');
+      if (!tab) return;
+      // Scroll only this strip; scrollIntoView would also move clipped ancestors.
+      const left = tab.offsetLeft;
+      const right = left + tab.offsetWidth;
+      if (left < container.scrollLeft) {
+        container.scrollLeft = left;
+      } else if (right > container.scrollLeft + container.clientWidth) {
+        container.scrollLeft = right - container.clientWidth;
+      }
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [activeTabId, tabs.length]);
+
   const handleTabKeyDown = (e: React.KeyboardEvent<HTMLLIElement>, index: number, tabId: string) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();

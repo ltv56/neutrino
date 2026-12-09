@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { rewriteWikiLinksOnRename } from './wikilinkRename';
+import { planRenameRewrites, rewriteWikiLinksOnRename } from './wikilinkRename';
 
 describe('rewriteWikiLinksOnRename', () => {
   it('rewrites plain [[Old]] to [[New]]', () => {
@@ -67,5 +67,24 @@ describe('rewriteWikiLinksOnRename', () => {
       content: '[[Old]]',
       count: 0,
     });
+  });
+});
+
+describe('planRenameRewrites', () => {
+  const notes = [
+    { id: 'idea-a', session_id: 'A', title: 'Idea renamed', content: 'self [[Idea]]' },
+    { id: 'ref-a', session_id: 'A', title: 'Ref A', content: 'see [[Idea]]' },
+    { id: 'ref-b', session_id: 'B', title: 'Ref B', content: 'see [[Idea]]' },
+    { id: 'plain', session_id: 'A', title: 'Plain', content: 'no links' },
+  ];
+
+  it('only rewrites notes in the renamed note session', () => {
+    const plan = planRenameRewrites(notes, 'A', 'Idea', 'Idea renamed');
+    expect(plan.map((p) => p.id)).toEqual(['idea-a', 'ref-a']);
+    expect(plan[1]).toMatchObject({ title: 'Ref A', oldContent: 'see [[Idea]]', newContent: 'see [[Idea renamed]]' });
+  });
+
+  it('rewrites nothing when the session is unknown', () => {
+    expect(planRenameRewrites(notes, null, 'Idea', 'Idea renamed')).toEqual([]);
   });
 });

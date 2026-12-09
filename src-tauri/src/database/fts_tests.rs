@@ -100,3 +100,43 @@ async fn note_search_handles_prefix_and_fts_keywords() {
     let kw_hits = repo.search("OR AND NOT", None, false, None, false, None).await.unwrap();
     assert_eq!(kw_hits.len(), 1);
 }
+
+async fn note_hits(pool: &SqlitePool, typed: &str) -> i64 {
+    hits(pool, "notes_fts", &crate::core::fts::to_prefix_query(typed)).await
+}
+
+#[tokio::test]
+async fn partial_words_hyphens_and_unaccented_vietnamese_find_notes() {
+    let pool = migrated_pool().await;
+    for (id, title, content) in [
+        ("n1", "Lab log", "experiments running overnight"),
+        ("n2", "Định lý Pythagore", "Đường chéo hình vuông"),
+        ("n3", "Transformers", "self-attention layers"),
+    ] {
+        sqlx::query("INSERT INTO notes (id, title, content, created_at, updated_at) VALUES (?, ?, ?, 'now', 'now')")
+            .bind(id)
+            .bind(title)
+            .bind(content)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+
+    assert_eq!(note_hits(&pool, "experimen").await, 1);
+    assert_eq!(note_hits(&pool, "runn").await, 1);
+    assert_eq!(note_hits(&pool, "dinh ly").await, 1);
+    assert_eq!(note_hits(&pool, "định lý").await, 1);
+    assert_eq!(note_hits(&pool, "duong cheo").await, 1);
+    assert_eq!(note_hits(&pool, "self-attention").await, 1);
+    assert_eq!(note_hits(&pool, "self-att").await, 1);
+}
+
+#[tokio::test]
+async fn page_text_matches_partial_words() {
+    let pool = migrated_pool().await;
+    sqlx::query("INSERT INTO document_pages_fts (document_id, page_number, text) VALUES ('d1', 1, 'We ran several experiments')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(hits(&pool, "document_pages_fts", &crate::core::fts::to_prefix_query("experimen")).await, 1);
+}

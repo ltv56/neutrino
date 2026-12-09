@@ -266,9 +266,10 @@ export const NotesList: React.FC<NotesListProps> = ({
   const isFiltering = query.trim() !== '';
   const visibleNotes = notes.filter(note => matchesFilter(note.title || 'Untitled', query));
 
-  // Group notes by folder
+  // Group notes by folder; a folder not listed here (another session's) would hide the note, so use root.
+  const listedFolderIds = new Set(folders.map(f => f.id));
   const notesByFolder = visibleNotes.reduce((acc, note) => {
-    const folderId = note.folder_id || 'root';
+    const folderId = note.folder_id && listedFolderIds.has(note.folder_id) ? note.folder_id : 'root';
     if (!acc[folderId]) {
       acc[folderId] = [];
     }
