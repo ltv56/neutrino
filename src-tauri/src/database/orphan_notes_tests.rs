@@ -15,14 +15,26 @@ async fn setup() -> (Arc<SqlitePool>, SessionRepository) {
     (pool.clone(), SessionRepository::new(pool))
 }
 
-async fn add_note(pool: &SqlitePool, id: &str, session_id: Option<&str>) {
+async fn add_note_titled(pool: &SqlitePool, id: &str, title: &str, session_id: Option<&str>) {
     sqlx::query("INSERT INTO notes (id, session_id, title, content, created_at, updated_at) VALUES (?, ?, ?, '', 'then', 'then')")
         .bind(id)
         .bind(session_id)
-        .bind(id)
+        .bind(title)
         .execute(pool)
         .await
         .unwrap();
+}
+
+async fn add_note(pool: &SqlitePool, id: &str, session_id: Option<&str>) {
+    add_note_titled(pool, id, id, session_id).await;
+}
+
+async fn title_of(pool: &SqlitePool, note_id: &str) -> String {
+    sqlx::query_scalar("SELECT title FROM notes WHERE id = ?")
+        .bind(note_id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
 }
 
 async fn session_of(pool: &SqlitePool, note_id: &str) -> Option<String> {
@@ -88,4 +100,33 @@ async fn deleting_a_session_moves_its_notes_to_quick_notes() {
     let ids = quick_notes_ids(&pool).await;
     assert_eq!(ids.len(), 1);
     assert_eq!(session_of(&pool, "n1").await, Some(ids[0].clone()));
+}
+
+#[tokio::test]
+async fn deleting_session_renames_conflicting_note_titles_in_quick_notes() {
+    let (pool, sessions) = setup().await;
+    let quick = sessions.create("Quick Notes".into(), None).await.unwrap();
+    let doomed = sessions.create("Old project".into(), None).await.unwrap();
+    add_note_titled(&pool, "q1", "Untitled", Some(&quick.id.to_string())).await;
+    add_note_titled(&pool, "q2", "Untitled (2)", Some(&quick.id.to_string())).await;
+    add_note_titled(&pool, "d1", "Untitled", Some(&doomed.id.to_string())).await;
+
+    assert!(sessions.delete(doomed.id).await.unwrap());
+
+    assert_eq!(session_of(&pool, "d1").await, Some(quick.id.to_string()));
+    assert_eq!(title_of(&pool, "d1").await, "Untitled (3)");
+    assert_eq!(title_of(&pool, "q1").await, "Untitled");
+}
+
+#[tokio::test]
+async fn adopting_two_orphans_with_same_title_deduplicates_titles() {
+    let (pool, sessions) = setup().await;
+    add_note_titled(&pool, "o1", "Draft", None).await;
+    add_note_titled(&pool, "o2", "Draft", None).await;
+
+    assert_eq!(sessions.adopt_orphan_notes().await.unwrap(), 2);
+
+    let mut titles = vec![title_of(&pool, "o1").await, title_of(&pool, "o2").await];
+    titles.sort();
+    assert_eq!(titles, vec!["Draft", "Draft (2)"]);
 }
