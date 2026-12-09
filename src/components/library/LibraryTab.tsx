@@ -100,16 +100,27 @@ const LibraryTab: React.FC = () => {
       if (!selected) return;
       const paths = Array.isArray(selected) ? selected : [selected];
       let imported = 0;
+      const failedNames: string[] = [];
       for (const path of paths) {
-        const outcome = await documentService.importPDF(path, currentSession?.id ?? null);
-        if (outcome.created) imported += 1;
-        else toast.info(alreadyInLibraryMessage(outcome));
+        try {
+          const outcome = await documentService.importPDF(path, currentSession?.id ?? null);
+          if (outcome.created) imported += 1;
+          else toast.info(alreadyInLibraryMessage(outcome));
+        } catch (err) {
+          console.error(`Failed to import ${path}:`, err);
+          failedNames.push(path.split(/[\\/]/).pop() || path);
+        }
       }
       if (imported > 0) {
         toast.success(`Imported ${imported} PDF${imported > 1 ? 's' : ''}`);
       }
-      window.dispatchEvent(new Event('vault:reload-documents'));
-      if (currentSession?.id) window.dispatchEvent(new Event('session:documents-changed'));
+      if (failedNames.length > 0) {
+        toast.error(`Failed to import ${failedNames.length} file${failedNames.length > 1 ? 's' : ''}: ${failedNames.join(', ')}`);
+      }
+      if (imported > 0 || failedNames.length < paths.length) {
+        window.dispatchEvent(new Event('vault:reload-documents'));
+        if (currentSession?.id) window.dispatchEvent(new Event('session:documents-changed'));
+      }
     } catch (error) {
       console.error('Failed to import PDFs:', error);
       toast.error(`Failed to import: ${error instanceof Error ? error.message : String(error)}`);

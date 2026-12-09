@@ -14,6 +14,29 @@ pub struct PDFMetadata {
     pub modified_date: Option<String>,
 }
 
+fn decode_pdf_string(bytes: &[u8]) -> String {
+    if bytes.starts_with(&[0xFE, 0xFF]) {
+        let units: Vec<u16> = bytes[2..]
+            .chunks_exact(2)
+            .map(|c| u16::from_be_bytes([c[0], c[1]]))
+            .collect();
+        return String::from_utf16_lossy(&units);
+    }
+    if bytes.starts_with(&[0xFF, 0xFE]) {
+        let units: Vec<u16> = bytes[2..]
+            .chunks_exact(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .collect();
+        return String::from_utf16_lossy(&units);
+    }
+    let slice = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
+    match std::str::from_utf8(slice) {
+        Ok(s) => s.to_string(),
+        // PDFDocEncoding / Latin-1 fallback
+        Err(_) => slice.iter().map(|&b| b as char).collect(),
+    }
+}
+
 /// Extract PDF metadata from file
 pub fn extract_metadata(file_path: String) -> Result<PDFMetadata, String> {
     let doc = Document::load(&file_path)
@@ -35,28 +58,28 @@ pub fn extract_metadata(file_path: String) -> Result<PDFMetadata, String> {
                     // Extract title
                     if let Ok(title_obj) = info_dict.get(b"Title") {
                         if let Ok(title_str) = title_obj.as_str() {
-                            title = Some(String::from_utf8_lossy(title_str).to_string());
+                            title = Some(decode_pdf_string(title_str));
                         }
                     }
 
                     // Extract author
                     if let Ok(author_obj) = info_dict.get(b"Author") {
                         if let Ok(author_str) = author_obj.as_str() {
-                            author = Some(String::from_utf8_lossy(author_str).to_string());
+                            author = Some(decode_pdf_string(author_str));
                         }
                     }
 
                     // Extract creation date
                     if let Ok(created_obj) = info_dict.get(b"CreationDate") {
                         if let Ok(created_str) = created_obj.as_str() {
-                            created_date = Some(String::from_utf8_lossy(created_str).to_string());
+                            created_date = Some(decode_pdf_string(created_str));
                         }
                     }
 
                     // Extract modification date
                     if let Ok(modified_obj) = info_dict.get(b"ModDate") {
                         if let Ok(modified_str) = modified_obj.as_str() {
-                            modified_date = Some(String::from_utf8_lossy(modified_str).to_string());
+                            modified_date = Some(decode_pdf_string(modified_str));
                         }
                     }
                 }
@@ -77,13 +100,13 @@ pub fn extract_metadata(file_path: String) -> Result<PDFMetadata, String> {
 mod tests {
     use super::*;
 
-    fn pdf_with(extra_obj: &str) -> Vec<u8> {
+    fn pdf_with_info(info_obj: &str, extra_obj: &str) -> Vec<u8> {
         let mut objs: Vec<String> = vec![
             "<< /Type /Catalog /Pages 2 0 R >>".into(),
             "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>".into(),
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>".into(),
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>".into(),
-            "<< /Title (Attention Paper) /Author (A. Author) /CreationDate (D:20240101000000Z) >>".into(),
+            info_obj.to_string(),
         ];
         if !extra_obj.is_empty() {
             objs.push(extra_obj.to_string());
@@ -107,6 +130,13 @@ mod tests {
         out.into_bytes()
     }
 
+    fn pdf_with(extra_obj: &str) -> Vec<u8> {
+        pdf_with_info(
+            "<< /Title (Attention Paper) /Author (A. Author) /CreationDate (D:20240101000000Z) >>",
+            extra_obj,
+        )
+    }
+
     fn write_temp(bytes: &[u8]) -> String {
         let path = std::env::temp_dir().join(format!("neutrino-meta-{}.pdf", uuid::Uuid::new_v4()));
         std::fs::write(&path, bytes).unwrap();
@@ -122,6 +152,24 @@ mod tests {
         assert_eq!(meta.title.as_deref(), Some("Attention Paper"));
         assert_eq!(meta.author.as_deref(), Some("A. Author"));
         assert_eq!(meta.created_date.as_deref(), Some("D:20240101000000Z"));
+    }
+
+    #[test]
+    fn decodes_utf16be_title_and_author() {
+        let title_hex: String = std::iter::once(0xFEFFu16)
+            .chain("Tiếng Việt".encode_utf16())
+            .map(|u| format!("{:04X}", u))
+            .collect();
+        let author_hex: String = std::iter::once(0xFEFFu16)
+            .chain("Tác giả".encode_utf16())
+            .map(|u| format!("{:04X}", u))
+            .collect();
+        let info = format!("<< /Title <{}> /Author <{}> >>", title_hex, author_hex);
+        let path = write_temp(&pdf_with_info(&info, ""));
+        let meta = extract_metadata(path.clone()).unwrap();
+        std::fs::remove_file(path).ok();
+        assert_eq!(meta.title.as_deref(), Some("Tiếng Việt"));
+        assert_eq!(meta.author.as_deref(), Some("Tác giả"));
     }
 
     #[test]
