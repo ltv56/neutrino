@@ -31,4 +31,9 @@ describe('stripMarkdown', () => {
   it('leaves plain text and snake_case words alone', () => {
     expect(stripMarkdown('plain snake_case_word 2*3')).toBe('plain snake_case_word 2*3');
   });
+
+  it('strips truncated unclosed wikilink brackets from snippets', () => {
+    expect(stripMarkdown('See [[doc:Attention Is All...')).toBe('See Attention Is All...');
+    expect(stripMarkdown('Links to [[note:Research...')).toBe('Links to Research...');
+  });
 });
