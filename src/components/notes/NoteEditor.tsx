@@ -15,6 +15,7 @@ import BacklinksSlidePanel from '@/components/links/BacklinksSlidePanel';
 import type { ClipboardContent } from '@/types';
 import './markdown.css';
 import { log } from '../../lib/logger';
+import { rewriteWikiLinksOnRename } from '@/lib/wikilinkRename';
 
 // Global tracker for auto-focused notes (shared across all NoteEditor instances)
 const autoFocusedNotes = new Set<string>();
@@ -257,13 +258,88 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           }
 
           // Compare titles, not the flag: a body edit inside the debounce replaces the title-change call
-          if (newTitle !== lastSavedTitle) {
+          if (titleToSave === newTitle && newTitle !== lastSavedTitle) {
+            const previousTitle = lastSavedTitle;
             setLastSavedTitle(newTitle);
 
             // Update tab title and sidebar
             window.dispatchEvent(new CustomEvent('note-title-changed', {
               detail: { noteId: currentNoteId, title: newTitle }
             }));
+
+            // Rewrite [[previousTitle]] references across all notes with Undo toast
+            if (previousTitle && previousTitle.trim()) {
+              void (async () => {
+                try {
+                  const allNotes = await noteService.getAll(null);
+                  const changed: Array<{ id: string; title: string; oldContent: string; newContent: string }> = [];
+
+                  for (const n of allNotes) {
+                    const effectiveContent = n.id === currentNoteId ? newContent : n.content;
+                    const effectiveTitle = n.id === currentNoteId ? newTitle : n.title;
+                    const { content: rewritten, count } = rewriteWikiLinksOnRename(
+                      effectiveContent,
+                      previousTitle,
+                      newTitle
+                    );
+                    if (count > 0 && rewritten !== effectiveContent) {
+                      changed.push({
+                        id: n.id,
+                        title: effectiveTitle,
+                        oldContent: effectiveContent,
+                        newContent: rewritten,
+                      });
+                    }
+                  }
+
+                  for (const item of changed) {
+                    await noteService.update(item.id, item.title, item.newContent);
+                    const links = noteLinkService.parseLinks(item.newContent);
+                    await noteLinkService.syncLinks(item.id, links);
+                    if (item.id === currentNoteId) {
+                      setContent(item.newContent);
+                    }
+                    window.dispatchEvent(new CustomEvent('note-updated', {
+                      detail: { noteId: item.id, title: item.title, content: item.newContent }
+                    }));
+                  }
+
+                  if (changed.length > 0) {
+                    window.dispatchEvent(new CustomEvent('links-updated', {
+                      detail: { noteId: currentNoteId }
+                    }));
+                    const noteCount = changed.length;
+                    toast.success(
+                      `Updated links in ${noteCount} ${noteCount === 1 ? 'note' : 'notes'}`,
+                      6000,
+                      {
+                        label: 'Undo',
+                        onClick: async () => {
+                          try {
+                            for (const item of changed) {
+                              await noteService.update(item.id, item.title, item.oldContent);
+                              const links = noteLinkService.parseLinks(item.oldContent);
+                              await noteLinkService.syncLinks(item.id, links);
+                              window.dispatchEvent(new CustomEvent('note-updated', {
+                                detail: { noteId: item.id, title: item.title, content: item.oldContent }
+                              }));
+                            }
+                            window.dispatchEvent(new CustomEvent('links-updated', {
+                              detail: { noteId: currentNoteId }
+                            }));
+                          } catch (undoErr) {
+                            console.error('[NoteEditor] Failed to undo link rename:', undoErr);
+                            toast.error('Failed to undo link updates');
+                          }
+                        },
+                      }
+                    );
+                  }
+                } catch (renameErr) {
+                  console.error('[NoteEditor] Failed to update wikilinks after rename:', renameErr);
+                }
+              })();
+            }
           }
         } else {
           // Create new note
@@ -292,8 +368,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             setErrorTitleRef(null);
           }
 
-          // Notify sidebar to select the new note
+          // Notify sidebar to select the new note and refresh any open Links panels
           window.dispatchEvent(new CustomEvent('note-created', {
+            detail: { noteId: newNote.id }
+          }));
+          window.dispatchEvent(new CustomEvent('links-updated', {
             detail: { noteId: newNote.id }
           }));
           // Update tab title for newly created note
