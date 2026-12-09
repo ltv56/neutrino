@@ -3,6 +3,15 @@
 
 :root {
   color-scheme: dark;
+  --syn-keyword: #c678dd;
+  --syn-function: #61afef;
+  --syn-string: #98c379;
+  --syn-comment: #5c6370;
+  --syn-number: #d19a66;
+  --syn-operator: #56b6c2;
+  --syn-punct: #abb2bf;
+  --syn-variable: #e06c75;
+  --syn-type: #e6c07b;
   --bg-primary: #141414;
   --bg-background: #181818;
   --bg-secondary: #202020;
@@ -59,6 +68,15 @@
 /* Light Mode Colors */
 :root[data-theme="light"] {
   color-scheme: light;
+  --syn-keyword: #8a2fb0;
+  --syn-function: #1d5fb8;
+  --syn-string: #2a7a2a;
+  --syn-comment: #6b7280;
+  --syn-number: #b25000;
+  --syn-operator: #0d7480;
+  --syn-punct: #4b5563;
+  --syn-variable: #c0283a;
+  --syn-type: #8a5a00;
   --bg-primary: #ffffff;
   --bg-background: #f0f0f0;
   --bg-secondary: #fafafa;
