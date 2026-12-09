@@ -141,6 +141,68 @@ pub async fn delete_document_and_file(
     Ok(deleted)
 }
 
+/// Detects titles corrupted by earlier `from_utf8_lossy` / Latin-1 decoding of UTF-16 PDF strings.
+pub fn looks_like_garbled_utf16(title: &str) -> bool {
+    title.contains('\0')
+        || title.contains('\u{FFFD}')
+        || title.starts_with('\u{FEFF}')
+        || title.starts_with("\u{00FE}\u{00FF}")
+        || title.starts_with("\u{00FF}\u{00FE}")
+}
+
+/// One-time startup repair for previously imported PDFs whose titles still hold garbled UTF-16 bytes.
+pub async fn repair_garbled_pdf_titles(db: &Database) {
+    let docs = match db.documents().find_all().await {
+        Ok(list) => list,
+        Err(e) => {
+            log::warn!("[Import] repair_garbled_pdf_titles: could not list documents: {}", e);
+            return;
+        }
+    };
+
+    for doc in docs {
+        if !looks_like_garbled_utf16(&doc.title) {
+            continue;
+        }
+        let path = PathBuf::from(&doc.file_path);
+        if !path.exists() {
+            continue;
+        }
+        let path_str = doc.file_path.clone();
+        let meta = match tokio::task::spawn_blocking(move || extract_metadata(path_str)).await {
+            Ok(Ok(m)) => m,
+            _ => continue,
+        };
+
+        let next_title = meta
+            .title
+            .as_deref()
+            .map(str::trim)
+            .filter(|t| !t.is_empty() && !looks_like_garbled_utf16(t))
+            .map(str::to_string)
+            .or_else(|| path.file_stem().map(|s| s.to_string_lossy().to_string()))
+            .unwrap_or_else(|| "Untitled".to_string());
+
+        let meta_json = serde_json::to_string(&meta).ok();
+        let now = chrono::Utc::now().to_rfc3339();
+        let res = sqlx::query(
+            "UPDATE documents SET title = ?, metadata = COALESCE(?, metadata), updated_at = ? WHERE id = ?",
+        )
+        .bind(&next_title)
+        .bind(&meta_json)
+        .bind(&now)
+        .bind(doc.id.to_string())
+        .execute(db.pool())
+        .await;
+
+        if let Err(e) = res {
+            log::warn!("[Import] Failed to repair title for {}: {}", doc.id, e);
+        } else {
+            log::info!("[Import] Repaired garbled PDF title for {} -> '{}'", doc.id, next_title);
+        }
+    }
+}
+
 /// Hash documents stored before hashes existed; failures are logged, never fatal.
 pub async fn backfill_hashes(db: &Database) {
     let pending = match db.documents().ids_without_hash().await {
@@ -356,5 +418,28 @@ mod tests {
             .unwrap();
         assert!(deleted);
         assert!(!stored_path.exists());
+    }
+
+    #[tokio::test]
+    async fn repairs_garbled_utf16_document_title() {
+        let env = Env::new().await;
+        let src = env.source("clean.pdf", &pdf_bytes(Some("Clean Title")));
+        let doc = env
+            .db
+            .documents()
+            .create_with_metadata(
+                "\u{FFFD}\u{FFFD}\0C\0l\0e\0a\0n".into(),
+                src.to_string_lossy().to_string(),
+                "pdf".into(),
+                None,
+            )
+            .await
+            .unwrap();
+
+        assert!(looks_like_garbled_utf16(&doc.title));
+        repair_garbled_pdf_titles(&env.db).await;
+
+        let repaired = env.db.documents().find_by_id(doc.id).await.unwrap().unwrap();
+        assert_eq!(repaired.title, "Clean Title");
     }
 }

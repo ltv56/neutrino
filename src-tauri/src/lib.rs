@@ -524,6 +524,7 @@ pub fn run() {
             app.manage(db);
             tauri::async_runtime::spawn(async move {
                 documents::import::backfill_hashes(&backfill_db).await;
+                documents::import::repair_garbled_pdf_titles(&backfill_db).await;
             });
             log::info!("[Setup] Database initialized in {}ms", db_start.elapsed().as_millis());
 
