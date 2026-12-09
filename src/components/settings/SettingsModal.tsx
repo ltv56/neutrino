@@ -359,6 +359,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                     {shortcutError}
                   </div>
                 )}
+                <p className="pt-3 text-xs" style={{ color: 'var(--fg-tertiary)' }}>
+                  On keyboards with AltGr, Ctrl+Alt+key can also type a character (for example @). Change the shortcut if it gets in the way.
+                </p>
               </>
             )}
           </div>
