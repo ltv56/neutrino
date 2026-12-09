@@ -16,7 +16,10 @@ import CommentColumn from './CommentColumn';
 import { countComments, hasComment } from '@/lib/comments';
 import BacklinksSlidePanel from '@/components/links/BacklinksSlidePanel';
 import SelectionToolbar from './SelectionToolbar';
-import { isEditableEventTarget } from '@/lib/pdfShortcuts';
+import { usePdfKeyboardShortcuts } from '@/hooks/usePdfKeyboardShortcuts';
+import { usePdfReadingProgress } from '@/hooks/usePdfReadingProgress';
+import { usePdfJumpEvents } from '@/hooks/usePdfJumpEvents';
+import { chooseStartPage } from '@/lib/pdfStartPage';
 import { log } from '../../lib/logger';
 
 // Configure PDF.js worker - use local worker from node_modules
@@ -328,8 +331,6 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
   }, []);
 
   const loadGenRef = useRef(0);
-  const lastSavedProgressRef = useRef<{ documentId: string; page: number } | null>(null);
-  const latestProgressRef = useRef<{ documentId: string; page: number } | null>(null);
 
   const loadDocument = useCallback(async () => {
     if (!documentId) return;
@@ -368,44 +369,35 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
         detail: { documentId: doc.id, title: doc.title }
       }));
 
-      // 2. Check cache
-      const cachedPdf = getCachedDocument(documentId);
-      if (cachedPdf) {
-        pdfDocRef.current = cachedPdf;
-        setTotalPages(cachedPdf.numPages);
-        // Determine starting page: prioritize initialPage, then reading_progress, then default to 1
-        let startPage = 1;
+      // Shared by the cached and freshly loaded paths
+      const finishLoad = (pdf: pdfjsLib.PDFDocumentProxy) => {
+        pdfDocRef.current = pdf;
+        setTotalPages(pdf.numPages);
         const initialKey = `${documentId}:${initialPage ?? ''}`;
-        if (
-          initialPage &&
-          initialPage >= 1 &&
-          initialPage <= cachedPdf.numPages &&
-          consumedInitialPageRef.current !== initialKey
-        ) {
-          startPage = initialPage;
-          consumedInitialPageRef.current = initialKey;
-        } else if (doc.reading_progress > 0 && doc.reading_progress <= cachedPdf.numPages) {
-          startPage = doc.reading_progress;
-        }
+        const { page: startPage, usedInitial } = chooseStartPage({
+          initialPage,
+          initialConsumed: consumedInitialPageRef.current === initialKey,
+          readingProgress: doc.reading_progress,
+          numPages: pdf.numPages,
+        });
+        if (usedInitial) consumedInitialPageRef.current = initialKey;
         setCurrentPage(startPage);
         setLoading(false);
         setNeedsRender(true);
 
-        // Track initial position
         if (tabId) {
-          tabPositionTracker.updatePosition(tabId, {
-            currentPage: startPage,
-          });
+          tabPositionTracker.updatePosition(tabId, { currentPage: startPage });
         }
 
-        // Dispatch page change event for initial page
         window.dispatchEvent(new CustomEvent('pdf:page-change', {
-          detail: {
-            documentId,
-            pageNumber: startPage,
-            documentTitle: doc.title
-          }
+          detail: { documentId, pageNumber: startPage, documentTitle: doc.title }
         }));
+      };
+
+      // 2. Check cache
+      const cachedPdf = getCachedDocument(documentId);
+      if (cachedPdf) {
+        finishLoad(cachedPdf);
         return;
       }
 
@@ -445,41 +437,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
       cacheDocument(documentId, pdf);
 
       // 5. Store PDF and prepare to render
-      pdfDocRef.current = pdf;
-      setTotalPages(pdf.numPages);
-      // Determine starting page: prioritize initialPage, then reading_progress, then default to 1
-      let startPage = 1;
-      const initialKey = `${documentId}:${initialPage ?? ''}`;
-      if (
-        initialPage &&
-        initialPage >= 1 &&
-        initialPage <= pdf.numPages &&
-        consumedInitialPageRef.current !== initialKey
-      ) {
-        startPage = initialPage;
-        consumedInitialPageRef.current = initialKey;
-      } else if (doc.reading_progress > 0 && doc.reading_progress <= pdf.numPages) {
-        startPage = doc.reading_progress;
-      }
-      setCurrentPage(startPage);
-      setLoading(false);
-      setNeedsRender(true);
-
-      // Track initial position
-      if (tabId) {
-        tabPositionTracker.updatePosition(tabId, {
-          currentPage: startPage,
-        });
-      }
-
-      // Dispatch page change event for initial page
-      window.dispatchEvent(new CustomEvent('pdf:page-change', {
-        detail: {
-          documentId,
-          pageNumber: startPage,
-          documentTitle: doc.title
-        }
-      }));
+      finishLoad(pdf);
     } catch (err) {
       if (gen !== loadGenRef.current) return;
       console.error('Failed to load PDF:', err);
@@ -593,87 +551,9 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
     setNeedsRender(true);
   }, []);
 
-  // Keyboard shortcuts (only in the focused pane and when focus is not in an input/editor/modal)
-  useEffect(() => {
-    if (!isFocused) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (isEditableEventTarget(target)) return;
-      if (window.document.querySelector('[role="dialog"], .command-palette-content, [role="menu"]')) {
-        return;
-      }
-      const container = containerRef.current;
-      if (
-        target &&
-        target !== window.document.body &&
-        target !== window.document.documentElement &&
-        container &&
-        !container.contains(target)
-      ) {
-        return;
-      }
-
-      // Navigation shortcuts
-      if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
-        e.preventDefault();
-        goToPreviousPage();
-      } else if (e.key === 'ArrowRight' || e.key === 'PageDown') {
-        e.preventDefault();
-        goToNextPage();
-      }
-
-      // Zoom shortcuts
-      if ((e.ctrlKey || e.metaKey) && (e.key === '=' || e.key === '+')) {
-        e.preventDefault();
-        zoomIn();
-      } else if ((e.ctrlKey || e.metaKey) && e.key === '-') {
-        e.preventDefault();
-        zoomOut();
-      } else if ((e.ctrlKey || e.metaKey) && e.key === '0') {
-        e.preventDefault();
-        fitToPage();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isFocused, goToPreviousPage, goToNextPage, zoomIn, zoomOut, fitToPage]);
-
-  // Save reading progress (debounced 2s, and flushed immediately on unmount/tab switch)
-  useEffect(() => {
-    if (!documentId || currentPage < 1) return;
-    latestProgressRef.current = { documentId, page: currentPage };
-
-    const saveNow = async (docId: string, page: number) => {
-      const prev = lastSavedProgressRef.current;
-      if (prev && prev.documentId === docId && prev.page === page) return;
-      lastSavedProgressRef.current = { documentId: docId, page };
-      try {
-        await documentService.updateReadingProgress(docId, page);
-      } catch (err) {
-        console.error('Failed to save reading progress:', err);
-      }
-    };
-
-    const timer = setTimeout(() => {
-      void saveNow(documentId, currentPage);
-    }, 2000);
-
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [documentId, currentPage]);
-
-  useEffect(() => {
-    return () => {
-      const pending = latestProgressRef.current;
-      const saved = lastSavedProgressRef.current;
-      if (pending && (!saved || saved.documentId !== pending.documentId || saved.page !== pending.page)) {
-        lastSavedProgressRef.current = pending;
-        void documentService.updateReadingProgress(pending.documentId, pending.page).catch(() => {});
-      }
-    };
-  }, []);
+  usePdfKeyboardShortcuts({ isFocused, containerRef, goToPreviousPage, goToNextPage, zoomIn, zoomOut, fitToPage });
+  usePdfReadingProgress(documentId, currentPage);
+  usePdfJumpEvents(documentId, goToPage);
 
   // Restore scroll position on mount
   useEffect(() => {
@@ -683,35 +563,6 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
     const scrollTop = initialScrollPosition * scrollHeight;
     containerRef.current.scrollTop = scrollTop;
   }, [initialScrollPosition]);
-
-  // Listen for direct page jumps (e.g. [[doc#12]] when this PDF tab is already open)
-  useEffect(() => {
-    const handleJumpToPage = (e: CustomEvent<{ documentId: string; page: number }>) => {
-      if (e.detail.documentId === documentId && e.detail.page >= 1) {
-        goToPage(e.detail.page);
-      }
-    };
-    window.addEventListener('pdf:jump-to-page', handleJumpToPage as EventListener);
-    return () => window.removeEventListener('pdf:jump-to-page', handleJumpToPage as EventListener);
-  }, [documentId, goToPage]);
-
-  // Listen for jump-to-highlight events from LinksPanel
-  useEffect(() => {
-    const handleJumpToHighlight = (e: CustomEvent) => {
-      const { documentId: targetDocId, pageNumber } = e.detail;
-
-      // Only handle if this is the target document
-      if (targetDocId === documentId) {
-        goToPage(pageNumber);
-      }
-    };
-
-    window.addEventListener('jump-to-highlight', handleJumpToHighlight as EventListener);
-
-    return () => {
-      window.removeEventListener('jump-to-highlight', handleJumpToHighlight as EventListener);
-    };
-  }, [documentId, goToPage]);
 
   if (loading) {
     return (
