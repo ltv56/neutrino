@@ -1,12 +1,35 @@
 import React, { useEffect, useState } from 'react';
-import { Moon, SlidersHorizontal, Sun, BookOpen, X } from 'lucide-react';
+import { Moon, SlidersHorizontal, Sun, BookOpen, Keyboard, RotateCcw, X } from 'lucide-react';
 import { useToolbarPreference } from '@/hooks';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 import { Dialog } from '@/components/ui/Dialog';
+import { windowService, type GlobalShortcutsConfig } from '@/services';
 
 const COMMENTS_OPEN_KEY = 'neutrino.commentsOpen';
 
-type SettingsCategory = 'appearance' | 'workspace';
+type SettingsCategory = 'appearance' | 'workspace' | 'shortcuts';
+
+const DEFAULT_SHORTCUTS: GlobalShortcutsConfig = {
+  main_window: { accelerator: 'Ctrl+Alt+N', enabled: true },
+  floating_note: { accelerator: 'Ctrl+Alt+Q', enabled: true },
+};
+
+function formatRecordedShortcut(e: KeyboardEvent): string | null {
+  const mods: string[] = [];
+  if (e.ctrlKey) mods.push('Ctrl');
+  if (e.altKey) mods.push('Alt');
+  if (e.shiftKey) mods.push('Shift');
+  if (e.metaKey) mods.push('Super');
+  if (mods.length === 0) return null;
+
+  const ignore = new Set(['Control', 'Alt', 'Shift', 'Meta']);
+  if (ignore.has(e.key)) return null;
+
+  let key = e.key;
+  if (key === ' ') key = 'Space';
+  else if (key.length === 1) key = key.toUpperCase();
+  return [...mods, key].join('+');
+}
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -16,6 +39,7 @@ interface SettingsModalProps {
 const CATEGORIES: Array<{ id: SettingsCategory; label: string; icon: typeof Sun }> = [
   { id: 'appearance', label: 'Appearance', icon: SlidersHorizontal },
   { id: 'workspace', label: 'Reader & Editor', icon: BookOpen },
+  { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
 ];
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
@@ -33,6 +57,53 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
     }
   });
   const { showToolbar, toggleToolbar } = useToolbarPreference();
+  const [shortcuts, setShortcuts] = useState<GlobalShortcutsConfig>(DEFAULT_SHORTCUTS);
+  const [recordingKey, setRecordingKey] = useState<'main_window' | 'floating_note' | null>(null);
+  const [shortcutError, setShortcutError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setRecordingKey(null);
+    setShortcutError(null);
+    windowService
+      .getGlobalShortcuts()
+      .then((cfg) => setShortcuts(cfg))
+      .catch(() => {
+        // Keep defaults in non-Tauri preview
+      });
+  }, [isOpen]);
+
+  const saveShortcuts = async (next: GlobalShortcutsConfig) => {
+    setShortcutError(null);
+    try {
+      const applied = await windowService.updateGlobalShortcuts(next);
+      setShortcuts(applied);
+    } catch (err) {
+      setShortcutError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  useEffect(() => {
+    if (!recordingKey) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Escape') {
+        setRecordingKey(null);
+        return;
+      }
+      const accel = formatRecordedShortcut(e);
+      if (!accel) return;
+      const target = recordingKey;
+      setRecordingKey(null);
+      void saveShortcuts({
+        ...shortcuts,
+        [target]: { ...shortcuts[target], accelerator: accel },
+      });
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [recordingKey, shortcuts]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -174,7 +245,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                   })}
                 </div>
               </div>
-            ) : (
+            ) : category === 'workspace' ? (
               <>
                 <SettingToggleRow
                   title="Show comments column by default"
@@ -188,6 +259,106 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                   checked={showToolbar}
                   onToggle={toggleToolbar}
                 />
+              </>
+            ) : (
+              <>
+                {(
+                  [
+                    {
+                      key: 'main_window' as const,
+                      title: 'Show / hide Neutrino',
+                      description: 'Bring Neutrino to the front or hide it from anywhere.',
+                      fallback: DEFAULT_SHORTCUTS.main_window.accelerator,
+                    },
+                    {
+                      key: 'floating_note' as const,
+                      title: 'Quick capture floating note',
+                      description: 'Open or close the floating note window from any app.',
+                      fallback: DEFAULT_SHORTCUTS.floating_note.accelerator,
+                    },
+                  ] as const
+                ).map((item) => {
+                  const entry = shortcuts[item.key];
+                  const isRecording = recordingKey === item.key;
+                  const isCustom = entry.accelerator !== item.fallback;
+                  return (
+                    <div
+                      key={item.key}
+                      className="py-3 flex items-center justify-between gap-4"
+                      style={{ borderColor: 'var(--border-light)' }}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-medium" style={{ color: 'var(--fg-primary)' }}>
+                          {item.title}
+                        </div>
+                        <div className="text-xs mt-0.5" style={{ color: 'var(--fg-tertiary)' }}>
+                          {item.description}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShortcutError(null);
+                            setRecordingKey(isRecording ? null : item.key);
+                          }}
+                          className={`h-7 px-2.5 rounded text-xs font-mono transition-colors ${FOCUS_RING_CLASS}`}
+                          style={{
+                            backgroundColor: isRecording ? 'var(--accent-subtle)' : 'var(--bg-secondary)',
+                            color: isRecording ? 'var(--accent)' : 'var(--fg-primary)',
+                            border: `1px solid ${isRecording ? 'var(--accent)' : 'var(--border)'}`,
+                          }}
+                          title="Click and press a new key combination (Esc to cancel)"
+                        >
+                          {isRecording ? 'Press keys…' : entry.accelerator}
+                        </button>
+                        {isCustom && (
+                          <button
+                            type="button"
+                            aria-label={`Reset ${item.title} shortcut`}
+                            title={`Reset to ${item.fallback}`}
+                            onClick={() =>
+                              void saveShortcuts({
+                                ...shortcuts,
+                                [item.key]: { ...entry, accelerator: item.fallback },
+                              })
+                            }
+                            className={`w-6 h-6 grid place-items-center rounded text-[var(--fg-tertiary)] hover:text-[var(--fg-primary)] hover:bg-[var(--bg-active)] transition-colors ${FOCUS_RING_CLASS}`}
+                          >
+                            <RotateCcw size={12} strokeWidth={1.75} />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={entry.enabled}
+                          aria-label={`Enable ${item.title} shortcut`}
+                          onClick={() =>
+                            void saveShortcuts({
+                              ...shortcuts,
+                              [item.key]: { ...entry, enabled: !entry.enabled },
+                            })
+                          }
+                          className={`relative w-9 h-5 rounded-full transition-colors shrink-0 ${FOCUS_RING_CLASS}`}
+                          style={{ backgroundColor: entry.enabled ? 'var(--accent)' : 'var(--bg-active)' }}
+                        >
+                          <span
+                            className="block w-3.5 h-3.5 rounded-full transition-transform"
+                            style={{
+                              backgroundColor: 'var(--on-accent)',
+                              transform: entry.enabled ? 'translateX(19px)' : 'translateX(3px)',
+                            }}
+                          />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+                {shortcutError && (
+                  <div className="py-2 text-xs" style={{ color: 'var(--danger)' }}>
+                    {shortcutError}
+                  </div>
+                )}
               </>
             )}
           </div>
