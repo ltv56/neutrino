@@ -3,7 +3,7 @@ import type { LucideIcon } from 'lucide-react';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 
 interface SidebarRowProps {
-  icon: LucideIcon;
+  icon?: LucideIcon;
   title: string;
   selected?: boolean;
   // Set on rows that toggle a group open or closed.
@@ -83,12 +83,14 @@ const SidebarRow: React.FC<SidebarRowProps> = ({
     } ${FOCUS_RING_CLASS}`}
     style={{ paddingLeft: 8 + depth * 16, ...style }}
   >
-    <Icon
-      size={14}
-      strokeWidth={1.65}
-      className="shrink-0"
-      style={{ color: selected ? 'var(--accent-glyph)' : 'var(--fg-tertiary)' }}
-    />
+    {Icon && (
+      <Icon
+        size={14}
+        strokeWidth={1.65}
+        className="shrink-0"
+        style={{ color: selected ? 'var(--accent-glyph)' : 'var(--fg-tertiary)' }}
+      />
+    )}
     <span title={title} className="min-w-0 flex-1 truncate">
       {title}
     </span>

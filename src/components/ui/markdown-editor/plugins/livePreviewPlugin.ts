@@ -7,6 +7,44 @@ import { CodeBlockCopyWidget } from '../widgets/CodeBlockCopyWidget';
 import { ImageWidget } from '../widgets/ImageWidget';
 import { RangeSet } from '@codemirror/state';
 
+function formatWikiLinkDisplay(rawInner: string): string {
+  const pipeIdx = rawInner.indexOf('|');
+  if (pipeIdx !== -1) {
+    return rawInner.slice(pipeIdx + 1).trim() || rawInner;
+  }
+  const cleaned = rawInner.replace(/^(?:doc|note):/i, '');
+  const pageMatch = /^(.+?)#(?:page=)?(\d+)$/i.exec(cleaned);
+  if (pageMatch) {
+    const title = pageMatch[1].replace(/\.md$/i, '').trim();
+    return `${title} · p.${pageMatch[2]}`;
+  }
+  return cleaned.replace(/\.md$/i, '');
+}
+
+class WikiLinkDisplayWidget extends WidgetType {
+  label: string;
+
+  constructor(label: string) {
+    super();
+    this.label = label;
+  }
+
+  eq(other: WikiLinkDisplayWidget): boolean {
+    return other.label === this.label;
+  }
+
+  toDOM(): HTMLElement {
+    const span = document.createElement('span');
+    span.className = 'cm-wikilink-text';
+    span.textContent = this.label;
+    return span;
+  }
+
+  ignoreEvent(): boolean {
+    return false;
+  }
+}
+
 export const livePreviewPlugin = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet;
@@ -102,14 +140,24 @@ export const livePreviewPlugin = ViewPlugin.fromClass(
           const cursorInWikiLink = cursorPos >= matchStart && cursorPos < matchEnd;
 
           if (!cursorInWikiLink || isReadingMode) {
-            // Preview mode: hide [[ and ]] brackets, style link text
-            decorations.push(Decoration.replace({}).range(matchStart, matchStart + 2)); // Hide [[
-            decorations.push(Decoration.replace({}).range(matchEnd - 2, matchEnd)); // Hide ]]
-            decorations.push(
-              Decoration.mark({
-                class: 'cm-wikilink-text'
-              }).range(matchStart + 2, matchEnd - 2)
-            );
+            const displayLabel = formatWikiLinkDisplay(linkText);
+            if (displayLabel !== linkText) {
+              // Format [[doc:Title#page=3]], [[note:Title]], [[Target|Alias]] cleanly
+              decorations.push(
+                Decoration.replace({
+                  widget: new WikiLinkDisplayWidget(displayLabel),
+                }).range(matchStart, matchEnd)
+              );
+            } else {
+              // Plain [[Title]]: hide [[ and ]] brackets, style link text
+              decorations.push(Decoration.replace({}).range(matchStart, matchStart + 2));
+              decorations.push(Decoration.replace({}).range(matchEnd - 2, matchEnd));
+              decorations.push(
+                Decoration.mark({
+                  class: 'cm-wikilink-text'
+                }).range(matchStart + 2, matchEnd - 2)
+              );
+            }
           } else {
             // Edit mode: style entire [[link]] with subtle highlight
             decorations.push(

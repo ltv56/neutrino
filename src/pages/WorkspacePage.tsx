@@ -515,6 +515,19 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
     }
   };
 
+  const insertOrReplaceWelcomeTab = (prevTabs: Tab[], currentActiveId: string, newTab: Tab): Tab[] => {
+    const activeIdx = prevTabs.findIndex((t) => t.id === currentActiveId);
+    if (activeIdx !== -1 && prevTabs[activeIdx].type === 'welcome') {
+      const next = [...prevTabs];
+      next[activeIdx] = newTab;
+      return next;
+    }
+    if (prevTabs.length === 1 && prevTabs[0].type === 'welcome') {
+      return [newTab];
+    }
+    return [...prevTabs, newTab];
+  };
+
   const openDocumentTab = useCallback((documentId: string, title: string, page?: number) => {
     const tabId = `doc-${documentId}`;
 
@@ -534,7 +547,7 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
 
         const newTab = createDocumentTab(documentId, title, page);
         setActiveSecondaryTabId(newTab.id);
-        return [...prevTabs, newTab];
+        return insertOrReplaceWelcomeTab(prevTabs, activeSecondaryTabId, newTab);
       });
     } else {
       setTabs(prevTabs => {
@@ -553,10 +566,10 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
         const newTab = createDocumentTab(documentId, title, page);
         setActiveTabId(newTab.id);
         setFocusedPanel('primary');
-        return [...prevTabs, newTab];
+        return insertOrReplaceWelcomeTab(prevTabs, activeTabId, newTab);
       });
     }
-  }, [splitViewOpen, focusedPanel]);
+  }, [splitViewOpen, focusedPanel, activeTabId, activeSecondaryTabId]);
 
   const openNoteTab = useCallback((noteId: string, title?: string) => {
     const tabId = `note-${noteId}`;
@@ -572,7 +585,7 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
 
         const newTab = createNoteTab(noteId, title || 'Untitled');
         setActiveSecondaryTabId(newTab.id);
-        return [...prevTabs, newTab];
+        return insertOrReplaceWelcomeTab(prevTabs, activeSecondaryTabId, newTab);
       });
     } else {
       setTabs(prevTabs => {
@@ -586,10 +599,10 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
         const newTab = createNoteTab(noteId, title || 'Untitled');
         setActiveTabId(newTab.id);
         setFocusedPanel('primary');
-        return [...prevTabs, newTab];
+        return insertOrReplaceWelcomeTab(prevTabs, activeTabId, newTab);
       });
     }
-  }, [splitViewOpen, focusedPanel]);
+  }, [splitViewOpen, focusedPanel, activeTabId, activeSecondaryTabId]);
 
   const createNewNote = useCallback(async (folderId?: string | null) => {
     try {
@@ -629,7 +642,7 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
       );
 
       const newTab = createNoteTab(newNote.id, newTitle);
-      setTabs(prevTabs => [...prevTabs, newTab]);
+      setTabs(prevTabs => insertOrReplaceWelcomeTab(prevTabs, activeTabId, newTab));
       setActiveTabId(newTab.id);
 
       window.dispatchEvent(new CustomEvent('note-created', {
@@ -644,7 +657,7 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
         toast.error(`Failed to create note: ${errorMessage}`);
       }
     }
-  }, [currentSession, refetch, selectSession, toast]);
+  }, [currentSession, refetch, selectSession, toast, activeTabId]);
 
   const openSingletonTab = useCallback(
     (type: 'library' | 'sessions') => {
@@ -668,15 +681,15 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
 
       const newTab: Tab = { id: tabId, title: titles[type], type };
       if (splitViewOpen && focusedPanel === 'secondary') {
-        setSecondaryTabs((prev) => [...prev, newTab]);
+        setSecondaryTabs((prev) => insertOrReplaceWelcomeTab(prev, activeSecondaryTabId, newTab));
         setActiveSecondaryTabId(tabId);
       } else {
-        setTabs((prev) => [...prev, newTab]);
+        setTabs((prev) => insertOrReplaceWelcomeTab(prev, activeTabId, newTab));
         setActiveTabId(tabId);
         setFocusedPanel('primary');
       }
     },
-    [tabs, secondaryTabs, splitViewOpen, focusedPanel]
+    [tabs, secondaryTabs, splitViewOpen, focusedPanel, activeTabId, activeSecondaryTabId]
   );
 
   // Expose handlers via window events

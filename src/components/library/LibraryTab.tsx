@@ -170,7 +170,7 @@ const LibraryTab: React.FC = () => {
   const thButton = `inline-flex items-center gap-1 text-xs font-medium text-[var(--fg-tertiary)] hover:text-[var(--fg-primary)] transition-colors ${FOCUS_RING_CLASS}`;
 
   return (
-    <div className="h-full flex flex-col overflow-hidden" style={{ backgroundColor: 'var(--bg-primary)' }}>
+    <div className="h-full flex flex-col overflow-hidden">
       {/* Header */}
       <div
         className="shrink-0 px-5 py-3 flex flex-wrap items-center justify-between gap-2.5"

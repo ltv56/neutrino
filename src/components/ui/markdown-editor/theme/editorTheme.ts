@@ -21,19 +21,19 @@ export const customHighlighting = HighlightStyle.define([
   { tag: tags.list, class: 'cm-list' },
 
   // Code syntax highlighting - One Dark theme
-  { tag: tags.keyword, color: '#c678dd !important' }, // Purple - keywords
-  { tag: tags.function(tags.variableName), color: '#61afef !important' }, // Blue - functions
-  { tag: tags.string, color: '#98c379 !important' }, // Green - strings
-  { tag: tags.comment, color: '#5c6370 !important', fontStyle: 'italic' }, // Gray - comments
-  { tag: tags.number, color: '#d19a66 !important' }, // Orange - numbers
-  { tag: tags.bool, color: '#d19a66 !important' }, // Orange - booleans
-  { tag: tags.operator, color: '#56b6c2 !important' }, // Cyan - operators
-  { tag: tags.punctuation, color: '#abb2bf !important' }, // Light gray - punctuation
-  { tag: tags.variableName, color: '#e06c75 !important' }, // Red - variables
-  { tag: tags.className, color: '#e6c07b !important' }, // Yellow - classes
-  { tag: tags.typeName, color: '#e6c07b !important' }, // Yellow - types
-  { tag: tags.propertyName, color: '#e06c75 !important' }, // Red - properties
-  { tag: tags.regexp, color: '#98c379 !important' }, // Green - regex
+  { tag: tags.keyword, color: 'var(--syn-keyword) !important' }, // Purple - keywords
+  { tag: tags.function(tags.variableName), color: 'var(--syn-function) !important' }, // Blue - functions
+  { tag: tags.string, color: 'var(--syn-string) !important' }, // Green - strings
+  { tag: tags.comment, color: 'var(--syn-comment) !important', fontStyle: 'italic' }, // Gray - comments
+  { tag: tags.number, color: 'var(--syn-number) !important' }, // Orange - numbers
+  { tag: tags.bool, color: 'var(--syn-number) !important' }, // Orange - booleans
+  { tag: tags.operator, color: 'var(--syn-operator) !important' }, // Cyan - operators
+  { tag: tags.punctuation, color: 'var(--syn-punct) !important' }, // Light gray - punctuation
+  { tag: tags.variableName, color: 'var(--syn-variable) !important' }, // Red - variables
+  { tag: tags.className, color: 'var(--syn-type) !important' }, // Yellow - classes
+  { tag: tags.typeName, color: 'var(--syn-type) !important' }, // Yellow - types
+  { tag: tags.propertyName, color: 'var(--syn-variable) !important' }, // Red - properties
+  { tag: tags.regexp, color: 'var(--syn-string) !important' }, // Green - regex
 ]);
 
 // Theme extension - matching TipTap design
@@ -171,12 +171,12 @@ export const markdownTheme = EditorView.theme({
   },
   '.cm-codeblock-language': {
     fontSize: '0.7em',
-    color: 'rgba(255, 255, 255, 0.5)',
+    color: 'var(--fg-secondary)',
     fontFamily: "'JetBrains Mono', 'SF Mono', Monaco, Consolas, monospace",
-    fontWeight: '400',
+    fontWeight: '500',
     letterSpacing: '0.05em',
-    padding: '0.25em 0.5em',
-    backgroundColor: 'rgba(0, 0, 0, 0.1)',
+    padding: '0.2em 0.45em',
+    backgroundColor: 'var(--bg-tertiary)',
     borderRadius: '3px',
     pointerEvents: 'none',
   },
@@ -184,19 +184,20 @@ export const markdownTheme = EditorView.theme({
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: '0.4em',
+    padding: '0.35em',
     fontSize: '0.75em',
-    color: 'rgba(255, 255, 255, 0.5)',
+    color: 'var(--fg-secondary)',
     border: 'none',
     borderRadius: '3px',
     cursor: 'pointer',
     transition: 'all 0.2s',
-    opacity: '0.7',
+    opacity: '0.8',
     backgroundColor: 'transparent',
   },
   '.cm-codeblock-copy-button:hover': {
     opacity: '1',
-    backgroundColor: 'rgba(0, 0, 0, 0.3)',
+    color: 'var(--fg-primary)',
+    backgroundColor: 'var(--bg-active)',
   },
   '.cm-codeblock-copy-button.copied': {
     color: 'var(--success)',

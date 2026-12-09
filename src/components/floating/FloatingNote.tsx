@@ -305,10 +305,11 @@ export const FloatingNote: React.FC = () => {
 
   return (
     <div
-      className="h-screen flex flex-col"
+      className="h-screen flex flex-col overflow-hidden"
       style={{
         backgroundColor: 'var(--bg-primary)',
         color: 'var(--fg-primary)',
+        border: '1px solid var(--border)',
       }}
     >
       {/* Custom Title Bar */}
@@ -329,16 +330,9 @@ export const FloatingNote: React.FC = () => {
         />
       </FloatingNoteTitleBar>
 
-      {/* Main Content - Editor Only */}
-      <div className="flex-1 flex flex-col p-3 overflow-hidden">
-        <div
-          className="relative flex-1 flex flex-col rounded-lg overflow-hidden"
-          style={{
-            backgroundColor: 'var(--bg-secondary)',
-            boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)',
-          }}
-        >
-          {/* Editor */}
+      {/* Main Content - Full-bleed clean editor canvas */}
+      <div className="relative flex-1 flex flex-col min-h-0 overflow-hidden">
+        <div className="flex-1 min-h-0 flex flex-col px-2 pt-1 overflow-hidden">
           <MarkdownEditor
             content={content}
             onChange={setContent}
@@ -346,6 +340,7 @@ export const FloatingNote: React.FC = () => {
             autoFocus={true}
             onEditorReady={(view) => { editorViewRef.current = view; }}
           />
+        </div>
 
           {/* Smart Capture Banner - Overlay above footer with gradient blur */}
           {showClipboardBanner && latestClipboard && (
@@ -495,7 +490,6 @@ export const FloatingNote: React.FC = () => {
             onClear={startNewNote}
             onSave={handleSave}
           />
-        </div>
       </div>
     </div>
   );

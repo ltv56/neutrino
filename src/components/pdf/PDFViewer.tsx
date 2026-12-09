@@ -857,8 +857,21 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
                     {commentColumn('overlay')}
                   </div>
                 )}
+                {showColumn && (containerWidth - canvasDimensions.width) / 2 >= COMMENT_COLUMN_WIDTH + 16 && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      left: 'calc(100% + 4px)',
+                      width: COMMENT_COLUMN_WIDTH,
+                      height: canvasDimensions.height,
+                    }}
+                  >
+                    {commentColumn('column')}
+                  </div>
+                )}
               </div>
-              {showColumn && (
+              {showColumn && (containerWidth - canvasDimensions.width) / 2 < COMMENT_COLUMN_WIDTH + 16 && (
                 <div style={{ position: 'relative', width: COMMENT_COLUMN_WIDTH, height: canvasDimensions.height, flexShrink: 0 }}>
                   {commentColumn('column')}
                 </div>

@@ -6,6 +6,9 @@ export function stripMarkdown(markdown: string): string {
     .replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, (_m, alias: string | undefined, shown: string) =>
       alias ? shown : shown.replace(/^(?:note|doc):/, '').replace(/#.*$/, '')
     )
+    // Truncated snippets from DB previews may end mid-wikilink (e.g. "See [[doc:Paper...")
+    .replace(/\[\[(?:note:|doc:)?/g, '')
+    .replace(/\]\]/g, '')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)/gm, '')
     .replace(/(\*\*|__)(.+?)\1/g, '$2')
