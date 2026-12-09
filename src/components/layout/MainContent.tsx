@@ -35,7 +35,8 @@ const MainContent: React.FC<MainContentProps> = ({ activeTab, isFocused = true, 
             tabId={activeTab.id}
             initialPage={activeTab.page}
             initialScrollPosition={activeTab.scrollPosition}
-            isFocused={isFocused}
+            // a single pane passes isFocused=false only for styling; keys must still work there
+            isFocused={!isDimmed}
           />
         </Suspense>
       );

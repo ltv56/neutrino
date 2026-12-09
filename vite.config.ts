@@ -56,13 +56,11 @@ export default defineConfig({
         manualChunks: {
           'react-core': ['react', 'react-dom', 'react-dom/client'],
           'react-router': ['react-router-dom'],
-          'react-query': ['@tanstack/react-query'],
           'icons': ['lucide-react'],
-          'pdf': ['pdfjs-dist', 'react-pdf'],
+          'pdf': ['pdfjs-dist'],
           'tauri': [
             '@tauri-apps/api',
             '@tauri-apps/plugin-dialog',
-            '@tauri-apps/plugin-fs',
             '@tauri-apps/plugin-process',
           ],
           'codemirror': [
@@ -71,7 +69,6 @@ export default defineConfig({
             '@codemirror/commands',
             '@codemirror/language',
             '@codemirror/autocomplete',
-            '@codemirror/search',
             // core and langs import each other, so they must share one chunk
             '@codemirror/lang-markdown',
             '@codemirror/lang-javascript',
@@ -87,12 +84,9 @@ export default defineConfig({
             '@codemirror/lang-php',
             '@codemirror/lang-xml',
             '@codemirror/lang-yaml',
-            '@codemirror/language-data',
             '@lezer/highlight',
             '@lezer/markdown',
           ],
-          'markdown': ['react-markdown', 'marked', 'remark-gfm', 'unist-util-visit'],
-          'ui': ['@headlessui/react', 'zustand'],
         },
       },
     },
