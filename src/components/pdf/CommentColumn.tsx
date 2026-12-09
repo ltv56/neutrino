@@ -28,6 +28,7 @@ interface CommentColumnProps {
   onStartEdit: (id: string) => void;
   onSave: (highlight: Highlight, note: string, linkedNoteId: string | undefined) => Promise<void>;
   onCancel: (highlight: Highlight) => void;
+  onDraftChange?: (id: string, note: string, linkedNoteId: string | undefined) => void;
   onDelete: (highlight: Highlight) => void;
 }
 
@@ -45,6 +46,7 @@ const CommentColumn: React.FC<CommentColumnProps> = ({
   onStartEdit,
   onSave,
   onCancel,
+  onDraftChange,
   onDelete,
 }) => {
   const [heights, setHeights] = useState<Record<string, number>>({});
@@ -128,6 +130,7 @@ const CommentColumn: React.FC<CommentColumnProps> = ({
             onStartEdit={() => onStartEdit(h.id)}
             onSave={(note, linkedNoteId) => onSave(h, note, linkedNoteId)}
             onCancel={() => onCancel(h)}
+            onDraftChange={onDraftChange ? (note, linkedNoteId) => onDraftChange(h.id, note, linkedNoteId) : undefined}
             onDelete={() => onDelete(h)}
             onHeight={onHeight}
           />
