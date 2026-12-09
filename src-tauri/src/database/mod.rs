@@ -13,6 +13,8 @@ mod folder_session_tests;
 #[cfg(test)]
 mod fts_tests;
 #[cfg(test)]
+mod note_link_tests;
+#[cfg(test)]
 mod note_title_migration_tests;
 #[cfg(test)]
 mod orphan_notes_tests;

@@ -105,10 +105,23 @@ export const noteLinkService = {
           cleanText = fullText.substring(5);
         }
 
-        // Parse page number
+        // Strip optional |alias before parsing page/anchor suffixes
+        const pipeIdx = cleanText.indexOf('|');
+        if (pipeIdx !== -1) {
+          cleanText = cleanText.slice(0, pipeIdx);
+        }
+
+        // Parse page number (or generic #anchor on non-document links)
         const split = splitPageSuffix(cleanText);
         cleanText = split.title;
-        if (split.page !== null) page = split.page;
+        if (split.page !== null) {
+          page = split.page;
+        } else if (type !== 'document') {
+          const hashIdx = cleanText.indexOf('#');
+          if (hashIdx !== -1) {
+            cleanText = cleanText.slice(0, hashIdx);
+          }
+        }
 
         // Strip .md extension for consistency
         if (cleanText.endsWith('.md')) {

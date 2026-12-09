@@ -51,6 +51,8 @@ impl NoteRepository {
         .execute(&*self.pool)
         .await?;
 
+        self.resolve_incoming_links(note_id, &title, &now_str).await?;
+
         Ok(Note {
             id: note_id,
             session_id,
@@ -333,6 +335,29 @@ impl NoteRepository {
             });
         }
 
+        self.resolve_incoming_links(id, &title, &now_str).await?;
+
+        Ok(())
+    }
+
+    async fn resolve_incoming_links(&self, note_id: Uuid, title: &str, now_str: &str) -> DbResult<()> {
+        if title.trim().is_empty() {
+            return Ok(());
+        }
+        let title_md = format!("{}.md", title);
+        sqlx::query(
+            "UPDATE note_links
+             SET target_note_id = ?, resolved = 1, updated_at = ?
+             WHERE resolved = 0
+               AND link_type != 'document'
+               AND (LOWER(link_text) = LOWER(?) OR LOWER(link_text) = LOWER(?))"
+        )
+        .bind(note_id.to_string())
+        .bind(now_str)
+        .bind(title)
+        .bind(&title_md)
+        .execute(&*self.pool)
+        .await?;
         Ok(())
     }
 
