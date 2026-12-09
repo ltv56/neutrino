@@ -144,7 +144,6 @@ const SessionDocumentsList: React.FC<SessionDocumentsListProps> = ({
         {visible.map((doc) => (
           <SidebarRow
             key={doc.id}
-            icon={BookOpen}
             title={doc.title}
             selected={activeDocumentId === doc.id}
             onClick={() => handleDocumentClick(doc)}

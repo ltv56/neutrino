@@ -282,7 +282,6 @@ export const NotesList: React.FC<NotesListProps> = ({
   const renderNote = (note: Note, depth: number): React.ReactNode => (
     <SidebarRow
       key={note.id}
-      icon={FilePenLine}
       title={note.title || 'Untitled'}
       depth={depth}
       selected={activeNoteId === note.id}
