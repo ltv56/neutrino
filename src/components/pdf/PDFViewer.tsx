@@ -16,6 +16,7 @@ import CommentColumn from './CommentColumn';
 import { countComments, hasComment } from '@/lib/comments';
 import BacklinksSlidePanel from '@/components/links/BacklinksSlidePanel';
 import SelectionToolbar from './SelectionToolbar';
+import { isEditableEventTarget } from '@/lib/pdfShortcuts';
 import { log } from '../../lib/logger';
 
 // Configure PDF.js worker - use local worker from node_modules
@@ -314,8 +315,13 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
     }
   }, []);
 
+  const loadGenRef = useRef(0);
+  const lastSavedProgressRef = useRef<{ documentId: string; page: number } | null>(null);
+  const latestProgressRef = useRef<{ documentId: string; page: number } | null>(null);
+
   const loadDocument = useCallback(async () => {
     if (!documentId) return;
+    const gen = ++loadGenRef.current;
 
     try {
       const startTime = performance.now();
@@ -324,6 +330,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
 
       // 1. Get document from database first (to get reading_progress)
       const doc = await documentService.getById(documentId);
+      if (gen !== loadGenRef.current) return;
 
       if (!doc) {
         setError('Document not found');
@@ -386,6 +393,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
 
       // 3. Auto-detect HTTP server port
       const serverPort = await getServerPort();
+      if (gen !== loadGenRef.current) return;
       if (!serverPort) {
         setError('PDF server not available. Please ensure the app is running.');
         setLoading(false);
@@ -410,6 +418,10 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
       });
 
       const pdf = await loadingTask.promise;
+      if (gen !== loadGenRef.current) {
+        void pdf.destroy().catch(() => {});
+        return;
+      }
 
       // 4. Cache the loaded PDF
       cacheDocument(documentId, pdf);
@@ -444,11 +456,19 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
         }
       }));
     } catch (err) {
+      if (gen !== loadGenRef.current) return;
       console.error('Failed to load PDF:', err);
       setError(err instanceof Error ? err.message : 'Failed to load PDF');
       setLoading(false);
     }
   }, [documentId, getCachedDocument, cacheDocument, getServerPort, tabId, initialPage]);
+
+  useEffect(() => {
+    const genRef = loadGenRef;
+    return () => {
+      genRef.current += 1;
+    };
+  }, []);
 
   useEffect(() => {
     if (!documentId) {
@@ -546,9 +566,25 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
     setNeedsRender(true);
   }, []);
 
-  // Keyboard shortcuts
+  // Keyboard shortcuts (only when focus is not in an input/editor/modal or another pane)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (isEditableEventTarget(target)) return;
+      if (window.document.querySelector('[role="dialog"], .command-palette-content, [role="menu"]')) {
+        return;
+      }
+      const container = containerRef.current;
+      if (
+        target &&
+        target !== window.document.body &&
+        target !== window.document.documentElement &&
+        container &&
+        !container.contains(target)
+      ) {
+        return;
+      }
+
       // Navigation shortcuts
       if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
         e.preventDefault();
@@ -575,20 +611,41 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [goToPreviousPage, goToNextPage, zoomIn, zoomOut, fitToPage]);
 
-  // Save reading progress (debounced 2s to avoid excessive writes)
+  // Save reading progress (debounced 2s, and flushed immediately on unmount/tab switch)
   useEffect(() => {
     if (!documentId || currentPage < 1) return;
+    latestProgressRef.current = { documentId, page: currentPage };
 
-    const timer = setTimeout(async () => {
+    const saveNow = async (docId: string, page: number) => {
+      const prev = lastSavedProgressRef.current;
+      if (prev && prev.documentId === docId && prev.page === page) return;
+      lastSavedProgressRef.current = { documentId: docId, page };
       try {
-        await documentService.updateReadingProgress(documentId, currentPage);
+        await documentService.updateReadingProgress(docId, page);
       } catch (err) {
         console.error('Failed to save reading progress:', err);
       }
-    }, 2000); // 2 second debounce
+    };
 
-    return () => clearTimeout(timer);
+    const timer = setTimeout(() => {
+      void saveNow(documentId, currentPage);
+    }, 2000);
+
+    return () => {
+      clearTimeout(timer);
+    };
   }, [documentId, currentPage]);
+
+  useEffect(() => {
+    return () => {
+      const pending = latestProgressRef.current;
+      const saved = lastSavedProgressRef.current;
+      if (pending && (!saved || saved.documentId !== pending.documentId || saved.page !== pending.page)) {
+        lastSavedProgressRef.current = pending;
+        void documentService.updateReadingProgress(pending.documentId, pending.page).catch(() => {});
+      }
+    };
+  }, []);
 
   // Restore scroll position on mount
   useEffect(() => {
