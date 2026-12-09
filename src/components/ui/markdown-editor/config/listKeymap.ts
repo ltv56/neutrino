@@ -39,19 +39,42 @@ const handleEnterInList = (view: EditorView): boolean => {
     return true;
   }
 
+  // Check for task list FIRST: - [ ] item or - [x] item (must precede bulletMatch)
+  const taskMatch = lineText.match(/^(\s*)([*-])\s+\[([ xX])\]\s+(.*)$/);
+  if (taskMatch) {
+    const [, indent, marker, , body] = taskMatch;
+    if (body.trim() === '' && from === line.to) {
+      view.dispatch({
+        changes: { from: line.from, to: line.to, insert: '' },
+        selection: { anchor: line.from },
+      });
+      return true;
+    }
+
+    const insertion = `\n${indent}${marker} [ ] `;
+    view.dispatch({
+      changes: { from, to, insert: insertion },
+      selection: { anchor: from + insertion.length },
+    });
+    return true;
+  }
+
   // Check for bullet list: - item or * item
   const bulletMatch = lineText.match(/^(\s*)([*-])\s+(.*)$/);
   if (bulletMatch) {
-    const [, indent, marker] = bulletMatch;
+    const [, indent, marker, body] = bulletMatch;
+    if (body.trim() === '' && from === line.to) {
+      view.dispatch({
+        changes: { from: line.from, to: line.to, insert: '' },
+        selection: { anchor: line.from },
+      });
+      return true;
+    }
 
-    // Create new bullet
+    const insertion = `\n${indent}${marker} `;
     view.dispatch({
-      changes: {
-        from,
-        to,
-        insert: `\n${indent}${marker} `
-      },
-      selection: { anchor: from + indent.length + marker.length + 2 }
+      changes: { from, to, insert: insertion },
+      selection: { anchor: from + insertion.length },
     });
     return true;
   }
@@ -59,34 +82,20 @@ const handleEnterInList = (view: EditorView): boolean => {
   // Check for numbered list: 1. item
   const numberedMatch = lineText.match(/^(\s*)(\d+)\.\s+(.*)$/);
   if (numberedMatch) {
-    const [, indent, num] = numberedMatch;
+    const [, indent, num, body] = numberedMatch;
+    if (body.trim() === '' && from === line.to) {
+      view.dispatch({
+        changes: { from: line.from, to: line.to, insert: '' },
+        selection: { anchor: line.from },
+      });
+      return true;
+    }
 
-    // Create new numbered item
-    const nextNum = parseInt(num) + 1;
+    const nextNum = parseInt(num, 10) + 1;
+    const insertion = `\n${indent}${nextNum}. `;
     view.dispatch({
-      changes: {
-        from,
-        to,
-        insert: `\n${indent}${nextNum}. `
-      },
-      selection: { anchor: from + indent.length + nextNum.toString().length + 3 }
-    });
-    return true;
-  }
-
-  // Check for task list: - [ ] item or - [x] item
-  const taskMatch = lineText.match(/^(\s*)([*-])\s+\[([ xX])\]\s+(.*)$/);
-  if (taskMatch) {
-    const [, indent, marker] = taskMatch;
-
-    // Create new task
-    view.dispatch({
-      changes: {
-        from,
-        to,
-        insert: `\n${indent}${marker} [ ] `
-      },
-      selection: { anchor: from + indent.length + marker.length + 6 }
+      changes: { from, to, insert: insertion },
+      selection: { anchor: from + insertion.length },
     });
     return true;
   }

@@ -680,6 +680,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       {/* Backlinks Slide Panel */}
       <BacklinksSlidePanel
         isOpen={isBacklinksPanelOpen}
+        noteId={currentNoteId}
         docked={canDockLinks}
         onClose={() => setIsBacklinksPanelOpen(false)}
         onNoteSelect={(noteId, title) => {

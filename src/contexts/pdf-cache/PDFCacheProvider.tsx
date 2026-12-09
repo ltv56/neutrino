@@ -20,9 +20,10 @@ export const PDFCacheProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       // Create LRU cache with file count limit only
       const lruCache = new LRUCache<string, PDFDocumentProxy>({
         max: CACHE_CONFIG.maxFiles,
-        dispose: (pdf, key) => {
+        dispose: (pdf) => {
           const metadataSizeMB = 2;
           setTotalEstimatedMB(prev => Math.max(0, prev - metadataSizeMB));
+          void pdf.destroy().catch(() => {});
         },
       });
 

@@ -59,6 +59,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
   const textLayerRef = useRef<HTMLDivElement>(null);
   const pdfDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
   const renderTaskRef = useRef<pdfjsLib.RenderTask | null>(null);
+  const renderGenRef = useRef(0);
+  const consumedInitialPageRef = useRef<string | null>(null);
   const lastContainerSizeRef = useRef({ width: 0, height: 0 });
 
   const [document, setDocument] = useState<Document | null>(null);
@@ -167,6 +169,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
   const { getDocument: getCachedDocument, setDocument: cacheDocument, getPage: getCachedPage, setPage: cachePage } = usePDFCache();
 
   const renderPage = useCallback(async (pdf: pdfjsLib.PDFDocumentProxy, pageNumber: number) => {
+    const gen = ++renderGenRef.current;
+
     // Cancel previous render if still running
     if (renderTaskRef.current) {
       renderTaskRef.current.cancel();
@@ -178,6 +182,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
     if (!page) {
       // Load page from PDF
       page = await pdf.getPage(pageNumber);
+      if (gen !== renderGenRef.current) return;
       // Cache the page
       cachePage(documentId, pageNumber, page);
     }
@@ -185,7 +190,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
     const canvas = canvasRef.current;
     const container = containerRef.current;
     const textLayer = textLayerRef.current;
-    if (!canvas || !container) return;
+    if (!canvas || !container || gen !== renderGenRef.current) return;
 
     const context = canvas.getContext('2d');
     if (!context) return;
@@ -217,23 +222,28 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
     }
 
     const viewport = page.getViewport({ scale: finalScale });
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
 
-    canvas.width = viewport.width;
-    canvas.height = viewport.height;
+    canvas.width = Math.floor(viewport.width * dpr);
+    canvas.height = Math.floor(viewport.height * dpr);
+    canvas.style.width = `${viewport.width}px`;
+    canvas.style.height = `${viewport.height}px`;
 
-    // Store canvas dimensions and current scale for highlight overlay
+    // Store CSS canvas dimensions and current scale for highlight overlay
     setCanvasDimensions({ width: viewport.width, height: viewport.height });
     setCurrentScale(finalScale);
 
     const renderContext = {
       canvasContext: context,
       viewport: viewport,
+      transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined,
     };
 
     renderTaskRef.current = page.render(renderContext);
 
     try {
       await renderTaskRef.current.promise;
+      if (gen !== renderGenRef.current) return;
       renderTaskRef.current = null;
 
       // Render text layer using PDF.js built-in TextLayer class
@@ -364,8 +374,15 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
         setTotalPages(cachedPdf.numPages);
         // Determine starting page: prioritize initialPage, then reading_progress, then default to 1
         let startPage = 1;
-        if (initialPage && initialPage >= 1 && initialPage <= cachedPdf.numPages) {
+        const initialKey = `${documentId}:${initialPage ?? ''}`;
+        if (
+          initialPage &&
+          initialPage >= 1 &&
+          initialPage <= cachedPdf.numPages &&
+          consumedInitialPageRef.current !== initialKey
+        ) {
           startPage = initialPage;
+          consumedInitialPageRef.current = initialKey;
         } else if (doc.reading_progress > 0 && doc.reading_progress <= cachedPdf.numPages) {
           startPage = doc.reading_progress;
         }
@@ -431,8 +448,15 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
       setTotalPages(pdf.numPages);
       // Determine starting page: prioritize initialPage, then reading_progress, then default to 1
       let startPage = 1;
-      if (initialPage && initialPage >= 1 && initialPage <= pdf.numPages) {
+      const initialKey = `${documentId}:${initialPage ?? ''}`;
+      if (
+        initialPage &&
+        initialPage >= 1 &&
+        initialPage <= pdf.numPages &&
+        consumedInitialPageRef.current !== initialKey
+      ) {
         startPage = initialPage;
+        consumedInitialPageRef.current = initialKey;
       } else if (doc.reading_progress > 0 && doc.reading_progress <= pdf.numPages) {
         startPage = doc.reading_progress;
       }
@@ -539,16 +563,18 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
   }, [currentPage, totalPages, goToPage]);
 
   const zoomIn = useCallback(() => {
+    const base = zoomMode === 'manual' ? manualZoom : currentScale;
     setZoomMode('manual');
-    setManualZoom(prev => Math.min(prev + ZOOM_STEP, MAX_ZOOM));
+    setManualZoom(Math.min(Math.round((base + ZOOM_STEP) * 100) / 100, MAX_ZOOM));
     setNeedsRender(true);
-  }, []);
+  }, [zoomMode, manualZoom, currentScale]);
 
   const zoomOut = useCallback(() => {
+    const base = zoomMode === 'manual' ? manualZoom : currentScale;
     setZoomMode('manual');
-    setManualZoom(prev => Math.max(prev - ZOOM_STEP, MIN_ZOOM));
+    setManualZoom(Math.max(Math.round((base - ZOOM_STEP) * 100) / 100, MIN_ZOOM));
     setNeedsRender(true);
-  }, []);
+  }, [zoomMode, manualZoom, currentScale]);
 
   const fitToPage = useCallback(() => {
     setZoomMode('fit-page');
@@ -655,6 +681,17 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
     const scrollTop = initialScrollPosition * scrollHeight;
     containerRef.current.scrollTop = scrollTop;
   }, [initialScrollPosition]);
+
+  // Listen for direct page jumps (e.g. [[doc#12]] when this PDF tab is already open)
+  useEffect(() => {
+    const handleJumpToPage = (e: CustomEvent<{ documentId: string; page: number }>) => {
+      if (e.detail.documentId === documentId && e.detail.page >= 1) {
+        goToPage(e.detail.page);
+      }
+    };
+    window.addEventListener('pdf:jump-to-page', handleJumpToPage as EventListener);
+    return () => window.removeEventListener('pdf:jump-to-page', handleJumpToPage as EventListener);
+  }, [documentId, goToPage]);
 
   // Listen for jump-to-highlight events from LinksPanel
   useEffect(() => {

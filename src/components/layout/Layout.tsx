@@ -223,7 +223,7 @@ const Layout: React.FC = () => {
                     for (const doc of summary.undoPlan!.deleteDocuments) {
                       await documentService.delete(doc.id);
                       window.dispatchEvent(
-                        new CustomEvent('workspace:document-deleted', { detail: { documentId: doc.id } })
+                        new CustomEvent('document-deleted', { detail: { documentId: doc.id } })
                       );
                     }
                     window.dispatchEvent(new Event('vault:reload-documents'));

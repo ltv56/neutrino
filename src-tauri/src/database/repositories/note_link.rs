@@ -306,7 +306,7 @@ impl NoteLinkRepository {
                      WHEN LOWER(title) LIKE ? THEN 2
                      ELSE 3
                    END
-                 LIMIT 10"
+                 LIMIT 100"
             )
             .bind(session_id.to_string())
             .bind(format!("%{}%", query_lower))
@@ -322,7 +322,7 @@ impl NoteLinkRepository {
                      WHEN LOWER(title) LIKE ? THEN 2
                      ELSE 3
                    END
-                 LIMIT 10"
+                 LIMIT 100"
             )
             .bind(format!("%{}%", query_lower))
             .bind(&query_lower)
@@ -367,7 +367,7 @@ impl NoteLinkRepository {
                      WHEN LOWER(d.title) LIKE ? THEN 2
                      ELSE 3
                    END
-                 LIMIT 10"
+                 LIMIT 100"
             )
             .bind(session_id.to_string())
             .bind(format!("%{}%", query_lower))
@@ -383,7 +383,7 @@ impl NoteLinkRepository {
                      WHEN LOWER(title) LIKE ? THEN 2
                      ELSE 3
                    END
-                 LIMIT 10"
+                 LIMIT 100"
             )
             .bind(format!("%{}%", query_lower))
             .bind(&query_lower)
