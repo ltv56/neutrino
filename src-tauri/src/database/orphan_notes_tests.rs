@@ -130,3 +130,11 @@ async fn adopting_two_orphans_with_same_title_deduplicates_titles() {
     titles.sort();
     assert_eq!(titles, vec!["Draft", "Draft (2)"]);
 }
+
+#[tokio::test]
+async fn cannot_delete_quick_notes_session() {
+    let (_pool, sessions) = setup().await;
+    let quick = sessions.create("Quick Notes".into(), None).await.unwrap();
+    let err = sessions.delete(quick.id).await;
+    assert!(err.is_err());
+}
