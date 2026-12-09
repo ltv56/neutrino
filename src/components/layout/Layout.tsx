@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
+import { listen } from '@tauri-apps/api/event';
 import { useLocation } from 'react-router-dom';
 import TitleBar from './TitleBar';
 import Sidebar from './Sidebar';
@@ -29,7 +30,7 @@ let setupInProgress = false;
 
 const Layout: React.FC = () => {
   const location = useLocation();
-  const { selectSession, createSession, updateSession, currentSession } = useSessionsContext();
+  const { selectSession, createSession, updateSession, currentSession, refetch: refetchSessions } = useSessionsContext();
   const toast = useToast();
   const importPdf = useImportPdf();
 
@@ -142,11 +143,22 @@ const Layout: React.FC = () => {
 
     window.addEventListener('command-palette:toggle', handleCommandPaletteToggle);
     window.addEventListener('workspace:open-settings', handleOpenSettings);
+
+    let unlistenFloating: (() => void) | undefined;
+    void listen<{ noteId: string; sessionId: string }>('floating-note-saved', (event) => {
+      window.dispatchEvent(new CustomEvent('note-created', { detail: { noteId: event.payload.noteId } }));
+      window.dispatchEvent(new Event('session:documents-changed'));
+      void refetchSessions();
+    }).then((fn) => {
+      unlistenFloating = fn;
+    }).catch(() => {});
+
     return () => {
       window.removeEventListener('command-palette:toggle', handleCommandPaletteToggle);
       window.removeEventListener('workspace:open-settings', handleOpenSettings);
+      if (unlistenFloating) unlistenFloating();
     };
-  }, []);
+  }, [refetchSessions]);
 
 
   // Global Tauri drag & drop listener (handles file import; the sidebar opens the Library while dragging)
@@ -180,51 +192,63 @@ const Layout: React.FC = () => {
 
       try {
         const outcomes: DropImportOutcome[] = [];
+        const failedNames: string[] = [];
         for (const path of pdfFiles) {
-          const outcome = await documentService.importPDF(path, targetSessionId);
-          outcomes.push({
-            documentId: outcome.document.id,
-            filePath: outcome.document.file_path,
-            created: outcome.created,
-            addedToSession: outcome.added_to_session,
-          });
+          try {
+            const outcome = await documentService.importPDF(path, targetSessionId);
+            outcomes.push({
+              documentId: outcome.document.id,
+              filePath: outcome.document.file_path,
+              created: outcome.created,
+              addedToSession: outcome.added_to_session,
+            });
+          } catch (err) {
+            console.error(`Failed to import ${path}:`, err);
+            failedNames.push(path.split(/[\\/]/).pop() || path);
+          }
         }
 
-        const summary = summarizeDropOutcomes(outcomes, effectiveTarget, activeSession?.title);
-        const undoAction = summary.undoPlan
-          ? {
-              label: 'Undo',
-              onClick: async () => {
-                try {
-                  if (targetSessionId) {
-                    for (const docId of summary.undoPlan!.removeFromSessionIds) {
-                      await documentService.removeFromSession(targetSessionId, docId);
+        if (outcomes.length > 0) {
+          const summary = summarizeDropOutcomes(outcomes, effectiveTarget, activeSession?.title);
+          const undoAction = summary.undoPlan
+            ? {
+                label: 'Undo',
+                onClick: async () => {
+                  try {
+                    if (targetSessionId) {
+                      for (const docId of summary.undoPlan!.removeFromSessionIds) {
+                        await documentService.removeFromSession(targetSessionId, docId);
+                      }
                     }
+                    for (const doc of summary.undoPlan!.deleteDocuments) {
+                      await documentService.delete(doc.id);
+                      await pdfService.deleteFile(doc.filePath).catch(() => {});
+                    }
+                    window.dispatchEvent(new Event('vault:reload-documents'));
+                    window.dispatchEvent(new Event('session:documents-changed'));
+                    toast.info('Import undone');
+                  } catch (undoError) {
+                    console.error('Failed to undo PDF import:', undoError);
+                    toast.error('Failed to undo import');
                   }
-                  for (const doc of summary.undoPlan!.deleteDocuments) {
-                    await documentService.delete(doc.id);
-                    await pdfService.deleteFile(doc.filePath).catch(() => {});
-                  }
-                  window.dispatchEvent(new Event('vault:reload-documents'));
-                  window.dispatchEvent(new Event('session:documents-changed'));
-                  toast.info('Import undone');
-                } catch (undoError) {
-                  console.error('Failed to undo PDF import:', undoError);
-                  toast.error('Failed to undo import');
-                }
-              },
-            }
-          : undefined;
+                },
+              }
+            : undefined;
 
-        const duration = undoAction ? 6000 : 4000;
-        if (summary.type === 'success') {
-          toast.success(summary.message, duration, undoAction);
-        } else {
-          toast.info(summary.message, duration, undoAction);
+          const duration = undoAction ? 6000 : 4000;
+          if (summary.type === 'success') {
+            toast.success(summary.message, duration, undoAction);
+          } else {
+            toast.info(summary.message, duration, undoAction);
+          }
+
+          window.dispatchEvent(new Event('vault:reload-documents'));
+          window.dispatchEvent(new Event('session:documents-changed'));
         }
 
-        window.dispatchEvent(new Event('vault:reload-documents'));
-        window.dispatchEvent(new Event('session:documents-changed'));
+        if (failedNames.length > 0) {
+          toast.error(`Failed to import ${failedNames.length} file${failedNames.length > 1 ? 's' : ''}: ${failedNames.join(', ')}`);
+        }
       } catch (error) {
         console.error('Failed to import PDFs:', error);
         const errorMessage = error instanceof Error ? error.message : String(error);

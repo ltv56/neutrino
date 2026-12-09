@@ -9,7 +9,7 @@ import { FloatingNoteBottomBar } from './FloatingNoteBottomBar';
 import { RecentDraftsDropdown } from './RecentDraftsDropdown';
 import { useAutoSaveDraft } from '@/hooks/useAutoSaveDraft';
 import { useEditorInsert } from '@/hooks/useEditorInsert';
-import { listen } from '@tauri-apps/api/event';
+import { listen, emit } from '@tauri-apps/api/event';
 import type { WindowContext } from '@/services/smartCapture';
 
 interface ClipboardContent {
@@ -23,6 +23,7 @@ export const FloatingNote: React.FC = () => {
   const [content, setContent] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [showRecentMenu, setShowRecentMenu] = useState(false);
   const [savedDrafts, setSavedDrafts] = useState<Draft[]>([]);
   const [currentNoteId, setCurrentNoteId] = useState<string | null>(null);
@@ -174,15 +175,26 @@ export const FloatingNote: React.FC = () => {
     try {
       setIsSaving(true);
       setSaveSuccess(false);
+      setSaveError(null);
 
       // Get or create Quick Notes session
       const quickNotesSession = await sessionService.getOrCreateQuickNotesSession();
 
-      // Generate title from content
-      const title = generateTitle(content);
+      // Generate unique title within Quick Notes to avoid UNIQUE(session_id, title) collisions
+      const baseTitle = generateTitle(content);
+      const existingNotes = await noteService.getAll(quickNotesSession.id);
+      const takenTitles = new Set(existingNotes.map((n) => n.title.toLowerCase()));
+      let title = baseTitle;
+      if (takenTitles.has(title.toLowerCase())) {
+        let suffix = 2;
+        while (takenTitles.has(`${baseTitle} (${suffix})`.toLowerCase())) {
+          suffix += 1;
+        }
+        title = `${baseTitle} (${suffix})`;
+      }
 
       // Create note in Quick Notes session
-      await noteService.create(
+      const created = await noteService.create(
         quickNotesSession.id,
         null,
         null, // folder_id - quick capture notes don't use folders
@@ -190,6 +202,12 @@ export const FloatingNote: React.FC = () => {
         content,
         'quick-capture'
       );
+
+      // Notify main window so sidebar & sessions refresh immediately
+      await emit('floating-note-saved', {
+        noteId: created.id,
+        sessionId: quickNotesSession.id,
+      }).catch(() => {});
 
       // Clear draft after successful save
       draftStorage.clearDraft();
@@ -216,6 +234,7 @@ export const FloatingNote: React.FC = () => {
       setTimeout(() => setSaveSuccess(false), 2000);
     } catch (error) {
       console.error('Failed to save note:', error);
+      setSaveError(error instanceof Error ? error.message : 'Failed to save note');
     } finally {
       setIsSaving(false);
     }
@@ -448,6 +467,22 @@ export const FloatingNote: React.FC = () => {
                   }
                 }
               `}</style>
+            </div>
+          )}
+
+          {saveError && (
+            <div
+              className="px-3.5 py-1.5 text-[11px] flex items-center justify-between"
+              style={{
+                backgroundColor: 'var(--danger-bg)',
+                color: 'var(--danger)',
+                borderTop: '1px solid var(--border-light)',
+              }}
+            >
+              <span className="truncate">{saveError}</span>
+              <button type="button" onClick={() => setSaveError(null)} className="ml-2 underline shrink-0">
+                Dismiss
+              </button>
             </div>
           )}
 
