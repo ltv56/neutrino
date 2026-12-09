@@ -40,63 +40,6 @@ const Sidebar: React.FC<SidebarProps> = ({
   const [showSessionForm, setShowSessionForm] = useState(false);
   const [editingSession, setEditingSession] = useState<ResearchSession | null>(null);
 
-  // Theme management
-  const [isDarkMode, setIsDarkMode] = useState(true);
-
-  useEffect(() => {
-    // Check initial theme from localStorage first, then document
-    const savedTheme = localStorage.getItem('neutrino-theme');
-    if (savedTheme) {
-      const isDark = savedTheme === 'dark';
-      setIsDarkMode(isDark);
-      if (isDark) {
-        document.documentElement.removeAttribute('data-theme');
-      } else {
-        document.documentElement.setAttribute('data-theme', 'light');
-      }
-    } else {
-      const isDark = !document.documentElement.hasAttribute('data-theme');
-      setIsDarkMode(isDark);
-    }
-
-    // Listen for theme changes from other windows
-    const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === 'neutrino-theme' && e.newValue) {
-        const isDark = e.newValue === 'dark';
-        setIsDarkMode(isDark);
-        if (isDark) {
-          document.documentElement.removeAttribute('data-theme');
-        } else {
-          document.documentElement.setAttribute('data-theme', 'light');
-        }
-      }
-    };
-    const handleThemeEvent = () => {
-      setIsDarkMode(document.documentElement.getAttribute('data-theme') !== 'light');
-    };
-    window.addEventListener('storage', handleStorageChange);
-    window.addEventListener('neutrino:theme-changed', handleThemeEvent);
-    return () => {
-      window.removeEventListener('storage', handleStorageChange);
-      window.removeEventListener('neutrino:theme-changed', handleThemeEvent);
-    };
-  }, []);
-
-  const toggleTheme = () => {
-    const newTheme = !isDarkMode;
-    setIsDarkMode(newTheme);
-
-    // Apply theme to document root and persist to localStorage
-    if (newTheme) {
-      document.documentElement.removeAttribute('data-theme');
-      localStorage.setItem('neutrino-theme', 'dark');
-    } else {
-      document.documentElement.setAttribute('data-theme', 'light');
-      localStorage.setItem('neutrino-theme', 'light');
-    }
-    window.dispatchEvent(new Event('neutrino:theme-changed'));
-  };
-
   // Handle sidebar animation state
   const { animationClass, shouldRender } = useSidebarAnimation({
     isVisible,
@@ -199,9 +142,6 @@ const Sidebar: React.FC<SidebarProps> = ({
 
               <SidebarFooter
                 onOpenLibrary={() => window.dispatchEvent(new Event('workspace:open-library'))}
-                onOpenSettings={() => window.dispatchEvent(new Event('workspace:open-settings'))}
-                isDarkMode={isDarkMode}
-                onToggleTheme={toggleTheme}
               />
             </div>
           </div>

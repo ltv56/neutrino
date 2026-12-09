@@ -76,16 +76,16 @@ const SidebarRow: React.FC<SidebarRowProps> = ({
         onClick();
       }
     }}
-    className={`group mx-1.5 flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-sm transition-colors ${
+    className={`group mx-1.5 flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] transition-colors ${
       selected
-        ? 'bg-[var(--bg-active)] text-[var(--fg-primary)]'
+        ? 'bg-[var(--bg-active)] text-[var(--fg-primary)] font-medium'
         : 'text-[var(--fg-secondary)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--fg-primary)]'
     } ${FOCUS_RING_CLASS}`}
     style={{ paddingLeft: 8 + depth * 16, ...style }}
   >
     <Icon
-      size={16}
-      strokeWidth={1.75}
+      size={14}
+      strokeWidth={1.65}
       className="shrink-0"
       style={{ color: selected ? 'var(--accent-glyph)' : 'var(--fg-tertiary)' }}
     />
