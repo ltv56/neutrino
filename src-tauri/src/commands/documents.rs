@@ -68,14 +68,13 @@ pub async fn delete_all_documents(
 
 #[tauri::command]
 pub async fn delete_document(
+    app: tauri::AppHandle,
     database: tauri::State<'_, Database>,
     id: String,
 ) -> Result<bool, String> {
     let uuid = uuid::Uuid::parse_str(&id).map_err(|e| e.to_string())?;
-    database.documents()
-        .delete(uuid)
-        .await
-        .map_err(|e| e.to_string())
+    let docs_dir = storage::data_dir(&app)?.join("documents");
+    import::delete_document_and_file(&database, &docs_dir, uuid).await
 }
 
 #[tauri::command]

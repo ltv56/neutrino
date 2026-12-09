@@ -417,8 +417,6 @@ pub fn run() {
             commands::pdf_get_app_directories,
             commands::pdf_save_file,
             commands::pdf_import_from_path,
-            commands::pdf_read_file,
-            commands::pdf_delete_file,
             commands::pdf_extract_metadata,
 
             // ========== Reading Events (Highlights) ==========

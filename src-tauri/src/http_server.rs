@@ -99,7 +99,13 @@ pub fn start_http_server(app: AppHandle) {
 
             // Get the document file path from database
             let file_path = match get_document_path(&app_handle, document_id) {
-                Ok(path) => path,
+                Ok(Some(path)) => path,
+                Ok(None) => {
+                    let response = Response::from_string("Document not found")
+                        .with_status_code(StatusCode(404));
+                    let _ = request.respond(response);
+                    continue;
+                }
                 Err(e) => {
                     log::error!("[HTTP Server] Error getting document path: {}", e);
                     let response = Response::from_string("Internal Server Error")
@@ -239,26 +245,24 @@ fn parse_range(range_str: &str, file_size: u64) -> Option<(u64, u64)> {
     Some((start, end))
 }
 
-fn get_document_path(app: &AppHandle, document_id: &str) -> Result<PathBuf, String> {
-    // Get document from database using the existing command
+async fn lookup_document_path(
+    pool: &sqlx::SqlitePool,
+    document_id: &str,
+) -> Result<Option<PathBuf>, sqlx::Error> {
+    let row = sqlx::query_as::<_, (String,)>("SELECT file_path FROM documents WHERE id = ?")
+        .bind(document_id)
+        .fetch_optional(pool)
+        .await?;
+    Ok(row.map(|(file_path,)| PathBuf::from(file_path)))
+}
+
+fn get_document_path(app: &AppHandle, document_id: &str) -> Result<Option<PathBuf>, String> {
     use crate::database::Database;
 
     let db = app.state::<Database>();
 
-    // Use Tauri's async runtime
-    let result = tauri::async_runtime::block_on(async {
-        sqlx::query_as::<_, (String,)>(
-            "SELECT file_path FROM documents WHERE id = ?"
-        )
-        .bind(document_id)
-        .fetch_one(db.pool())
-        .await
-    });
-
-    match result {
-        Ok((file_path,)) => Ok(PathBuf::from(file_path)),
-        Err(e) => Err(format!("Database error: {}", e)),
-    }
+    tauri::async_runtime::block_on(lookup_document_path(db.pool(), document_id))
+        .map_err(|e| format!("Database error: {}", e))
 }
 
 #[cfg(test)]
@@ -308,5 +312,18 @@ mod tests {
         assert_eq!(parse_range("items=0-1", 1000), None);
         assert_eq!(parse_range("bytes=a-b", 1000), None);
         assert_eq!(parse_range("bytes=0-1,5-9", 1000), None);
+    }
+
+    #[tokio::test]
+    async fn lookup_document_path_returns_none_for_missing_id() {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+
+        let missing = super::lookup_document_path(&pool, "does-not-exist").await.unwrap();
+        assert!(missing.is_none());
     }
 }

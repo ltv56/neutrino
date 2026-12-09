@@ -73,3 +73,30 @@ async fn document_triggers_keep_fts_in_sync() {
         .unwrap();
     assert_eq!(hits(&pool, "documents_fts", "diffusion").await, 0);
 }
+
+#[tokio::test]
+async fn note_search_handles_prefix_and_fts_keywords() {
+    use super::repositories::NoteRepository;
+    use std::sync::Arc;
+
+    let pool = Arc::new(migrated_pool().await);
+    let repo = NoteRepository::new(pool.clone());
+    repo.create(
+        None,
+        None,
+        None,
+        "Attention".into(),
+        "transformers OR AND NOT attention".into(),
+        "concept".into(),
+    )
+    .await
+    .unwrap();
+
+    // Prefix search must match "transformers"
+    let prefix_hits = repo.search("trans", None, false, None, false, None).await.unwrap();
+    assert_eq!(prefix_hits.len(), 1);
+
+    // FTS5 boolean operators (OR/AND/NOT/NEAR) as user input must not cause a syntax error
+    let kw_hits = repo.search("OR AND NOT", None, false, None, false, None).await.unwrap();
+    assert_eq!(kw_hits.len(), 1);
+}

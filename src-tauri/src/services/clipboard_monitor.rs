@@ -96,6 +96,29 @@ struct ClipboardChangeHandler {
 }
 
 #[cfg(target_os = "windows")]
+fn is_sensitive_clipboard() -> bool {
+    use windows::core::PCWSTR;
+    use windows::Win32::System::DataExchange::{IsClipboardFormatAvailable, RegisterClipboardFormatW};
+
+    // Standard Windows clipboard exclusion formats set by password managers
+    // (1Password, Bitwarden, KeePass, Chrome/Edge) and Windows Clipboard History.
+    const EXCLUDE_FORMATS: &[&str] = &[
+        "ExcludeClipboardContentFromMonitorProcessing",
+        "Clipboard Viewer Ignore",
+        "CanIncludeInClipboardHistory",
+    ];
+
+    for name in EXCLUDE_FORMATS {
+        let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+        let fmt = unsafe { RegisterClipboardFormatW(PCWSTR(wide.as_ptr())) };
+        if fmt != 0 && unsafe { IsClipboardFormatAvailable(fmt) }.is_ok() {
+            return true;
+        }
+    }
+    false
+}
+
+#[cfg(target_os = "windows")]
 impl ClipboardHandler for ClipboardChangeHandler {
     fn on_clipboard_change(&mut self) -> CallbackResult {
         // Read clipboard in separate thread to prevent blocking
@@ -103,6 +126,11 @@ impl ClipboardHandler for ClipboardChangeHandler {
         let last_content = Arc::clone(&self.last_content);
 
         std::thread::spawn(move || {
+            if is_sensitive_clipboard() {
+                log::debug!("[ClipboardMonitor] Skipping sensitive/excluded clipboard content");
+                return;
+            }
+
             // Create new Clipboard instance for each read
             let clipboard_result = Clipboard::new();
             if clipboard_result.is_err() {
