@@ -244,3 +244,24 @@ describe('applyLinePrefix', () => {
     expect(quote.doc.toString()).toBe('> important claim');
   });
 });
+
+describe('wikilink and inline code atomic wrapping', () => {
+  it('wraps bold outside [[wikilink]] when selecting text inside the brackets', () => {
+    const doc = 'See [[Attention]] here';
+    const start = doc.indexOf('Attention');
+    const s = runCmd(toggleMarkup('**'), doc, start, start + 'Attention'.length);
+    expect(s.doc.toString()).toBe('See **[[Attention]]** here');
+
+    // Toggling bold again unwraps back to plain [[Attention]]
+    const start2 = s.doc.toString().indexOf('Attention');
+    const s2 = runCmd(toggleMarkup('**'), s.doc.toString(), start2, start2 + 'Attention'.length);
+    expect(s2.doc.toString()).toBe('See [[Attention]] here');
+  });
+
+  it('wraps bold outside the whole inline code span instead of splitting it', () => {
+    const doc = 'Run `foo bar` now';
+    const start = doc.indexOf('foo');
+    const s = runCmd(toggleMarkup('**'), doc, start, start + 'foo'.length);
+    expect(s.doc.toString()).toBe('Run **`foo bar`** now');
+  });
+});

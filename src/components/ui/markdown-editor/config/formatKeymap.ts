@@ -159,6 +159,34 @@ function buildInlineLineEdit(
 
   const tree = syntaxTree(state);
 
+  // Keep [[wikilink]] spans atomic so inline formatting wraps outside [[...]], never inside.
+  const wikiRegex = /\[\[[^[\]\n]+\]\]/g;
+  let wikiMatch: RegExpExecArray | null;
+  while ((wikiMatch = wikiRegex.exec(line.text)) !== null) {
+    const wlFrom = line.from + wikiMatch.index;
+    const wlTo = wlFrom + wikiMatch[0].length;
+    if (wlTo > selFrom && wlFrom < selTo) {
+      if (wlFrom < selFrom) selFrom = wlFrom;
+      if (wlTo > selTo) selTo = wlTo;
+    }
+  }
+
+  // Keep InlineCode spans atomic when applying non-code formatting so code spans are never split.
+  if (format !== 'code') {
+    tree.iterate({
+      from: Math.max(line.from, selFrom),
+      to: Math.min(line.to, selTo),
+      enter: (node) => {
+        if (node.name !== 'InlineCode') return;
+        if (node.from < line.from || node.to > line.to) return;
+        if (node.to > selFrom && node.from < selTo) {
+          if (node.from < selFrom) selFrom = node.from;
+          if (node.to > selTo) selTo = node.to;
+        }
+      },
+    });
+  }
+
   // Expand [editFrom, editTo] only to cover inline style AST nodes intersecting [selFrom, selTo] on this line.
   let editFrom = selFrom;
   let editTo = selTo;

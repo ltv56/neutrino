@@ -497,7 +497,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
 
 
-  // Flush any pending debounced save on unmount or window close so edits are never dropped.
+  // Flush any pending debounced save on unmount, window close, or tray quit so edits are never dropped.
   useEffect(() => {
     const flushPending = () => {
       if (saveTimeoutRef.current) {
@@ -511,8 +511,23 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       }
     };
     window.addEventListener('beforeunload', flushPending);
+
+    let cancelled = false;
+    let unlistenQuit: (() => void) | undefined;
+    void listen('app-before-quit', flushPending)
+      .then((fn) => {
+        if (cancelled) {
+          fn();
+        } else {
+          unlistenQuit = fn;
+        }
+      })
+      .catch(() => {});
+
     return () => {
+      cancelled = true;
       window.removeEventListener('beforeunload', flushPending);
+      if (unlistenQuit) unlistenQuit();
       flushPending();
     };
   }, []);

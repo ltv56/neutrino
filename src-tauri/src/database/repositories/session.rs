@@ -143,6 +143,19 @@ impl SessionRepository {
     pub async fn delete(&self, id: Uuid) -> DbResult<bool> {
         let mut tx = self.pool.begin().await?;
         let id_str = id.to_string();
+
+        let title: Option<String> =
+            sqlx::query_scalar("SELECT title FROM research_sessions WHERE id = ?")
+                .bind(&id_str)
+                .fetch_optional(&mut *tx)
+                .await?;
+        if title.as_deref() == Some(QUICK_NOTES_TITLE) {
+            return Err(DatabaseError::InternalError {
+                message: "Quick Notes is the default fallback session and cannot be deleted"
+                    .to_string(),
+            });
+        }
+
         let result = sqlx::query("DELETE FROM research_sessions WHERE id = ?")
             .bind(&id_str)
             .execute(&mut *tx)

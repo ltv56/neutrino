@@ -524,6 +524,7 @@ pub fn run() {
             app.manage(db);
             tauri::async_runtime::spawn(async move {
                 documents::import::backfill_hashes(&backfill_db).await;
+                documents::import::repair_garbled_pdf_titles(&backfill_db).await;
             });
             log::info!("[Setup] Database initialized in {}ms", db_start.elapsed().as_millis());
 
@@ -549,7 +550,12 @@ pub fn run() {
                             }
                         }
                         "quit" => {
-                            app.exit(0);
+                            let _ = app.emit("app-before-quit", ());
+                            let handle = app.clone();
+                            tauri::async_runtime::spawn(async move {
+                                tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+                                handle.exit(0);
+                            });
                         }
                         _ => {}
                     }

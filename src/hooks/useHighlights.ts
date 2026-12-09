@@ -49,6 +49,7 @@ export function useHighlights({
   const [editingId, setEditingId] = useState<string | null>(null);
   const editingIdRef = useRef<string | null>(null);
   editingIdRef.current = editingId;
+  const draftRef = useRef<{ id: string; note: string; linkedNoteId?: string } | null>(null);
   // Bumped on every activation so the other side (card or anchor) can flash to show where the pair is
   const [cardPulse, setCardPulse] = useState<Pulse>({ id: null, n: 0 });
   const [anchorPulse, setAnchorPulse] = useState<Pulse>({ id: null, n: 0 });
@@ -70,13 +71,31 @@ export function useHighlights({
     }
   }, [documentId, currentPage]);
 
-  // Clean up any abandoned empty comment-only draft and clear editing state when leaving a page/document.
+  // Save any in-progress draft text or clean up truly empty unlinked comment-only drafts on page/doc change.
   useEffect(() => {
     return () => {
       const abandonedId = editingIdRef.current;
       if (!abandonedId) return;
       const draft = highlightsRef.current.find((h) => h.id === abandonedId);
-      if (draft && draft.metadata?.kind === 'comment' && !draft.note?.trim()) {
+      const pending = draftRef.current?.id === abandonedId ? draftRef.current : null;
+      draftRef.current = null;
+
+      const trimmedNote = pending ? pending.note.trim() : draft?.note?.trim() ?? '';
+      const linkedNoteId = pending ? pending.linkedNoteId : draft?.linked_note_id;
+
+      const noteChanged = pending !== null && trimmedNote !== (draft?.note?.trim() ?? '');
+      const linkChanged = pending !== null && linkedNoteId !== draft?.linked_note_id;
+
+      if (noteChanged || linkChanged) {
+        if (trimmedNote) {
+          void highlightService.updateNote(abandonedId, trimmedNote).catch(() => {});
+        }
+        if (linkedNoteId && linkedNoteId !== draft?.linked_note_id) {
+          void highlightService.linkToNote(abandonedId, linkedNoteId).catch(() => {});
+        } else if (!linkedNoteId && draft?.linked_note_id) {
+          void highlightService.unlinkFromNote(abandonedId).catch(() => {});
+        }
+      } else if (draft && draft.metadata?.kind === 'comment' && !trimmedNote && !linkedNoteId) {
         void highlightService.delete(abandonedId).catch(() => {});
       }
       setEditingId(null);
@@ -219,16 +238,22 @@ export function useHighlights({
       await highlightService.unlinkFromNote(highlight.id);
       announceLinks(highlight.linked_note_id);
     }
+    draftRef.current = null;
     setEditingId(null);
     await loadHighlights(false);
   }, [loadHighlights, deleteHighlight]);
 
   const cancelEdit = useCallback(async (highlight: Highlight) => {
+    draftRef.current = null;
     setEditingId(null);
     if (highlight.metadata?.kind === 'comment' && !highlight.note && !highlight.linked_note_id) {
       await deleteHighlight(highlight, { undoable: false });
     }
   }, [deleteHighlight]);
+
+  const setEditingDraft = useCallback((id: string, note: string, linkedNoteId?: string) => {
+    draftRef.current = { id, note, linkedNoteId };
+  }, []);
 
   const activateFromAnchor = useCallback((id: string) => {
     setActiveId(id);
@@ -255,6 +280,7 @@ export function useHighlights({
     editingId,
     startEdit,
     cancelEdit,
+    setEditingDraft,
     createFromSelection,
     saveNote,
     deleteHighlight,

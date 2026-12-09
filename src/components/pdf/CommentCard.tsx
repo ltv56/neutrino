@@ -17,6 +17,7 @@ interface CommentCardProps {
   onStartEdit: () => void;
   onSave: (note: string, linkedNoteId: string | undefined) => Promise<void>;
   onCancel: () => void;
+  onDraftChange?: (note: string, linkedNoteId: string | undefined) => void;
   onDelete: () => void;
   onHeight: (id: string, height: number) => void;
 }
@@ -32,6 +33,7 @@ const CommentCard: React.FC<CommentCardProps> = ({
   onStartEdit,
   onSave,
   onCancel,
+  onDraftChange,
   onDelete,
   onHeight,
 }) => {
@@ -48,6 +50,12 @@ const CommentCard: React.FC<CommentCardProps> = ({
       setLinkedNoteId(highlight.linked_note_id);
     }
   }, [editing, highlight.note, highlight.linked_note_id]);
+
+  useEffect(() => {
+    if (editing) {
+      onDraftChange?.(note, linkedNoteId);
+    }
+  }, [editing, note, linkedNoteId, onDraftChange]);
 
   useEffect(() => {
     const el = rootRef.current;

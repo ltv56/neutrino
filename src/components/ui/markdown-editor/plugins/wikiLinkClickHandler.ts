@@ -68,6 +68,10 @@ export const wikiLinkClickHandler = EditorView.domEventHandlers({
 async function handleWikiLinkClick(linkText: string): Promise<void> {
     try {
         let targetTitle = linkText;
+        const pipeIdx = targetTitle.indexOf('|');
+        if (pipeIdx !== -1) {
+            targetTitle = targetTitle.slice(0, pipeIdx);
+        }
         let isDocument = false;
         let pageNumber = 1;
 
@@ -122,8 +126,9 @@ async function handleWikiLinkClick(linkText: string): Promise<void> {
             return false;
         };
 
+        let opened = false;
         if (isDocument) {
-            await openMatchingDocument();
+            opened = await openMatchingDocument();
         } else {
             const notes = await noteService.search(targetTitle);
             const exactNote = notes.find((n) => n.title.toLowerCase() === targetTitle.toLowerCase());
@@ -134,10 +139,19 @@ async function handleWikiLinkClick(linkText: string): Promise<void> {
                         detail: { noteId: exactNote.id, title: exactNote.title },
                     })
                 );
+                opened = true;
             } else {
                 // Fall back to exact document match (e.g. [[Attention Is All You Need]] without doc: prefix).
-                await openMatchingDocument();
+                opened = await openMatchingDocument();
             }
+        }
+
+        if (!opened) {
+            window.dispatchEvent(
+                new CustomEvent('app:toast', {
+                    detail: { type: 'info', message: `No note or document found for "${targetTitle}"` },
+                })
+            );
         }
     } catch (error) {
         console.error('[WikiLink] ❌ Failed to open link:', error);

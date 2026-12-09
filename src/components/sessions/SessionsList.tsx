@@ -243,21 +243,25 @@ export const SessionsList: React.FC<SessionsListProps> = ({
             <Pencil size={14} strokeWidth={1.65} style={{ color: 'var(--fg-secondary)' }} />
             <span>Edit</span>
           </button>
-          <div className="my-1" style={{ borderTop: '1px solid var(--border-light)' }} />
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              const id = menuState.session.id;
-              setMenuState(null);
-              handleDelete(id);
-            }}
-            className={`w-full px-2.5 py-1.5 rounded-md text-left text-[13px] font-normal hover:bg-[var(--danger-bg)] flex items-center gap-2.5 whitespace-nowrap transition-colors ${FOCUS_RING_CLASS}`}
-            style={{ color: 'var(--danger)' }}
-          >
-            <Trash size={14} strokeWidth={1.65} />
-            <span>Delete</span>
-          </button>
+          {menuState.session.title !== 'Quick Notes' && (
+            <>
+              <div className="my-1" style={{ borderTop: '1px solid var(--border-light)' }} />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  const id = menuState.session.id;
+                  setMenuState(null);
+                  handleDelete(id);
+                }}
+                className={`w-full px-2.5 py-1.5 rounded-md text-left text-[13px] font-normal hover:bg-[var(--danger-bg)] flex items-center gap-2.5 whitespace-nowrap transition-colors ${FOCUS_RING_CLASS}`}
+                style={{ color: 'var(--danger)' }}
+              >
+                <Trash size={14} strokeWidth={1.65} />
+                <span>Delete</span>
+              </button>
+            </>
+          )}
         </AnchoredMenu>
       )}
 

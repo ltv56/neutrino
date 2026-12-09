@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback, type ReactNode } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Toast, type ToastAction, type ToastType } from '@/components/ui/Toast';
 
@@ -51,6 +51,17 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
 
   const info = useCallback((message: string, duration = 4000, action?: ToastAction) => {
     showToast(message, 'info', duration, action);
+  }, [showToast]);
+
+  useEffect(() => {
+    const onAppToast = (e: Event) => {
+      const detail = (e as CustomEvent<{ message: string; type?: ToastType; duration?: number }>).detail;
+      if (detail?.message) {
+        showToast(detail.message, detail.type ?? 'info', detail.duration);
+      }
+    };
+    window.addEventListener('app:toast', onAppToast);
+    return () => window.removeEventListener('app:toast', onAppToast);
   }, [showToast]);
 
   const total = toasts.length;
