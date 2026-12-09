@@ -50,9 +50,10 @@ interface PDFViewerProps {
   tabId: string; // Tab ID for position tracking
   initialPage?: number; // Optional - which page to open (from wiki links)
   initialScrollPosition?: number; // Optional - scroll position to restore
+  isFocused?: boolean; // Only the focused split pane handles keyboard navigation
 }
 
-const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, initialScrollPosition }) => {
+const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, initialScrollPosition, isFocused = true }) => {
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -593,8 +594,9 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
     setNeedsRender(true);
   }, []);
 
-  // Keyboard shortcuts (only when focus is not in an input/editor/modal or another pane)
+  // Keyboard shortcuts (only in the focused pane and when focus is not in an input/editor/modal)
   useEffect(() => {
+    if (!isFocused) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (isEditableEventTarget(target)) return;
@@ -636,7 +638,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [goToPreviousPage, goToNextPage, zoomIn, zoomOut, fitToPage]);
+  }, [isFocused, goToPreviousPage, goToNextPage, zoomIn, zoomOut, fitToPage]);
 
   // Save reading progress (debounced 2s, and flushed immediately on unmount/tab switch)
   useEffect(() => {

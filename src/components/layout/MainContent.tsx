@@ -35,6 +35,7 @@ const MainContent: React.FC<MainContentProps> = ({ activeTab, isFocused = true, 
             tabId={activeTab.id}
             initialPage={activeTab.page}
             initialScrollPosition={activeTab.scrollPosition}
+            isFocused={isFocused}
           />
         </Suspense>
       );
