@@ -76,3 +76,32 @@ export function rewriteWikiLinksOnRename(
 
   return { content: updated, count };
 }
+
+export interface RenameRewrite {
+  id: string;
+  title: string;
+  oldContent: string;
+  newContent: string;
+}
+
+/**
+ * Notes whose links must change when a note is renamed. Titles are only unique
+ * within a session, so notes in other sessions are never touched.
+ */
+export function planRenameRewrites(
+  notes: ReadonlyArray<{ id: string; title: string; content: string; session_id?: string | null }>,
+  sessionId: string | null | undefined,
+  oldTitle: string,
+  newTitle: string
+): RenameRewrite[] {
+  if (!sessionId) return [];
+  const plan: RenameRewrite[] = [];
+  for (const n of notes) {
+    if (n.session_id !== sessionId) continue;
+    const { content, count } = rewriteWikiLinksOnRename(n.content, oldTitle, newTitle);
+    if (count > 0 && content !== n.content) {
+      plan.push({ id: n.id, title: n.title, oldContent: n.content, newContent: content });
+    }
+  }
+  return plan;
+}
