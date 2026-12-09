@@ -1,4 +1,5 @@
-// Prefix query for FTS5; strips operator chars so user input can't break the syntax.
+// Prefix query for FTS5; quotes each token so FTS5 keywords (OR/AND/NOT/NEAR)
+// and punctuation can never break query syntax.
 pub fn to_prefix_query(query: &str) -> String {
     query
         .split_whitespace()
@@ -7,7 +8,7 @@ pub fn to_prefix_query(query: &str) -> String {
                 .chars()
                 .filter(|c| c.is_alphanumeric() || *c == '_')
                 .collect();
-            (!cleaned.is_empty()).then(|| format!("{}*", cleaned))
+            (!cleaned.is_empty()).then(|| format!("\"{}\"*", cleaned))
         })
         .collect::<Vec<_>>()
         .join(" ")
@@ -19,12 +20,13 @@ mod tests {
 
     #[test]
     fn prefixes_each_word() {
-        assert_eq!(to_prefix_query("hello world"), "hello* world*");
+        assert_eq!(to_prefix_query("hello world"), "\"hello\"* \"world\"*");
     }
 
     #[test]
     fn strips_fts_operators() {
-        assert_eq!(to_prefix_query("foo-bar \"baz\" (x)"), "foobar* baz* x*");
+        assert_eq!(to_prefix_query("foo-bar \"baz\" (x)"), "\"foobar\"* \"baz\"* \"x\"*");
+        assert_eq!(to_prefix_query("OR AND NOT"), "\"OR\"* \"AND\"* \"NOT\"*");
     }
 
     #[test]
@@ -35,6 +37,6 @@ mod tests {
 
     #[test]
     fn keeps_unicode_and_underscore() {
-        assert_eq!(to_prefix_query("café_1 Việt"), "café_1* Việt*");
+        assert_eq!(to_prefix_query("café_1 Việt"), "\"café_1\"* \"Việt\"*");
     }
 }

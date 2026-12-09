@@ -10,7 +10,7 @@ import { SEARCH_CONTEXTS } from '@/constants/routes';
 import { useEdgeDetection, useSidebarMode, useSessionsContext, useImportPdf } from '@/hooks';
 import { isSidebarInputFocused } from '@/hooks/useEdgeDetection';
 import { useToast } from '@/contexts/ToastContext';
-import { documentService, pdfService } from '@/services';
+import { documentService } from '@/services';
 import { SessionForm } from '@/components/sessions/SessionForm';
 import { SettingsModal } from '@/components/settings/SettingsModal';
 import { DropTargetOverlay } from './DropTargetOverlay';
@@ -222,7 +222,9 @@ const Layout: React.FC = () => {
                     }
                     for (const doc of summary.undoPlan!.deleteDocuments) {
                       await documentService.delete(doc.id);
-                      await pdfService.deleteFile(doc.filePath).catch(() => {});
+                      window.dispatchEvent(
+                        new CustomEvent('workspace:document-deleted', { detail: { documentId: doc.id } })
+                      );
                     }
                     window.dispatchEvent(new Event('vault:reload-documents'));
                     window.dispatchEvent(new Event('session:documents-changed'));

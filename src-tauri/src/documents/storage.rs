@@ -79,27 +79,6 @@ pub fn save_pdf_file(
     })
 }
 
-/// Read PDF file from storage
-pub fn read_pdf_file(file_path: String) -> Result<Vec<u8>, String> {
-    std::fs::read(&file_path)
-        .map_err(|e| format!("Failed to read file: {}", e))
-}
-
-/// Delete PDF file from storage
-pub fn delete_pdf_file(app: &AppHandle, file_path: String) -> Result<(), String> {
-    let app_dir = data_dir(app)?;
-
-    let file = PathBuf::from(&file_path);
-
-    // Security: Ensure file is within app directory
-    if !file.starts_with(&app_dir) {
-        return Err("Invalid file path: file must be within app directory".to_string());
-    }
-
-    std::fs::remove_file(&file_path)
-        .map_err(|e| format!("Failed to delete file: {}", e))
-}
-
 /// Import PDF file from external path (for file browser)
 pub fn import_pdf_from_path(
     app: &AppHandle,

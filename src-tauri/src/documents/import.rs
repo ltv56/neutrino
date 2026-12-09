@@ -36,7 +36,21 @@ pub async fn import_pdf(
 
     let existing = db.documents().find_by_hash(&hash).await.map_err(|e| e.to_string())?;
     let (document, created) = match existing {
-        Some(doc) => (doc, false),
+        Some(doc) => {
+            let stored = PathBuf::from(&doc.file_path);
+            if !stored.exists() {
+                if let Some(parent) = stored.parent() {
+                    std::fs::create_dir_all(parent)
+                        .map_err(|e| format!("Failed to create documents directory: {}", e))?;
+                }
+                let (from, to) = (source.to_path_buf(), stored);
+                tokio::task::spawn_blocking(move || std::fs::copy(from, to))
+                    .await
+                    .map_err(|e| format!("Copy task failed: {}", e))?
+                    .map_err(|e| format!("Failed to restore missing file: {}", e))?;
+            }
+            (doc, false)
+        }
         None => (store_new(db, docs_dir, source, &hash).await?, true),
     };
 
@@ -102,6 +116,29 @@ async fn register(db: &Database, dest: &Path, source: &Path, hash: &str) -> Resu
         log::warn!("[Import] could not store hash: {}", e);
     }
     Ok(document)
+}
+
+/// Delete a document from the database and remove its managed file inside `docs_dir`.
+pub async fn delete_document_and_file(
+    db: &Database,
+    docs_dir: &Path,
+    id: Uuid,
+) -> Result<bool, String> {
+    let existing = db.documents().find_by_id(id).await.map_err(|e| e.to_string())?;
+    let deleted = db.documents().delete(id).await.map_err(|e| e.to_string())?;
+
+    if deleted {
+        if let Some(doc) = existing {
+            let path = PathBuf::from(&doc.file_path);
+            if path.starts_with(docs_dir) && path.exists() {
+                if let Err(e) = std::fs::remove_file(&path) {
+                    log::warn!("[Documents] Failed to remove stored PDF {}: {}", doc.file_path, e);
+                }
+            }
+        }
+    }
+
+    Ok(deleted)
 }
 
 /// Hash documents stored before hashes existed; failures are logged, never fatal.
@@ -287,5 +324,37 @@ mod tests {
 
         assert!(env.db.documents().get_doc_hash(legacy.id).await.unwrap().is_some());
         assert!(env.db.documents().get_doc_hash(missing.id).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn reimporting_restores_missing_file_on_disk() {
+        let env = Env::new().await;
+        let src = env.source("paper.pdf", &pdf_bytes(Some("Paper")));
+        let first = import_pdf(&env.db, &env.docs_dir, &src, None).await.unwrap();
+        let stored_path = PathBuf::from(&first.document.file_path);
+        assert!(stored_path.exists());
+
+        // Simulate missing file on disk while DB row still exists
+        std::fs::remove_file(&stored_path).unwrap();
+        assert!(!stored_path.exists());
+
+        let second = import_pdf(&env.db, &env.docs_dir, &src, None).await.unwrap();
+        assert_eq!(second.document.id, first.document.id);
+        assert!(stored_path.exists());
+    }
+
+    #[tokio::test]
+    async fn delete_document_removes_managed_file_from_docs_dir() {
+        let env = Env::new().await;
+        let src = env.source("paper.pdf", &pdf_bytes(Some("Paper")));
+        let imported = import_pdf(&env.db, &env.docs_dir, &src, None).await.unwrap();
+        let stored_path = PathBuf::from(&imported.document.file_path);
+        assert!(stored_path.exists());
+
+        let deleted = delete_document_and_file(&env.db, &env.docs_dir, imported.document.id)
+            .await
+            .unwrap();
+        assert!(deleted);
+        assert!(!stored_path.exists());
     }
 }

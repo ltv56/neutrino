@@ -35,20 +35,6 @@ export const pdfService = {
   },
 
   /**
-   * Read file from storage (returns bytes)
-   */
-  async readFile(filePath: string): Promise<number[]> {
-    return await invoke('pdf_read_file', { filePath });
-  },
-
-  /**
-   * Delete physical file from storage
-   */
-  async deleteFile(filePath: string): Promise<void> {
-    return await invoke('pdf_delete_file', { filePath });
-  },
-
-  /**
    * Extract metadata from PDF file
    */
   async extractMetadata(filePath: string): Promise<PDFMetadata> {
