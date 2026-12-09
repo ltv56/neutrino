@@ -171,10 +171,10 @@ const TabBar: React.FC<TabBarProps> = ({
                 </>
               )}
 
-              <Tooltip content={tab.type === 'note' ? `${tab.title}.md` : tab.title} placement="bottom">
+              <Tooltip content={tab.title} placement="bottom">
                 <div style={{ maxWidth: '150px', minWidth: 0, overflow: 'hidden' }}>
                   <span className="text-xs font-medium truncate block">
-                    {tab.type === 'note' ? `${tab.title}.md` : tab.title}
+                    {tab.title}
                   </span>
                 </div>
               </Tooltip>
