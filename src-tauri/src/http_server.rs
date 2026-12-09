@@ -1,53 +1,57 @@
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU16, Ordering};
 use tauri::{AppHandle, Manager};
 use tiny_http::{Response, Server, Header, StatusCode};
 
 pub const SERVER_PORT: u16 = 43572;
 
-pub fn start_http_server(app: AppHandle) {
-    std::thread::spawn(move || {
-        // Try to find an available port in range 43572-43582
-        let mut server = None;
-        let mut actual_port = SERVER_PORT;
+static ACTIVE_PORT: AtomicU16 = AtomicU16::new(0);
 
-        for port in SERVER_PORT..(SERVER_PORT + 10) {
-            let addr = format!("127.0.0.1:{}", port);
-            match Server::http(&addr) {
-                Ok(s) => {
-                    server = Some(s);
-                    actual_port = port;
-                    break;
-                }
-                Err(e) => {
-                    if port == SERVER_PORT {
-                        eprintln!("[HTTP Server] Port {} busy, trying next port... ({})", port, e);
-                    }
-                    continue;
-                }
+// The port this instance really bound. The frontend asks for it instead of probing,
+// so a second running app cannot be mistaken for this one.
+pub fn active_port() -> Option<u16> {
+    match ACTIVE_PORT.load(Ordering::SeqCst) {
+        0 => None,
+        p => Some(p),
+    }
+}
+
+pub fn bind_in_range(base: u16, count: u16) -> Option<(Server, u16)> {
+    (base..base + count).find_map(|port| {
+        match Server::http(format!("127.0.0.1:{}", port)) {
+            Ok(server) => Some((server, port)),
+            Err(e) => {
+                log::warn!("[HTTP Server] Port {} busy ({})", port, e);
+                None
             }
         }
+    })
+}
 
-        let server = match server {
-            Some(s) => s,
-            None => {
-                eprintln!("[HTTP Server] Failed to start: All ports {} to {} are busy", SERVER_PORT, SERVER_PORT + 9);
-                eprintln!("[HTTP Server] PDF streaming will not work. Please close other instances.");
-                return;
-            }
-        };
+pub fn start_http_server(app: AppHandle) {
+    let (server, actual_port) = match bind_in_range(SERVER_PORT, 10) {
+        Some(found) => found,
+        None => {
+            log::error!("[HTTP Server] Failed to start: All ports {} to {} are busy", SERVER_PORT, SERVER_PORT + 9);
+            log::error!("[HTTP Server] PDF streaming will not work. Please close other instances.");
+            return;
+        }
+    };
+    ACTIVE_PORT.store(actual_port, Ordering::SeqCst);
 
+    std::thread::spawn(move || {
         let addr = format!("127.0.0.1:{}", actual_port);
-        println!("[HTTP Server] Started on http://{}", addr);
-        println!("[HTTP Server] Security: Origin-based (tauri:// + localhost dev)");
+        log::info!("[HTTP Server] Started on http://{}", addr);
+        log::info!("[HTTP Server] Security: Origin-based (tauri:// + localhost dev)");
 
         for request in server.incoming_requests() {
             let app_handle = app.clone();
 
             // Parse the request path
             let url_path = request.url().to_string();
-            println!("[HTTP Server] Request: {} {}", request.method(), url_path);
+            log::debug!("[HTTP Server] Request: {} {}", request.method(), url_path);
 
             // Security: Check Origin header (accept tauri:// and localhost dev server)
             let origin = request.headers().iter()
@@ -60,7 +64,7 @@ pub fn start_http_server(app: AppHandle) {
                     || origin_value.starts_with("http://localhost:"); // Dev server
 
                 if !is_valid_origin {
-                    eprintln!("[HTTP Server] Rejected request from unauthorized origin: {}", origin_value);
+                    log::error!("[HTTP Server] Rejected request from unauthorized origin: {}", origin_value);
                     let response = Response::from_string("Forbidden: Invalid origin")
                         .with_status_code(StatusCode(403));
                     let _ = request.respond(response);
@@ -95,9 +99,15 @@ pub fn start_http_server(app: AppHandle) {
 
             // Get the document file path from database
             let file_path = match get_document_path(&app_handle, document_id) {
-                Ok(path) => path,
+                Ok(Some(path)) => path,
+                Ok(None) => {
+                    let response = Response::from_string("Document not found")
+                        .with_status_code(StatusCode(404));
+                    let _ = request.respond(response);
+                    continue;
+                }
                 Err(e) => {
-                    eprintln!("[HTTP Server] Error getting document path: {}", e);
+                    log::error!("[HTTP Server] Error getting document path: {}", e);
                     let response = Response::from_string("Internal Server Error")
                         .with_status_code(StatusCode(500));
                     let _ = request.respond(response);
@@ -116,7 +126,7 @@ pub fn start_http_server(app: AppHandle) {
             let mut file = match File::open(&file_path) {
                 Ok(f) => f,
                 Err(e) => {
-                    eprintln!("[HTTP Server] Error opening file: {}", e);
+                    log::error!("[HTTP Server] Error opening file: {}", e);
                     let response = Response::from_string("Internal Server Error")
                         .with_status_code(StatusCode(500));
                     let _ = request.respond(response);
@@ -127,7 +137,7 @@ pub fn start_http_server(app: AppHandle) {
             let file_size = match file.metadata() {
                 Ok(m) => m.len(),
                 Err(e) => {
-                    eprintln!("[HTTP Server] Error getting file metadata: {}", e);
+                    log::error!("[HTTP Server] Error getting file metadata: {}", e);
                     let response = Response::from_string("Internal Server Error")
                         .with_status_code(StatusCode(500));
                     let _ = request.respond(response);
@@ -151,28 +161,17 @@ pub fn start_http_server(app: AppHandle) {
 
                         // Seek to start position
                         if let Err(e) = file.seek(SeekFrom::Start(start)) {
-                            eprintln!("[HTTP Server] Error seeking file: {}", e);
+                            log::error!("[HTTP Server] Error seeking file: {}", e);
                             let response = Response::from_string("Internal Server Error")
                                 .with_status_code(StatusCode(500));
                             let _ = request.respond(response);
                             continue;
                         }
 
-                        // Read the requested chunk
-                        let mut buffer = vec![0u8; content_length as usize];
-                        if let Err(e) = file.read_exact(&mut buffer) {
-                            eprintln!("[HTTP Server] Error reading file: {}", e);
-                            let response = Response::from_string("Internal Server Error")
-                                .with_status_code(StatusCode(500));
-                            let _ = request.respond(response);
-                            continue;
-                        }
-
-                        println!("[HTTP Server] Serving range: {}-{}/{} ({} bytes)", start, end, file_size, content_length);
+                        log::debug!("[HTTP Server] Serving range: {}-{}/{} ({} bytes)", start, end, file_size, content_length);
 
                         // Return 206 Partial Content
-                        let response = Response::from_data(buffer)
-                            .with_status_code(StatusCode(206))
+                        let response = Response::new(StatusCode(206), vec![], file.take(content_length), Some(content_length as usize), None)
                             .with_header(Header::from_bytes(&b"Content-Type"[..], &b"application/pdf"[..]).unwrap())
                             .with_header(Header::from_bytes(&b"Accept-Ranges"[..], &b"bytes"[..]).unwrap())
                             .with_header(Header::from_bytes(
@@ -200,19 +199,9 @@ pub fn start_http_server(app: AppHandle) {
                 }
                 None => {
                     // No range header, return full file
-                    let mut buffer = Vec::new();
-                    if let Err(e) = file.read_to_end(&mut buffer) {
-                        eprintln!("[HTTP Server] Error reading file: {}", e);
-                        let response = Response::from_string("Internal Server Error")
-                            .with_status_code(StatusCode(500));
-                        let _ = request.respond(response);
-                        continue;
-                    }
+                    log::debug!("[HTTP Server] Serving full file: {} bytes", file_size);
 
-                    println!("[HTTP Server] Serving full file: {} bytes", buffer.len());
-
-                    let response = Response::from_data(buffer)
-                        .with_status_code(StatusCode(200))
+                    let response = Response::new(StatusCode(200), vec![], file, Some(file_size as usize), None)
                         .with_header(Header::from_bytes(&b"Content-Type"[..], &b"application/pdf"[..]).unwrap())
                         .with_header(Header::from_bytes(&b"Accept-Ranges"[..], &b"bytes"[..]).unwrap())
                         .with_header(Header::from_bytes(
@@ -230,61 +219,111 @@ pub fn start_http_server(app: AppHandle) {
 }
 
 fn parse_range(range_str: &str, file_size: u64) -> Option<(u64, u64)> {
-    // Parse "bytes=start-end" format
-    if !range_str.starts_with("bytes=") {
+    if file_size == 0 {
         return None;
     }
+    let range_part = range_str.strip_prefix("bytes=")?;
+    let (first, last) = range_part.split_once('-')?;
+    let last_byte = file_size - 1;
 
-    let range_part = &range_str[6..]; // Remove "bytes="
-    let parts: Vec<&str> = range_part.split('-').collect();
-
-    if parts.len() != 2 {
-        return None;
-    }
-
-    let start = if parts[0].is_empty() {
-        // bytes=-500 means last 500 bytes
-        if let Ok(suffix_length) = parts[1].parse::<u64>() {
-            file_size.saturating_sub(suffix_length)
-        } else {
+    let (start, end) = if first.is_empty() {
+        // bytes=-500: last 500 bytes
+        let suffix: u64 = last.parse().ok()?;
+        if suffix == 0 {
             return None;
         }
+        (file_size.saturating_sub(suffix), last_byte)
     } else {
-        parts[0].parse::<u64>().ok()?
-    };
-
-    let end = if parts[1].is_empty() {
-        // bytes=500- means from 500 to end
-        file_size - 1
-    } else {
-        parts[1].parse::<u64>().ok()?.min(file_size - 1)
+        let start: u64 = first.parse().ok()?;
+        let end = if last.is_empty() { last_byte } else { last.parse::<u64>().ok()?.min(last_byte) };
+        (start, end)
     };
 
     if start > end || start >= file_size {
         return None;
     }
-
     Some((start, end))
 }
 
-fn get_document_path(app: &AppHandle, document_id: &str) -> Result<PathBuf, String> {
-    // Get document from database using the existing command
+async fn lookup_document_path(
+    pool: &sqlx::SqlitePool,
+    document_id: &str,
+) -> Result<Option<PathBuf>, sqlx::Error> {
+    let row = sqlx::query_as::<_, (String,)>("SELECT file_path FROM documents WHERE id = ?")
+        .bind(document_id)
+        .fetch_optional(pool)
+        .await?;
+    Ok(row.map(|(file_path,)| PathBuf::from(file_path)))
+}
+
+fn get_document_path(app: &AppHandle, document_id: &str) -> Result<Option<PathBuf>, String> {
     use crate::database::Database;
 
     let db = app.state::<Database>();
 
-    // Use Tauri's async runtime
-    let result = tauri::async_runtime::block_on(async {
-        sqlx::query_as::<_, (String,)>(
-            "SELECT file_path FROM documents WHERE id = ?"
-        )
-        .bind(document_id)
-        .fetch_one(db.pool())
-        .await
-    });
+    tauri::async_runtime::block_on(lookup_document_path(db.pool(), document_id))
+        .map_err(|e| format!("Database error: {}", e))
+}
 
-    match result {
-        Ok((file_path,)) => Ok(PathBuf::from(file_path)),
-        Err(e) => Err(format!("Database error: {}", e)),
+#[cfg(test)]
+mod tests {
+    use super::{bind_in_range, parse_range};
+
+    #[test]
+    fn bind_skips_a_busy_port_and_reports_the_one_it_took() {
+        let base = 47100;
+        let _busy = std::net::TcpListener::bind(("127.0.0.1", base)).unwrap();
+        let (_server, port) = bind_in_range(base, 3).unwrap();
+        assert_eq!(port, base + 1);
+    }
+
+    #[test]
+    fn bind_gives_up_when_the_whole_range_is_busy() {
+        let base = 47200;
+        let _a = std::net::TcpListener::bind(("127.0.0.1", base)).unwrap();
+        let _b = std::net::TcpListener::bind(("127.0.0.1", base + 1)).unwrap();
+        assert!(bind_in_range(base, 2).is_none());
+    }
+
+    #[test]
+    fn zero_byte_file_has_no_satisfiable_range() {
+        assert_eq!(parse_range("bytes=0-", 0), None);
+        assert_eq!(parse_range("bytes=0-10", 0), None);
+        assert_eq!(parse_range("bytes=-5", 0), None);
+    }
+
+    #[test]
+    fn explicit_and_open_ranges() {
+        assert_eq!(parse_range("bytes=0-99", 1000), Some((0, 99)));
+        assert_eq!(parse_range("bytes=900-", 1000), Some((900, 999)));
+        assert_eq!(parse_range("bytes=900-5000", 1000), Some((900, 999)));
+    }
+
+    #[test]
+    fn suffix_range() {
+        assert_eq!(parse_range("bytes=-100", 1000), Some((900, 999)));
+        assert_eq!(parse_range("bytes=-5000", 1000), Some((0, 999)));
+    }
+
+    #[test]
+    fn rejects_bad_ranges() {
+        assert_eq!(parse_range("bytes=1000-", 1000), None);
+        assert_eq!(parse_range("bytes=50-10", 1000), None);
+        assert_eq!(parse_range("items=0-1", 1000), None);
+        assert_eq!(parse_range("bytes=a-b", 1000), None);
+        assert_eq!(parse_range("bytes=0-1,5-9", 1000), None);
+    }
+
+    #[tokio::test]
+    async fn lookup_document_path_returns_none_for_missing_id() {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+
+        let missing = super::lookup_document_path(&pool, "does-not-exist").await.unwrap();
+        assert!(missing.is_none());
     }
 }

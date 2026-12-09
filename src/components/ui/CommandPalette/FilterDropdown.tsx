@@ -18,7 +18,7 @@ export const FilterDropdown: React.FC<FilterDropdownProps> = ({
 
   return (
     <div
-      className="fixed w-64 rounded-lg overflow-auto"
+      className="fixed w-64 rounded-lg overflow-auto motion-popover origin-top-right"
       style={{
         top: `${position.top}px`,
         right: `${position.right}px`,
@@ -59,7 +59,7 @@ const FilterOption: React.FC<FilterOptionProps> = ({ onClick, label, description
     onClick={onClick}
     className="flex items-center gap-2 px-2 py-1.5 rounded cursor-pointer hover:bg-[var(--bg-active)] transition-colors"
   >
-    <kbd className="px-1.5 py-0.5 rounded" style={{ backgroundColor: 'var(--bg-tertiary)', color: 'var(--accent)' }}>
+    <kbd className="px-1.5 py-0.5 rounded" style={{ backgroundColor: 'var(--bg-tertiary)', color: 'var(--fg-primary)' }}>
       {label}
     </kbd>
     <span>{description}</span>

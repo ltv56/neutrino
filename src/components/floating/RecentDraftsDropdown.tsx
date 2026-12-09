@@ -61,7 +61,7 @@ export const RecentDraftsDropdown: React.FC<RecentDraftsDropdownProps> = ({
   return (
     <div
       ref={recentMenuRef}
-      className="absolute right-0 mt-1 rounded shadow-lg"
+      className="absolute right-0 mt-1 rounded-md shadow-lg motion-popover origin-top-right"
       style={{
         backgroundColor: 'var(--bg-secondary)',
         border: '1px solid var(--border)',
@@ -81,10 +81,10 @@ export const RecentDraftsDropdown: React.FC<RecentDraftsDropdownProps> = ({
           borderBottom: '1px solid var(--border)',
         }}
       >
-        <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)' }}>
+        <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--fg-primary)' }}>
           Recent Drafts
         </div>
-        <div style={{ fontSize: '10px', color: '#888', marginTop: '2px' }}>
+        <div style={{ fontSize: '10.5px', color: 'var(--fg-tertiary)', marginTop: '2px' }}>
           Auto-delete after 30 days
         </div>
       </div>
@@ -107,7 +107,7 @@ export const RecentDraftsDropdown: React.FC<RecentDraftsDropdownProps> = ({
 
         {/* Empty State */}
         {savedDrafts.length === 0 && (
-          <div className="p-3 text-center" style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
+          <div className="p-3 text-center" style={{ fontSize: '11px', color: 'var(--fg-secondary)' }}>
             No drafts yet
           </div>
         )}

@@ -2,6 +2,16 @@
 @import "pdfjs-dist/web/pdf_viewer.css";
 
 :root {
+  color-scheme: dark;
+  --syn-keyword: #c678dd;
+  --syn-function: #61afef;
+  --syn-string: #98c379;
+  --syn-comment: #5c6370;
+  --syn-number: #d19a66;
+  --syn-operator: #56b6c2;
+  --syn-punct: #abb2bf;
+  --syn-variable: #e06c75;
+  --syn-type: #e6c07b;
   --bg-primary: #141414;
   --bg-background: #181818;
   --bg-secondary: #202020;
@@ -13,17 +23,30 @@
 
   --fg-primary: #ededed;
   --fg-secondary: #a3a3a3;
-  --fg-tertiary: #737373;
+  --fg-tertiary: #8c8c8c;
 
-  --accent: #15803d;
-  --accent-hover: #166534;
-  --accent-muted: #15803d20;
-  --accent-bg: rgba(21, 128, 61, 0.1);
+  --accent: #317746;
+  --accent-hover: #28643a;
+  --accent-bg: rgba(77, 168, 96, 0.14);
+  /* links and thin brand marks: --accent is too dim for them on dark */
+  --accent-glyph: #4da860;
+  /* link text and text selection, tuned per theme so they stay readable */
+  --link-text: #4da860;
+  --selection-bg: color-mix(in srgb, #4da860 24%, transparent);
+  /* focused pane/tab outline: one neutral step brighter than --border */
+  --pane-focus: #454545;
+  /* comment markers: cool and quiet next to the brand green */
+  --info: #7aa2d6;
+  --info-text: #9db9e0;
+  /* neutral so the ring never reads as a status or action colour */
+  --focus-ring: var(--fg-secondary);
 
   --on-accent: #fafafa;
   --on-accent-muted: #fafafa20;
 
-  --danger: #dc2626;
+  --success: #4da860;
+  --status-glyph: #202020;
+  --danger: #ef4444;
   --danger-bg: rgba(220, 38, 38, 0.1);
   --danger-ring: rgba(220, 38, 38, 0.2);
 
@@ -44,6 +67,16 @@
 
 /* Light Mode Colors */
 :root[data-theme="light"] {
+  color-scheme: light;
+  --syn-keyword: #8a2fb0;
+  --syn-function: #1d5fb8;
+  --syn-string: #2a7a2a;
+  --syn-comment: #6b7280;
+  --syn-number: #b25000;
+  --syn-operator: #0d7480;
+  --syn-punct: #4b5563;
+  --syn-variable: #c0283a;
+  --syn-type: #8a5a00;
   --bg-primary: #ffffff;
   --bg-background: #f0f0f0;
   --bg-secondary: #fafafa;
@@ -54,8 +87,23 @@
   --border-light: #dbdbdb;
 
   --fg-primary: #2c2c2c;
-  --fg-secondary: #737373;
-  --fg-tertiary: #a3a3a3;
+  --fg-secondary: #5c5c5c;
+  --fg-tertiary: #737373;
+
+  --info: #3b6ea5;
+  --info-text: #2f5d8f;
+  --pane-focus: #8f8f8f;
+  --accent: #317746;
+  --accent-hover: #28643a;
+  --accent-bg: rgba(21, 128, 61, 0.10);
+  --accent-glyph: #15803d;
+  --link-text: #0a5a26;
+  --selection-bg: color-mix(in srgb, #15803d 55%, transparent);
+  /* the dark-theme amber and green are too pale on a light background */
+  --success: #1a7f37;
+  --status-glyph: #ffffff;
+  --danger: #dc2626;
+  --warning: #b45309;
 
   /* Glassmorphism */
   --bg-glass: linear-gradient(to top, rgba(255, 255, 255, 0.7) 0%, rgba(255, 255, 255, 0.9) 100%);
@@ -98,7 +146,21 @@
   }
 
   input:focus {
-    outline: 1px solid var(--accent);
+    outline: 1px solid var(--focus-ring);
+  }
+
+  /* Ring for keyboard focus only; mouse clicks stay clean */
+  button:focus:not(:focus-visible),
+  [role="button"]:focus:not(:focus-visible),
+  [role="tab"]:focus:not(:focus-visible) {
+    outline: none;
+  }
+
+  button:focus-visible,
+  [role="button"]:focus-visible,
+  [role="tab"]:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
   }
 
   /* Hide number input spinner arrows */
@@ -135,6 +197,11 @@
   }
 
   ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  /* Where both scrollbars meet; the default is a white square */
+  ::-webkit-scrollbar-corner {
     background: transparent;
   }
 
@@ -191,10 +258,9 @@
   }
 
   .resize-handle:hover {
-    background: var(--accent);
+    background: var(--fg-tertiary);
   }
 
-  /* Command Palette animations */
   @keyframes fadeIn {
     from {
       opacity: 0;
@@ -205,7 +271,18 @@
     }
   }
 
-  @keyframes slideDown {
+  /* Command Palette animations */
+  @keyframes cp-fade-in {
+    from {
+      opacity: 0;
+    }
+
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes cp-slide-in {
     from {
       opacity: 0;
       transform: translateX(-50%) translateY(-20px) scale(0.96);
@@ -218,66 +295,81 @@
   }
 
   .command-palette-backdrop {
-    animation: fadeIn 0.15s ease-out;
+    animation: cp-fade-in 0.15s ease-out;
   }
 
   .command-palette-content {
-    animation: slideDown 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    animation: cp-slide-in 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   /* Sidebar animations
    * ⚠️ IMPORTANT: Keep these durations in sync with SIDEBAR_ANIMATION config in useEdgeDetection.ts
-   * - ENTER_DURATION: 500ms
-   * - EXIT_DURATION: 400ms
+   * - ENTER_DURATION: 340ms
+   * - EXIT_DURATION: 220ms
+   * Full slide from the edge it was called from, iOS sheet curve (soft start and stop), no bounce.
    */
   @keyframes slideInFromLeft {
     from {
-      transform: translateX(-100%);
-      opacity: 0;
+      transform: translateX(calc(-100% - 8px));
     }
 
     to {
       transform: translateX(0);
-      opacity: 1;
     }
   }
 
   @keyframes slideOutToLeft {
-    0% {
+    from {
       transform: translateX(0);
-      opacity: 1;
     }
 
-    80% {
-      transform: translateX(-100%);
-      opacity: 0.3;
-    }
-
-    100% {
-      transform: translateX(-100%);
-      opacity: 0;
+    to {
+      transform: translateX(calc(-100% - 8px));
     }
   }
 
   .sidebar-enter {
-    animation: slideInFromLeft 0.5s cubic-bezier(0.16, 1, 0.3, 1);
-    /* SIDEBAR_ANIMATION.ENTER_DURATION */
+    animation: slideInFromLeft 0.34s cubic-bezier(0.32, 0.72, 0, 1);
     animation-fill-mode: forwards;
   }
 
   .sidebar-exit {
-    animation: slideOutToLeft 0.4s cubic-bezier(0.5, 0, 0.75, 0);
-    /* SIDEBAR_ANIMATION.EXIT_DURATION */
+    animation: slideOutToLeft 0.22s cubic-bezier(0.32, 0, 0.67, 0);
     animation-fill-mode: forwards;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sidebar-enter,
+    .sidebar-exit {
+      animation-duration: 1ms;
+    }
+
+    /* Redefined so every fadeIn user shows its final state at once */
+    @keyframes fadeIn {
+      from,
+      to {
+        opacity: 1;
+      }
+    }
+  }
+
+  /* Tailwind 4 resets buttons to the default cursor */
+  button:not(:disabled),
+  [role="button"] {
+    cursor: pointer;
   }
 
   /* Smooth transitions */
   .transition-smooth {
-    transition: all 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+    transition-property: background-color, color, border-color, opacity, transform, box-shadow;
+    transition-duration: 0.5s;
+    transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .transition-smooth-fast {
-    transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    transition-property: background-color, color, border-color, opacity, transform, box-shadow;
+    transition-duration: 0.35s;
+    transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
   }
 }
 
@@ -325,15 +417,6 @@
 
   .border-light {
     border-color: var(--border-light);
-  }
-
-  /* Accent colors */
-  .text-accent {
-    color: var(--accent);
-  }
-
-  .bg-accent {
-    background-color: var(--accent);
   }
 
   /* Common patterns */
@@ -385,12 +468,6 @@
     user-select: text !important;
   }
 
-  /* Disable text selection in highlight mode */
-  .textLayer.text-disabled {
-    pointer-events: none !important;
-    user-select: none !important;
-  }
-
   .textLayer ::selection {
     background: rgba(0, 102, 204, 0.85) !important; /* Blue selection highlight - very dark for better visibility */
     color: transparent !important;
@@ -399,6 +476,11 @@
   /* Chrome fix for line break selection artifacts (Mozilla issue #13840) */
   .textLayer br::selection {
     background: transparent !important;
+  }
+
+  /* While dragging a selection it covers the whole layer, so the pointer never lands in a gap */
+  .textLayer.selecting .endOfContent {
+    top: 0 !important;
   }
 
   /* Prevent selection artifacts at layer boundaries */
@@ -412,5 +494,99 @@
     z-index: 0;
     cursor: default;
     user-select: none;
+  }
+}
+
+/* Note body shares the title's left edge */
+.note-body .cm-editor .cm-content {
+  padding-inline: 0;
+}
+
+@keyframes dropOverlayFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes dropOverlayCardScale {
+  from { opacity: 0; transform: scale(0.98); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.cm-editor .cm-placeholder {
+  color: var(--fg-tertiary);
+}
+
+@keyframes modalPanelIn {
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes palettePanelIn {
+  from { opacity: 0; transform: translateX(-50%) scale(0.97); }
+  to { opacity: 1; transform: translateX(-50%) scale(1); }
+}
+
+@keyframes popoverIn {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes tooltipIn {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes toastIn {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes smartCaptureCountdown {
+  from { width: 100%; }
+  to { width: 0%; }
+}
+
+.drop-overlay-enter,
+.motion-modal-backdrop,
+.motion-fade {
+  animation: dropOverlayFade 130ms ease-out both;
+}
+
+.drop-overlay-card-enter {
+  animation: dropOverlayCardScale 150ms ease-out both;
+}
+
+.motion-modal-panel {
+  animation: modalPanelIn 140ms ease-out both;
+}
+
+.motion-palette-panel {
+  transform: translateX(-50%);
+  animation: palettePanelIn 140ms ease-out both;
+}
+
+.motion-popover {
+  animation: popoverIn 120ms ease-out both;
+}
+
+.motion-toast {
+  animation: toastIn 150ms ease-out both;
+}
+
+.motion-tooltip {
+  animation: tooltipIn 150ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drop-overlay-enter,
+  .drop-overlay-card-enter,
+  .motion-modal-backdrop,
+  .motion-modal-panel,
+  .motion-palette-panel,
+  .motion-popover,
+  .motion-fade,
+  .motion-toast,
+  .motion-tooltip {
+    animation: none;
   }
 }

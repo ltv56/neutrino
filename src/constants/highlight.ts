@@ -11,7 +11,17 @@ export const HIGHLIGHT_COLORS = {
 } as const;
 
 export const DEFAULT_HIGHLIGHT_COLOR = HIGHLIGHT_COLORS.YELLOW;
-export const DEFAULT_HIGHLIGHT_OPACITY = 1;
 
-// Minimum selection size to avoid accidental clicks (in pixels)
-export const MIN_SELECTION_SIZE = 5;
+// Stored colors are neon; draw softer tones so text stays readable. Unknown colors pass through.
+const DISPLAY_COLORS: Record<string, string> = {
+  [HIGHLIGHT_COLORS.YELLOW]: '#facc15',
+  [HIGHLIGHT_COLORS.GREEN]: '#4ade80',
+  [HIGHLIGHT_COLORS.BLUE]: '#38bdf8',
+  [HIGHLIGHT_COLORS.PINK]: '#f472b6',
+  [HIGHLIGHT_COLORS.ORANGE]: '#fb923c',
+};
+
+export function displayHighlightColor(stored: string): string {
+  return DISPLAY_COLORS[stored.toLowerCase()] ?? stored;
+}
+

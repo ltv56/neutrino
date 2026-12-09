@@ -1,0 +1,410 @@
+import React, { useEffect, useState } from 'react';
+import { Moon, SlidersHorizontal, Sun, BookOpen, Keyboard, RotateCcw, X } from 'lucide-react';
+import { useToolbarPreference } from '@/hooks';
+import { FOCUS_RING_CLASS } from '@/constants/sidebar';
+import { Dialog } from '@/components/ui/Dialog';
+import { windowService, type GlobalShortcutsConfig } from '@/services';
+
+const COMMENTS_OPEN_KEY = 'neutrino.commentsOpen';
+
+type SettingsCategory = 'appearance' | 'workspace' | 'shortcuts';
+
+const DEFAULT_SHORTCUTS: GlobalShortcutsConfig = {
+  main_window: { accelerator: 'Ctrl+Alt+N', enabled: true },
+  floating_note: { accelerator: 'Ctrl+Alt+Q', enabled: true },
+};
+
+function formatRecordedShortcut(e: KeyboardEvent): string | null {
+  const mods: string[] = [];
+  if (e.ctrlKey) mods.push('Ctrl');
+  if (e.altKey) mods.push('Alt');
+  if (e.shiftKey) mods.push('Shift');
+  if (e.metaKey) mods.push('Super');
+  if (mods.length === 0) return null;
+
+  const ignore = new Set(['Control', 'Alt', 'Shift', 'Meta']);
+  if (ignore.has(e.key)) return null;
+
+  let key = e.key;
+  if (key === ' ') key = 'Space';
+  else if (key.length === 1) key = key.toUpperCase();
+  return [...mods, key].join('+');
+}
+
+interface SettingsModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+const CATEGORIES: Array<{ id: SettingsCategory; label: string; icon: typeof Sun }> = [
+  { id: 'appearance', label: 'Appearance', icon: SlidersHorizontal },
+  { id: 'workspace', label: 'Reader & Editor', icon: BookOpen },
+  { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
+];
+
+export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
+  const [category, setCategory] = useState<SettingsCategory>('appearance');
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    const saved = localStorage.getItem('neutrino-theme');
+    if (saved === 'light' || saved === 'dark') return saved;
+    return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+  });
+  const [commentsDefault, setCommentsDefault] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(COMMENTS_OPEN_KEY) !== 'false';
+    } catch {
+      return true;
+    }
+  });
+  const { showToolbar, toggleToolbar } = useToolbarPreference();
+  const [shortcuts, setShortcuts] = useState<GlobalShortcutsConfig>(DEFAULT_SHORTCUTS);
+  const [recordingKey, setRecordingKey] = useState<'main_window' | 'floating_note' | null>(null);
+  const [shortcutError, setShortcutError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setRecordingKey(null);
+    setShortcutError(null);
+    windowService
+      .getGlobalShortcuts()
+      .then((cfg) => setShortcuts(cfg))
+      .catch(() => {
+        // Keep defaults in non-Tauri preview
+      });
+  }, [isOpen]);
+
+  const saveShortcuts = async (next: GlobalShortcutsConfig) => {
+    setShortcutError(null);
+    try {
+      const applied = await windowService.updateGlobalShortcuts(next);
+      setShortcuts(applied);
+    } catch (err) {
+      setShortcutError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  useEffect(() => {
+    if (!recordingKey) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Escape') {
+        setRecordingKey(null);
+        return;
+      }
+      const accel = formatRecordedShortcut(e);
+      if (!accel) return;
+      const target = recordingKey;
+      setRecordingKey(null);
+      void saveShortcuts({
+        ...shortcuts,
+        [target]: { ...shortcuts[target], accelerator: accel },
+      });
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [recordingKey, shortcuts]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const syncTheme = () => {
+      const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+      setTheme(isLight ? 'light' : 'dark');
+    };
+    syncTheme();
+    window.addEventListener('storage', syncTheme);
+    window.addEventListener('neutrino:theme-changed', syncTheme);
+    return () => {
+      window.removeEventListener('storage', syncTheme);
+      window.removeEventListener('neutrino:theme-changed', syncTheme);
+    };
+  }, [isOpen]);
+
+  if (!isOpen) return null;
+
+  const applyTheme = (next: 'dark' | 'light') => {
+    setTheme(next);
+    if (next === 'dark') {
+      document.documentElement.removeAttribute('data-theme');
+      localStorage.setItem('neutrino-theme', 'dark');
+    } else {
+      document.documentElement.setAttribute('data-theme', 'light');
+      localStorage.setItem('neutrino-theme', 'light');
+    }
+    window.dispatchEvent(new Event('neutrino:theme-changed'));
+  };
+
+  const toggleCommentsDefault = () => {
+    const next = !commentsDefault;
+    setCommentsDefault(next);
+    try {
+      window.localStorage.setItem(COMMENTS_OPEN_KEY, String(next));
+    } catch {
+      // storage is only a convenience
+    }
+  };
+
+  const activeCategory = CATEGORIES.find((c) => c.id === category) ?? CATEGORIES[0];
+
+  return (
+    <Dialog
+      isOpen={isOpen}
+      onClose={onClose}
+      ariaLabel="Settings"
+      className="w-full max-w-xl min-h-[280px] max-h-[75vh] overflow-hidden flex"
+    >
+        {/* Left category rail */}
+        <nav
+          aria-label="Settings sections"
+          className="w-40 shrink-0 p-2 flex flex-col gap-0.5"
+          style={{
+            backgroundColor: 'var(--bg-secondary)',
+            borderRight: '1px solid var(--border-light)',
+          }}
+        >
+          <div
+            className="px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wider"
+            style={{ color: 'var(--fg-tertiary)' }}
+          >
+            Settings
+          </div>
+          {CATEGORIES.map(({ id, label, icon: Icon }) => {
+            const active = category === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setCategory(id)}
+                className={`flex items-center gap-2 px-2 py-1.5 rounded-md text-xs text-left transition-colors ${FOCUS_RING_CLASS}`}
+                style={{
+                  backgroundColor: active ? 'var(--bg-active)' : 'transparent',
+                  color: active ? 'var(--fg-primary)' : 'var(--fg-secondary)',
+                  fontWeight: active ? 500 : 400,
+                }}
+              >
+                <Icon size={13} strokeWidth={1.75} className="shrink-0" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Right content */}
+        <div className="flex-1 min-w-0 flex flex-col">
+          <div
+            className="h-10 px-4 shrink-0 flex items-center justify-between"
+            style={{ borderBottom: '1px solid var(--border-light)' }}
+          >
+            <h2 className="text-[13px] font-semibold" style={{ color: 'var(--fg-primary)' }}>
+              {activeCategory.label}
+            </h2>
+            <button
+              type="button"
+              aria-label="Close settings"
+              onClick={onClose}
+              className={`w-6 h-6 grid place-items-center rounded text-[var(--fg-tertiary)] hover:text-[var(--fg-primary)] hover:bg-[var(--bg-active)] transition-colors ${FOCUS_RING_CLASS}`}
+            >
+              <X size={14} strokeWidth={1.75} />
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto px-4 py-1 divide-y" style={{ borderColor: 'var(--border-light)' }}>
+            {category === 'appearance' ? (
+              <div className="py-3 flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-[13px] font-medium" style={{ color: 'var(--fg-primary)' }}>
+                    Theme
+                  </div>
+                  <div className="text-xs mt-0.5" style={{ color: 'var(--fg-tertiary)' }}>
+                    Switch between dark and light surfaces.
+                  </div>
+                </div>
+                <div
+                  className="inline-flex rounded-md p-0.5 shrink-0"
+                  style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)' }}
+                >
+                  {(['dark', 'light'] as const).map((option) => {
+                    const active = theme === option;
+                    const Icon = option === 'dark' ? Moon : Sun;
+                    return (
+                      <button
+                        key={option}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => applyTheme(option)}
+                        className={`h-6 px-2.5 rounded text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${FOCUS_RING_CLASS}`}
+                        style={{
+                          backgroundColor: active ? 'var(--bg-active)' : 'transparent',
+                          color: active ? 'var(--fg-primary)' : 'var(--fg-secondary)',
+                        }}
+                      >
+                        <Icon size={12} strokeWidth={1.75} />
+                        <span className="capitalize">{option}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : category === 'workspace' ? (
+              <>
+                <SettingToggleRow
+                  title="Show comments column by default"
+                  description="Keep the margin comment column open on wide PDF panes."
+                  checked={commentsDefault}
+                  onToggle={toggleCommentsDefault}
+                />
+                <SettingToggleRow
+                  title="Show note formatting toolbar"
+                  description="Keep the markdown formatting bar visible above the note body."
+                  checked={showToolbar}
+                  onToggle={toggleToolbar}
+                />
+              </>
+            ) : (
+              <>
+                {(
+                  [
+                    {
+                      key: 'main_window' as const,
+                      title: 'Show / hide Neutrino',
+                      description: 'Bring Neutrino to the front or hide it from anywhere.',
+                      fallback: DEFAULT_SHORTCUTS.main_window.accelerator,
+                    },
+                    {
+                      key: 'floating_note' as const,
+                      title: 'Quick capture floating note',
+                      description: 'Open or close the floating note window from any app.',
+                      fallback: DEFAULT_SHORTCUTS.floating_note.accelerator,
+                    },
+                  ] as const
+                ).map((item) => {
+                  const entry = shortcuts[item.key];
+                  const isRecording = recordingKey === item.key;
+                  const isCustom = entry.accelerator !== item.fallback;
+                  return (
+                    <div
+                      key={item.key}
+                      className="py-3 flex items-center justify-between gap-4"
+                      style={{ borderColor: 'var(--border-light)' }}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-medium" style={{ color: 'var(--fg-primary)' }}>
+                          {item.title}
+                        </div>
+                        <div className="text-xs mt-0.5" style={{ color: 'var(--fg-tertiary)' }}>
+                          {item.description}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShortcutError(null);
+                            setRecordingKey(isRecording ? null : item.key);
+                          }}
+                          className={`h-7 px-2.5 rounded text-xs font-mono transition-colors ${FOCUS_RING_CLASS}`}
+                          style={{
+                            backgroundColor: isRecording ? 'var(--accent-subtle)' : 'var(--bg-secondary)',
+                            color: isRecording ? 'var(--accent)' : 'var(--fg-primary)',
+                            border: `1px solid ${isRecording ? 'var(--accent)' : 'var(--border)'}`,
+                          }}
+                          title="Click and press a new key combination (Esc to cancel)"
+                        >
+                          {isRecording ? 'Press keys…' : entry.accelerator}
+                        </button>
+                        {isCustom && (
+                          <button
+                            type="button"
+                            aria-label={`Reset ${item.title} shortcut`}
+                            title={`Reset to ${item.fallback}`}
+                            onClick={() =>
+                              void saveShortcuts({
+                                ...shortcuts,
+                                [item.key]: { ...entry, accelerator: item.fallback },
+                              })
+                            }
+                            className={`w-6 h-6 grid place-items-center rounded text-[var(--fg-tertiary)] hover:text-[var(--fg-primary)] hover:bg-[var(--bg-active)] transition-colors ${FOCUS_RING_CLASS}`}
+                          >
+                            <RotateCcw size={12} strokeWidth={1.75} />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={entry.enabled}
+                          aria-label={`Enable ${item.title} shortcut`}
+                          onClick={() =>
+                            void saveShortcuts({
+                              ...shortcuts,
+                              [item.key]: { ...entry, enabled: !entry.enabled },
+                            })
+                          }
+                          className={`relative w-9 h-5 rounded-full transition-colors shrink-0 ${FOCUS_RING_CLASS}`}
+                          style={{ backgroundColor: entry.enabled ? 'var(--accent)' : 'var(--bg-active)' }}
+                        >
+                          <span
+                            className="block w-3.5 h-3.5 rounded-full transition-transform"
+                            style={{
+                              backgroundColor: 'var(--on-accent)',
+                              transform: entry.enabled ? 'translateX(19px)' : 'translateX(3px)',
+                            }}
+                          />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+                {shortcutError && (
+                  <div className="py-2 text-xs" style={{ color: 'var(--danger)' }}>
+                    {shortcutError}
+                  </div>
+                )}
+                <p className="pt-3 text-xs" style={{ color: 'var(--fg-tertiary)' }}>
+                  On keyboards with AltGr, Ctrl+Alt+key can also type a character (for example @). Change the shortcut if it gets in the way.
+                </p>
+              </>
+            )}
+          </div>
+        </div>
+    </Dialog>
+  );
+};
+
+interface SettingToggleRowProps {
+  title: string;
+  description: string;
+  checked: boolean;
+  onToggle: () => void;
+}
+
+const SettingToggleRow: React.FC<SettingToggleRowProps> = ({ title, description, checked, onToggle }) => (
+  <div className="py-3 flex items-center justify-between gap-4" style={{ borderColor: 'var(--border-light)' }}>
+    <div>
+      <div className="text-[13px] font-medium" style={{ color: 'var(--fg-primary)' }}>
+        {title}
+      </div>
+      <div className="text-xs mt-0.5" style={{ color: 'var(--fg-tertiary)' }}>
+        {description}
+      </div>
+    </div>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={title}
+      onClick={onToggle}
+      className={`relative w-9 h-5 rounded-full transition-colors shrink-0 ${FOCUS_RING_CLASS}`}
+      style={{ backgroundColor: checked ? 'var(--accent)' : 'var(--bg-active)' }}
+    >
+      <span
+        className="block w-3.5 h-3.5 rounded-full transition-transform"
+        style={{
+          backgroundColor: 'var(--on-accent)',
+          transform: checked ? 'translateX(19px)' : 'translateX(3px)',
+        }}
+      />
+    </button>
+  </div>
+);
+
+export default SettingsModal;

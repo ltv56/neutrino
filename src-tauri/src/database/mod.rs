@@ -8,7 +8,18 @@ pub mod models;
 pub mod repositories;
 pub mod transactions;
 
-use repositories::{SessionRepository, DocumentRepository, NoteRepository, ReadingEventRepository, SessionDocumentRepository, NoteLinkRepository, FolderRepository};
+#[cfg(test)]
+mod folder_session_tests;
+#[cfg(test)]
+mod fts_tests;
+#[cfg(test)]
+mod note_link_tests;
+#[cfg(test)]
+mod note_title_migration_tests;
+#[cfg(test)]
+mod orphan_notes_tests;
+
+use repositories::{SessionRepository, DocumentRepository, NoteRepository, ReadingEventRepository, SessionDocumentRepository, NoteLinkRepository, FolderRepository, DocumentPageRepository};
 use transactions::*;
 
 #[derive(Clone)]
@@ -21,6 +32,7 @@ pub struct Database {
     session_documents: SessionDocumentRepository,
     note_links: NoteLinkRepository,
     folders: FolderRepository,
+    document_pages: DocumentPageRepository,
     transactions: TransactionService,
 }
 
@@ -43,11 +55,11 @@ impl Database {
 
         let pool = SqlitePool::connect_with(options).await?;
 
-        println!("[Database] SQLite configured:");
-        println!("  - Journal mode: WAL");
-        println!("  - Busy timeout: 30s");
-        println!("  - Synchronous: NORMAL");
-        println!("  - Cache size: 64MB");
+        log::info!("[Database] SQLite configured:");
+        log::info!("  - Journal mode: WAL");
+        log::info!("  - Busy timeout: 30s");
+        log::info!("  - Synchronous: NORMAL");
+        log::info!("  - Cache size: 64MB");
 
         // Get migrations before running
         let migrations_before: Vec<i64> =
@@ -74,21 +86,30 @@ impl Database {
             .collect();
 
         if !new_migrations.is_empty() {
-            println!("[Migrations] ✨ Applied new migrations: {:?}", new_migrations);
+            log::info!("[Migrations] ✨ Applied new migrations: {:?}", new_migrations);
         } else {
-            println!("[Migrations] ✓ All migrations up to date");
+            log::info!("[Migrations] ✓ All migrations up to date");
         }
 
         let pool = Arc::new(pool);
+        let sessions = SessionRepository::new(pool.clone());
+
+        // Notes left without a session (older data, deleted sessions) are invisible in the UI.
+        match sessions.adopt_orphan_notes().await {
+            Ok(0) => {}
+            Ok(moved) => log::info!("[Startup] Moved {} notes without a session into Quick Notes", moved),
+            Err(e) => log::warn!("[Startup] Could not move notes without a session: {}", e),
+        }
 
         Ok(Self {
-            sessions: SessionRepository::new(pool.clone()),
+            sessions,
             documents: DocumentRepository::new(pool.clone()),
             notes: NoteRepository::new(pool.clone()),
             reading_events: ReadingEventRepository::new(pool.clone()),
             session_documents: SessionDocumentRepository::new(pool.clone()),
             note_links: NoteLinkRepository::new(pool.clone()),
             folders: FolderRepository::new(pool.clone()),
+            document_pages: DocumentPageRepository::new(pool.clone()),
             transactions: TransactionService::new(pool.clone()),
             pool,
         })
@@ -120,6 +141,10 @@ impl Database {
 
     pub fn folders(&self) -> &FolderRepository {
         &self.folders
+    }
+
+    pub fn document_pages(&self) -> &DocumentPageRepository {
+        &self.document_pages
     }
 
     pub fn transactions(&self) -> &TransactionService {

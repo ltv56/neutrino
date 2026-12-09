@@ -1,6 +1,7 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { X, ChevronLeft, ChevronRight } from 'lucide-react';
 import Tooltip from '@/components/common/Tooltip';
+import { nextTabIndex } from '@/lib/tabNavigation';
 
 import './TabBar.css';
 
@@ -8,7 +9,7 @@ export interface Tab {
   id: string;
   title: string;
   content?: React.ReactNode;
-  type?: 'document' | 'chat' | 'welcome' | 'note';
+  type?: 'document' | 'chat' | 'welcome' | 'note' | 'library' | 'sessions';
   documentId?: string;
   noteId?: string;
   page?: number; // For document tabs - which page to open
@@ -59,13 +60,50 @@ const TabBar: React.FC<TabBarProps> = ({
     if (container) {
       container.addEventListener('scroll', checkScroll);
       window.addEventListener('resize', checkScroll);
+      const observer = new ResizeObserver(checkScroll);
+      observer.observe(container);
       return () => {
         clearTimeout(timer);
+        observer.disconnect();
         container.removeEventListener('scroll', checkScroll);
         window.removeEventListener('resize', checkScroll);
       };
     }
   }, [tabs]);
+
+  // Keep the active tab in view when it changes or the pane narrows (split view).
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    const reveal = () => {
+      const tab = container.querySelector<HTMLElement>('.tab-active');
+      if (!tab) return;
+      // Scroll only this strip; scrollIntoView would also move clipped ancestors.
+      const left = tab.offsetLeft;
+      const right = left + tab.offsetWidth;
+      if (left < container.scrollLeft) {
+        container.scrollLeft = left;
+      } else if (right > container.scrollLeft + container.clientWidth) {
+        container.scrollLeft = right - container.clientWidth;
+      }
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [activeTabId, tabs.length]);
+
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLLIElement>, index: number, tabId: string) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onTabChange(tabId);
+      return;
+    }
+    const target = nextTabIndex(index, tabs.length, e.key);
+    if (target === null) return;
+    e.preventDefault();
+    scrollContainerRef.current?.querySelectorAll<HTMLLIElement>('[role="tab"]')[target]?.focus();
+  };
 
   const scroll = (direction: 'left' | 'right') => {
     if (scrollContainerRef.current) {
@@ -79,7 +117,7 @@ const TabBar: React.FC<TabBarProps> = ({
 
   return (
     <nav
-      className={`flex items-center relative ${isFocused ? 'tabbar-focused' : ''}`}
+      className={`flex items-center relative min-w-0 w-full overflow-x-clip ${isFocused ? 'tabbar-focused' : ''}`}
       style={{
         height: 'var(--tabbar-height)',
         paddingLeft: '8px',
@@ -88,22 +126,12 @@ const TabBar: React.FC<TabBarProps> = ({
       }}
       aria-label="Tab navigation"
     >
-      {/* Border bottom - accent if focused */}
-      <div
-        className="absolute bottom-0 left-2 right-2 h-[0.5px]"
-        style={{
-          backgroundColor: isFocused ? 'var(--accent)' : 'var(--border-light)',
-          zIndex: 0,
-          transition: 'none', // Instant color change, no delay
-        }}
-      />
-
       {/* Left scroll button */}
       {canScrollLeft && (
         <button
           onClick={() => scroll('left')}
           className="flex-shrink-0 p-1 mb-1 rounded text-secondary hover:bg-tertiary transition-smooth-fast"
-          style={{ position: 'relative', zIndex: 1 }}
+          style={{ position: 'relative', zIndex: 20 }}
           title="Scroll Left"
           aria-label="Scroll tabs left"
         >
@@ -114,10 +142,14 @@ const TabBar: React.FC<TabBarProps> = ({
       {/* Tabs container as ul for semantic HTML */}
       <ul
         ref={scrollContainerRef}
-        className="flex items-end overflow-x-auto h-full flex-1 relative"
+        className="flex items-end overflow-x-auto h-full flex-1 min-w-0 relative"
         style={{
           gap: '2px',
           zIndex: 10,
+          // 2px taller than the bar: overflow-x clips y too, and the active tab overlaps the content border by 2px
+          alignSelf: 'flex-start',
+          height: 'calc(100% + 2px)',
+          paddingBottom: '2px',
           scrollbarWidth: 'none',
           msOverflowStyle: 'none',
           paddingLeft: canScrollLeft ? '0' : '10px', // Must be >= curve-size for proper clipping
@@ -131,12 +163,14 @@ const TabBar: React.FC<TabBarProps> = ({
           }
         `}</style>
 
-        {tabs.map((tab) => {
+        {tabs.map((tab, index) => {
           const isActive = activeTabId === tab.id;
           return (
             <li
               key={tab.id}
               onClick={() => onTabChange(tab.id)}
+              onKeyDown={(e) => handleTabKeyDown(e, index, tab.id)}
+              tabIndex={isActive ? 0 : -1}
               className={`
         tab flex items-center gap-2 px-3 cursor-pointer transition-smooth-fast
         ${isActive
@@ -162,10 +196,10 @@ const TabBar: React.FC<TabBarProps> = ({
                 </>
               )}
 
-              <Tooltip content={tab.type === 'note' ? `${tab.title}.md` : tab.title} placement="bottom">
+              <Tooltip content={tab.title} placement="bottom">
                 <div style={{ maxWidth: '150px', minWidth: 0, overflow: 'hidden' }}>
                   <span className="text-xs font-medium truncate block">
-                    {tab.type === 'note' ? `${tab.title}.md` : tab.title}
+                    {tab.title}
                   </span>
                 </div>
               </Tooltip>
@@ -189,7 +223,7 @@ const TabBar: React.FC<TabBarProps> = ({
         <button
           onClick={() => scroll('right')}
           className="flex-shrink-0 p-1 mb-1 rounded text-secondary hover:bg-tertiary transition-smooth-fast"
-          style={{ position: 'relative', zIndex: 1 }}
+          style={{ position: 'relative', zIndex: 20 }}
           title="Scroll Right"
           aria-label="Scroll tabs right"
         >

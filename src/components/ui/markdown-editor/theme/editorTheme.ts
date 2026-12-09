@@ -21,19 +21,19 @@ export const customHighlighting = HighlightStyle.define([
   { tag: tags.list, class: 'cm-list' },
 
   // Code syntax highlighting - One Dark theme
-  { tag: tags.keyword, color: '#c678dd !important' }, // Purple - keywords
-  { tag: tags.function(tags.variableName), color: '#61afef !important' }, // Blue - functions
-  { tag: tags.string, color: '#98c379 !important' }, // Green - strings
-  { tag: tags.comment, color: '#5c6370 !important', fontStyle: 'italic' }, // Gray - comments
-  { tag: tags.number, color: '#d19a66 !important' }, // Orange - numbers
-  { tag: tags.bool, color: '#d19a66 !important' }, // Orange - booleans
-  { tag: tags.operator, color: '#56b6c2 !important' }, // Cyan - operators
-  { tag: tags.punctuation, color: '#abb2bf !important' }, // Light gray - punctuation
-  { tag: tags.variableName, color: '#e06c75 !important' }, // Red - variables
-  { tag: tags.className, color: '#e6c07b !important' }, // Yellow - classes
-  { tag: tags.typeName, color: '#e6c07b !important' }, // Yellow - types
-  { tag: tags.propertyName, color: '#e06c75 !important' }, // Red - properties
-  { tag: tags.regexp, color: '#98c379 !important' }, // Green - regex
+  { tag: tags.keyword, color: 'var(--syn-keyword) !important' }, // Purple - keywords
+  { tag: tags.function(tags.variableName), color: 'var(--syn-function) !important' }, // Blue - functions
+  { tag: tags.string, color: 'var(--syn-string) !important' }, // Green - strings
+  { tag: tags.comment, color: 'var(--syn-comment) !important', fontStyle: 'italic' }, // Gray - comments
+  { tag: tags.number, color: 'var(--syn-number) !important' }, // Orange - numbers
+  { tag: tags.bool, color: 'var(--syn-number) !important' }, // Orange - booleans
+  { tag: tags.operator, color: 'var(--syn-operator) !important' }, // Cyan - operators
+  { tag: tags.punctuation, color: 'var(--syn-punct) !important' }, // Light gray - punctuation
+  { tag: tags.variableName, color: 'var(--syn-variable) !important' }, // Red - variables
+  { tag: tags.className, color: 'var(--syn-type) !important' }, // Yellow - classes
+  { tag: tags.typeName, color: 'var(--syn-type) !important' }, // Yellow - types
+  { tag: tags.propertyName, color: 'var(--syn-variable) !important' }, // Red - properties
+  { tag: tags.regexp, color: 'var(--syn-string) !important' }, // Green - regex
 ]);
 
 // Theme extension - matching TipTap design
@@ -47,26 +47,29 @@ export const markdownTheme = EditorView.theme({
   },
   '.cm-content': {
     padding: '0.5rem 1rem 1rem 1rem',
-    caretColor: 'var(--text-primary)',
+    caretColor: 'var(--accent-glyph)',
     minHeight: '100%',
     fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
   },
 
   '.cm-line': {
-    lineHeight: '1.7',
-    color: 'var(--text-primary)',
+    // Keep lineHeight tight so the caret matches text height; padding preserves reading rhythm.
+    lineHeight: '1.42',
+    paddingTop: '2px',
+    paddingBottom: '2px',
+    color: 'var(--fg-primary)',
   },
   '.cm-cursor': {
-    borderLeftColor: 'var(--text-primary)',
+    borderLeftColor: 'var(--accent-glyph)',
   },
   '&.cm-focused': {
     outline: 'none',
   },
   '.cm-selectionBackground, ::selection': {
-    backgroundColor: 'var(--accent) !important',
+    backgroundColor: 'var(--selection-bg) !important',
   },
   '&.cm-focused .cm-selectionBackground': {
-    backgroundColor: 'var(--accent) !important',
+    backgroundColor: 'var(--selection-bg) !important',
   },
   '.cm-activeLine': {
     backgroundColor: 'transparent',
@@ -82,7 +85,7 @@ export const markdownTheme = EditorView.theme({
 
   // Heading marks in edit mode - inherit size and weight from line
   '.cm-heading-mark': {
-    color: 'var(--text-secondary) !important',
+    color: 'var(--fg-secondary) !important',
     fontWeight: 'inherit !important',
     fontSize: 'inherit !important',
     opacity: '0.7',
@@ -138,7 +141,7 @@ export const markdownTheme = EditorView.theme({
   '.cm-codeblock-fence-mark, .cm-codeblock-fence-mark *, .cm-codeblock-line .cm-fencedCode, .cm-codeblock-line .cm-codeMark': {
     fontFamily: "'JetBrains Mono', 'SF Mono', 'Monaco', 'Inconsolata', 'Fira Code', 'Fira Mono', 'Roboto Mono', Consolas, 'Courier New', monospace !important",
     fontSize: 'inherit !important',
-    color: 'var(--text-primary) !important',
+    color: 'var(--fg-primary) !important',
     backgroundColor: 'transparent !important',
     fontWeight: 'normal !important',
   },
@@ -168,12 +171,12 @@ export const markdownTheme = EditorView.theme({
   },
   '.cm-codeblock-language': {
     fontSize: '0.7em',
-    color: 'rgba(255, 255, 255, 0.5)',
+    color: 'var(--fg-secondary)',
     fontFamily: "'JetBrains Mono', 'SF Mono', Monaco, Consolas, monospace",
-    fontWeight: '400',
+    fontWeight: '500',
     letterSpacing: '0.05em',
-    padding: '0.25em 0.5em',
-    backgroundColor: 'rgba(0, 0, 0, 0.1)',
+    padding: '0.2em 0.45em',
+    backgroundColor: 'var(--bg-tertiary)',
     borderRadius: '3px',
     pointerEvents: 'none',
   },
@@ -181,27 +184,28 @@ export const markdownTheme = EditorView.theme({
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: '0.4em',
+    padding: '0.35em',
     fontSize: '0.75em',
-    color: 'rgba(255, 255, 255, 0.5)',
+    color: 'var(--fg-secondary)',
     border: 'none',
     borderRadius: '3px',
     cursor: 'pointer',
     transition: 'all 0.2s',
-    opacity: '0.7',
+    opacity: '0.8',
     backgroundColor: 'transparent',
   },
   '.cm-codeblock-copy-button:hover': {
     opacity: '1',
-    backgroundColor: 'rgba(0, 0, 0, 0.3)',
+    color: 'var(--fg-primary)',
+    backgroundColor: 'var(--bg-active)',
   },
   '.cm-codeblock-copy-button.copied': {
-    color: 'var(--accent)',
+    color: 'var(--success)',
   },
 
-  // Links - accent color
+  // Links
   '.cm-link, .cm-url': {
-    color: 'var(--accent) !important',
+    color: 'var(--link-text) !important',
     textDecoration: 'underline !important',
     cursor: 'pointer',
   },
@@ -223,12 +227,12 @@ export const markdownTheme = EditorView.theme({
 
   // List markers (bullets and numbers) - primary text color
   '.cm-list-1, .cm-list-2, .cm-list-3, .cm-listMark': {
-    color: 'var(--text-primary) !important',
+    color: 'var(--fg-primary) !important',
   },
 
   // Blockquote marks
   '.cm-quote, .cm-quoteMark': {
-    color: 'var(--text-secondary) !important',
+    color: 'var(--fg-secondary) !important',
     fontStyle: 'italic !important',
     fontFamily: '"Playfair Display", serif',
     fontSize: '1.1em !important',
@@ -280,23 +284,25 @@ export const markdownTheme = EditorView.theme({
   },
   // Blockquote line
   '.cm-blockquote-line': {
-    borderLeft: '3px solid var(--accent)',
+    borderLeft: '3px solid var(--border)',
     paddingLeft: '1em',
-    color: 'var(--text-secondary)',
+    color: 'var(--fg-secondary)',
     fontStyle: 'italic',
     fontFamily: '"Playfair Display", serif',
   },
 
   // Wiki links - [[bidirectional links]]
   '.cm-wikilink-text': {
-    color: 'var(--accent) !important',
+    color: 'var(--link-text) !important',
+    fontWeight: '600',
     textDecoration: 'underline !important',
+    textUnderlineOffset: '2px',
     cursor: 'pointer',
   },
   '.cm-wikilink-editing': {
-    backgroundColor: 'rgba(var(--accent-rgb, 99, 102, 241), 0.15) !important',
+    backgroundColor: 'color-mix(in srgb, var(--accent-glyph) 15%, transparent) !important',
     borderRadius: '3px !important',
-    color: 'var(--accent) !important',
+    color: 'var(--link-text) !important',
   },
 
   // Autocomplete panel styling

@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { NoteLink, LinkTarget, BacklinksResult, ParsedLink, LinkType } from '@/types';
+import { splitPageSuffix } from '../lib/wikilink';
 
 export const noteLinkService = {
   /**
@@ -104,11 +105,22 @@ export const noteLinkService = {
           cleanText = fullText.substring(5);
         }
 
-        // Parse page number
-        const pageMatch = cleanText.match(/#(\d+)$/);
-        if (pageMatch) {
-          page = parseInt(pageMatch[1]);
-          cleanText = cleanText.substring(0, cleanText.lastIndexOf('#'));
+        // Strip optional |alias before parsing page/anchor suffixes
+        const pipeIdx = cleanText.indexOf('|');
+        if (pipeIdx !== -1) {
+          cleanText = cleanText.slice(0, pipeIdx);
+        }
+
+        // Parse page number (or generic #anchor on non-document links)
+        const split = splitPageSuffix(cleanText);
+        cleanText = split.title;
+        if (split.page !== null) {
+          page = split.page;
+        } else if (type !== 'document') {
+          const hashIdx = cleanText.indexOf('#');
+          if (hashIdx !== -1) {
+            cleanText = cleanText.slice(0, hashIdx);
+          }
         }
 
         // Strip .md extension for consistency
@@ -165,10 +177,7 @@ export const noteLinkService = {
     if (clean.startsWith('note:')) clean = clean.substring(5);
 
     // Remove page number
-    const pageMatch = clean.match(/#\d+$/);
-    if (pageMatch) {
-      clean = clean.substring(0, clean.lastIndexOf('#'));
-    }
+    clean = splitPageSuffix(clean).title;
 
     // Strip .md extension for consistency
     if (clean.endsWith('.md')) {

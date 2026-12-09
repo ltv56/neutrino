@@ -1,14 +1,17 @@
 import React, { type ReactNode, type RefObject } from 'react';
-import { X, Minimize2, Clock, Plus, ExternalLink } from 'lucide-react';
+import { X, Minus, History, Plus, ExternalLink } from 'lucide-react';
 import Tooltip from '@/components/common/Tooltip';
+import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 import { getCurrentWindow, getAllWindows } from '@tauri-apps/api/window';
 
 interface FloatingNoteTitleBarProps {
   showRecentMenu: boolean;
   setShowRecentMenu: (show: boolean) => void;
   recentButtonRef: RefObject<HTMLButtonElement | null>;
-  children?: ReactNode; // For dropdown menu
+  children?: ReactNode;
 }
+
+const ICON_BTN = `flex h-7 w-7 items-center justify-center rounded-md text-[var(--fg-secondary)] transition-colors hover:bg-[var(--bg-tertiary)] hover:text-[var(--fg-primary)] ${FOCUS_RING_CLASS}`;
 
 export const FloatingNoteTitleBar: React.FC<FloatingNoteTitleBarProps> = ({
   showRecentMenu,
@@ -17,15 +20,15 @@ export const FloatingNoteTitleBar: React.FC<FloatingNoteTitleBarProps> = ({
   children,
 }) => {
   const handleNewNote = () => {
-    // Trigger custom event for parent to handle
     window.dispatchEvent(new CustomEvent('floating-note-new'));
   };
 
   const handleOpenMainApp = async () => {
     try {
       const windows = await getAllWindows();
-      const mainWindow = windows.find(w => w.label === 'main');
+      const mainWindow = windows.find((w) => w.label === 'main');
       if (mainWindow) {
+        await mainWindow.unminimize();
         await mainWindow.show();
         await mainWindow.setFocus();
       }
@@ -47,107 +50,70 @@ export const FloatingNoteTitleBar: React.FC<FloatingNoteTitleBarProps> = ({
   return (
     <div
       data-tauri-drag-region
-      className="flex items-center justify-between px-3 py-2 select-none"
+      className="flex h-9 shrink-0 items-center justify-between px-2.5 select-none"
       style={{
-        backgroundColor: 'var(--bg-primary)',
+        backgroundColor: 'var(--bg-secondary)',
+        borderBottom: '1px solid var(--border-light)',
       }}
     >
       <div className="flex items-center gap-2">
         <img
           src="/neutrino.png"
           alt="Neutrino"
-          style={{
-            width: '20px',
-            height: '20px',
-            flexShrink: 0,
-            objectFit: 'contain'
-          }}
+          className="w-4 h-4 shrink-0 object-contain"
         />
         <Tooltip content="Open main app" placement="bottom">
           <button
+            type="button"
             onClick={handleOpenMainApp}
-            className="flex items-center gap-1 hover:opacity-80 transition-opacity"
-            style={{
-              background: 'none',
-              border: 'none',
-              cursor: 'pointer',
-              padding: 0,
-            }}
+            className={`flex items-center gap-1 rounded px-1 py-0.5 text-xs font-medium text-[var(--fg-secondary)] hover:text-[var(--fg-primary)] transition-colors ${FOCUS_RING_CLASS}`}
           >
-            <span
-              style={{
-                fontSize: '12px',
-                fontWeight: 500,
-                color: 'var(--text-secondary)',
-              }}
-            >
-              Quick Capture
-            </span>
-            <ExternalLink
-              size={12}
-              style={{
-                color: 'var(--text-secondary)',
-                opacity: 0.6
-              }}
-            />
+            <span>Quick Capture</span>
+            <ExternalLink size={11} strokeWidth={1.75} className="opacity-65" />
           </button>
         </Tooltip>
       </div>
 
-      <div className="flex items-center gap-1">
-        {/* New Note Button */}
+      <div className="flex items-center gap-0.5">
         <Tooltip content="New note" placement="bottom">
-          <button
-            onClick={handleNewNote}
-            className="p-1 rounded hover:bg-(--bg-secondary) transition-colors"
-            style={{
-              fontSize: '12px',
-              color: 'var(--text-secondary)',
-            }}
-          >
-            <Plus size={13} />
+          <button type="button" aria-label="New note" onClick={handleNewNote} className={ICON_BTN}>
+            <Plus size={14} strokeWidth={1.75} />
           </button>
         </Tooltip>
 
-        {/* Recent Notes Dropdown */}
-        <div className="relative" style={{ marginRight: '4px' }}>
-          <Tooltip content="Recent notes" placement="bottom">
+        <div className="relative">
+          <Tooltip content="Recent drafts" placement="bottom">
             <button
+              type="button"
+              aria-label="Recent drafts"
               ref={recentButtonRef}
               onClick={() => setShowRecentMenu(!showRecentMenu)}
-              className="p-1 rounded hover:bg-(--bg-secondary) transition-colors"
-              style={{
-                fontSize: '12px',
-                color: 'var(--text-secondary)',
-              }}
+              className={ICON_BTN}
             >
-              <Clock size={13} />
+              <History size={14} strokeWidth={1.75} />
             </button>
           </Tooltip>
-
           {children}
         </div>
 
-        <button
-          onClick={handleMinimize}
-          className="p-1 rounded hover:bg-(--bg-secondary) transition-colors"
-          style={{
-            fontSize: '12px',
-            color: 'var(--text-secondary)',
-          }}
-        >
-          <Minimize2 size={13} />
-        </button>
-        <button
-          onClick={handleClose}
-          className="p-1 rounded hover:bg-(--bg-secondary) transition-colors"
-          style={{
-            fontSize: '12px',
-            color: 'var(--text-secondary)',
-          }}
-        >
-          <X size={13} />
-        </button>
+        <div className="mx-1 h-3.5 w-px" style={{ backgroundColor: 'var(--border)' }} />
+
+        <Tooltip content="Minimize" placement="bottom">
+          <button type="button" aria-label="Minimize" onClick={handleMinimize} className={ICON_BTN}>
+            <Minus size={14} strokeWidth={1.75} />
+          </button>
+        </Tooltip>
+
+        <Tooltip content="Hide (Ctrl+Shift+F)" placement="bottom-left">
+          <button
+            type="button"
+            aria-label="Close"
+            onClick={handleClose}
+            className={`flex h-7 w-7 items-center justify-center rounded-md text-[var(--fg-secondary)] transition-colors hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] ${FOCUS_RING_CLASS}`}
+          >
+            <X size={14} strokeWidth={1.75} />
+          </button>
+        </Tooltip>
       </div>
     </div>
   );

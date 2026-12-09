@@ -1,380 +1,173 @@
-import React, { useEffect, useState } from 'react';
-import { CheckCircle2, X, ExternalLink, ChevronDown, ChevronUp } from 'lucide-react';
+import React, { useState } from 'react';
+import { Clipboard, Code2, Link2, X, ChevronDown, ChevronUp } from 'lucide-react';
 import type { ClipboardContent } from '@/types';
 
 interface SmartCaptureCardProps {
-    clipboardData: ClipboardContent;
-    onInsert: () => void;
-    onDismiss: () => void;
-    isDismissing?: boolean;
-    onExpand?: () => void;
-    onCollapse?: () => void;
+  clipboardData: ClipboardContent;
+  onInsert: () => void;
+  onDismiss: () => void;
+  isDismissing?: boolean;
+  onExpand?: () => void;
+  onCollapse?: () => void;
 }
 
 const SmartCaptureCard: React.FC<SmartCaptureCardProps> = ({
-    clipboardData,
-    onInsert,
-    onDismiss,
-    isDismissing = false,
-    onExpand,
-    onCollapse,
+  clipboardData,
+  onInsert,
+  onDismiss,
+  isDismissing = false,
+  onExpand,
+  onCollapse,
 }) => {
-    const [isVisible, setIsVisible] = useState(false);
-    const [isExpanded, setIsExpanded] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
 
-    useEffect(() => {
-        const timer = setTimeout(() => setIsVisible(true), 10);
-        return () => clearTimeout(timer);
-    }, []);
+  const { content, content_type, context, timestamp } = clipboardData;
+  const sourceName = context?.app_name ? context.app_name.replace(/\.exe$/i, '') : null;
+  const canExpand = content.length > 90 || content.includes('\n');
 
-    const { content, content_type, context } = clipboardData;
+  const handleToggleExpand = () => {
+    const next = !isExpanded;
+    setIsExpanded(next);
+    if (next) onExpand?.();
+    else onCollapse?.();
+  };
 
-    const getContentIcon = () => {
-        switch (content_type) {
-            case 'Code': return '💻';
-            case 'Url': return '🔗';
-            default: return '📋';
-        }
-    };
+  const handleMouseEnter = () => {
+    setIsHovered(true);
+    onExpand?.();
+  };
 
-    const getContentLabel = () => {
-        switch (content_type) {
-            case 'Code': return 'Code Snippet';
-            case 'Url': return 'URL Link';
-            default: return 'Text';
-        }
-    };
+  const handleMouseLeave = () => {
+    setIsHovered(false);
+    if (!isExpanded) onCollapse?.();
+  };
 
-    const handleExpand = () => {
-        const wasExpanded = isExpanded;
-        setIsExpanded(!isExpanded);
+  const renderIcon = () => {
+    if (content_type === 'Code') return <Code2 size={14} strokeWidth={1.75} />;
+    if (content_type === 'Url') return <Link2 size={14} strokeWidth={1.75} />;
+    return <Clipboard size={14} strokeWidth={1.75} />;
+  };
 
-        if (!wasExpanded && onExpand) {
-            onExpand(); // Cancel timer when expanding
-        } else if (wasExpanded && onCollapse) {
-            onCollapse(); // Restart timer when collapsing
-        }
-    };
-
-    const showExpandButton = content.length > 150;
-
-    return (
+  return (
+    <div
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+      className="absolute bottom-4 right-4 w-[320px] max-w-[calc(100%-32px)] z-[1000] motion-toast"
+      style={{
+        opacity: isDismissing ? 0 : 1,
+        transform: isDismissing ? 'translateY(8px) scale(0.98)' : 'translateY(0) scale(1)',
+        transition: 'opacity 180ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1)',
+      }}
+    >
+      <div
+        className="relative rounded-xl overflow-hidden"
+        style={{
+          backgroundColor: 'var(--bg-secondary)',
+          border: '1px solid var(--pane-focus)',
+          boxShadow: '0 10px 28px rgba(0, 0, 0, 0.36)',
+        }}
+      >
+        {/* Auto-dismiss countdown bar (pauses while hovered or expanded) */}
         <div
-            style={{
-                position: 'absolute',
-                top: '16px',
-                right: '16px',
-                width: '360px',
-                maxHeight: 'inherit',
-                zIndex: 1000,
-                transform: isVisible && !isDismissing ? 'translateX(0)' : 'translateX(calc(100% + 32px))',
-                opacity: isVisible && !isDismissing ? 1 : 0,
-                transition: 'all 0.4s cubic-bezier(0.16, 1, 0.3, 1)',
-            }}
+          className="h-[2px] w-full overflow-hidden"
+          style={{ backgroundColor: 'var(--border-light)' }}
         >
-            <div
-                style={{
-                    background: 'var(--bg-secondary)',
-                    border: '1px solid var(--border)',
-                    borderRadius: '12px',
-                    boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)',
-                    overflow: 'hidden',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    maxHeight: 'inherit',
-                }}
-            >
-                {/* Header */}
-                <div
-                    style={{
-                        padding: '12px 16px',
-                        borderBottom: '1px solid var(--border)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        flexShrink: 0,
-                    }}
-                >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ fontSize: '18px' }}>{getContentIcon()}</span>
-                        <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--fg-primary)' }}>
-                            Smart Capture
-                        </span>
-                        <span
-                            style={{
-                                fontSize: '11px',
-                                color: 'var(--fg-tertiary)',
-                                backgroundColor: 'var(--bg-tertiary)',
-                                padding: '2px 6px',
-                                borderRadius: '4px',
-                            }}
-                        >
-                            {getContentLabel()}
-                        </span>
-                    </div>
-                    <button
-                        onClick={onDismiss}
-                        style={{
-                            background: 'transparent',
-                            border: 'none',
-                            cursor: 'pointer',
-                            padding: '4px',
-                            borderRadius: '4px',
-                            display: 'flex',
-                            alignItems: 'center',
-                            color: 'var(--fg-tertiary)',
-                            transition: 'all 0.2s',
-                        }}
-                        onMouseEnter={(e) => {
-                            e.currentTarget.style.backgroundColor = 'var(--bg-tertiary)';
-                            e.currentTarget.style.color = 'var(--fg-primary)';
-                        }}
-                        onMouseLeave={(e) => {
-                            e.currentTarget.style.backgroundColor = 'transparent';
-                            e.currentTarget.style.color = 'var(--fg-tertiary)';
-                        }}
-                    >
-                        <X size={16} />
-                    </button>
-                </div>
-
-                {/* Content */}
-                <div style={{ padding: '16px', flexShrink: 1, minHeight: 0, overflow: 'auto' }}>
-                    {/* Context */}
-                    {context && (
-                        <div
-                            style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '8px',
-                                marginBottom: '12px',
-                                padding: '10px 12px',
-                                backgroundColor: 'var(--bg-tertiary)',
-                                borderRadius: '6px',
-                                border: '1px solid var(--border)',
-                            }}
-                        >
-                            <ExternalLink size={14} style={{ color: 'var(--accent)', flexShrink: 0 }} />
-                            <div style={{ minWidth: 0, flex: 1 }}>
-                                <div
-                                    style={{
-                                        fontSize: '13px',
-                                        color: 'var(--fg-primary)',
-                                        fontWeight: 600,
-                                        overflow: 'hidden',
-                                        textOverflow: 'ellipsis',
-                                        whiteSpace: 'nowrap',
-                                        marginBottom: '2px',
-                                    }}
-                                >
-                                    {context.app_name}
-                                </div>
-                                <div
-                                    style={{
-                                        fontSize: '12px',
-                                        color: 'var(--fg-secondary)',
-                                        overflow: 'hidden',
-                                        textOverflow: 'ellipsis',
-                                        whiteSpace: 'nowrap',
-                                    }}
-                                >
-                                    {context.window_title}
-                                </div>
-                            </div>
-                        </div>
-                    )}
-
-                    {/* Content preview */}
-                    <div
-                        style={{
-                            backgroundColor: 'var(--bg-tertiary)',
-                            borderRadius: '8px',
-                            border: '1px solid var(--border)',
-                            maxHeight: isExpanded ? '400px' : '200px',
-                            overflow: isExpanded ? 'auto' : 'hidden',
-                            position: 'relative',
-                            padding: '12px 12px 0 12px',
-                            marginBottom: '12px',
-                        }}
-                    >
-                        <pre
-                            style={{
-                                margin: 0,
-                                fontSize: '12px',
-                                lineHeight: '1.6',
-                                color: 'var(--fg-secondary)',
-                                fontFamily: content_type === 'Code' ? 'monospace' : 'inherit',
-                                whiteSpace: 'pre-wrap',
-                                wordBreak: 'break-word',
-                            }}
-                        >
-                            {content}
-                        </pre>
-
-                        {/* Show more button with gradient shadow */}
-                        {showExpandButton && !isExpanded && (
-                            <div
-                                style={{
-                                    position: 'sticky',
-                                    bottom: 0,
-                                    left: 0,
-                                    right: 0,
-                                    marginLeft: '-12px',
-                                    marginRight: '-12px',
-                                    marginBottom: '-12px',
-                                    paddingTop: '30px',
-                                    paddingBottom: '4px',
-                                    paddingLeft: '12px',
-                                    paddingRight: '12px',
-                                    background: 'linear-gradient(to bottom, transparent 0%, #26262630 40%, #262626 100%)',
-                                    display: 'flex',
-                                    justifyContent: 'center',
-                                }}
-                            >
-                                <button
-                                    onClick={handleExpand}
-                                    style={{
-                                        padding: '6px 14px',
-                                        marginBottom: '8px',
-                                        background: 'var(--bg-active)',
-                                        border: '1px solid var(--border)',
-                                        borderRadius: '20px',
-                                        cursor: 'pointer',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        gap: '6px',
-                                        color: 'var(--fg-primary)',
-                                        fontSize: '11px',
-                                        fontWeight: 600,
-                                        transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-                                    }}
-                                    onMouseEnter={(e) => {
-                                        e.currentTarget.style.background = 'var(--bg-primary)';
-                                        e.currentTarget.style.transform = 'translateY(-2px)';
-                                    }}
-                                    onMouseLeave={(e) => {
-                                        e.currentTarget.style.background = 'var(--bg-active)';
-                                        e.currentTarget.style.transform = 'translateY(0)';
-                                    }}
-                                >
-                                    <ChevronDown size={14} />
-                                    Show more
-                                </button>
-                            </div>
-                        )}
-
-                        {/* Inline button when expanded - at end of content */}
-                        {showExpandButton && isExpanded && (
-                            <div
-                                style={{
-                                    display: 'flex',
-                                    justifyContent: 'center',
-                                    margin: '8px 0',
-                                }}
-                            >
-                                <button
-                                    onClick={handleExpand}
-                                    style={{
-                                        padding: '6px 14px',
-                                        background: 'var(--bg-active)',
-                                        border: '1px solid var(--border)',
-                                        borderRadius: '20px',
-                                        cursor: 'pointer',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        gap: '6px',
-                                        color: 'var(--fg-primary)',
-                                        fontSize: '11px',
-                                        fontWeight: 600,
-                                        transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-                                    }}
-                                    onMouseEnter={(e) => {
-                                        e.currentTarget.style.background = 'var(--bg-primary)';
-                                        e.currentTarget.style.transform = 'translateY(-2px)';
-                                    }}
-                                    onMouseLeave={(e) => {
-                                        e.currentTarget.style.background = 'var(--bg-active)';
-                                        e.currentTarget.style.transform = 'translateY(0)';
-                                    }}
-                                >
-                                    <ChevronUp size={14} />
-                                    Show less
-                                </button>
-                            </div>
-                        )}
-                    </div>
-                </div>
-
-                {/* Actions */}
-                <div
-                    style={{
-                        padding: '12px 16px',
-                        borderTop: '1px solid var(--border)',
-                        display: 'flex',
-                        gap: '8px',
-                        justifyContent: 'flex-end',
-                        flexShrink: 0,
-                    }}
-                >
-                    <button
-                        onClick={onDismiss}
-                        style={{
-                            padding: '8px 16px',
-                            fontSize: '13px',
-                            fontWeight: 500,
-                            color: 'var(--fg-secondary)',
-                            backgroundColor: 'var(--bg-tertiary)',
-                            border: '1px solid var(--border)',
-                            borderRadius: '6px',
-                            cursor: 'pointer',
-                            transition: 'all 0.2s',
-                        }}
-                        onMouseEnter={(e) => {
-                            e.currentTarget.style.backgroundColor = 'var(--bg-active)';
-                        }}
-                        onMouseLeave={(e) => {
-                            e.currentTarget.style.backgroundColor = 'var(--bg-tertiary)';
-                        }}
-                    >
-                        Dismiss
-                    </button>
-                    <button
-                        onClick={onInsert}
-                        style={{
-                            padding: '8px 20px',
-                            fontSize: '13px',
-                            fontWeight: 600,
-                            color: 'white',
-                            backgroundColor: 'var(--accent)',
-                            border: 'none',
-                            borderRadius: '6px',
-                            cursor: 'pointer',
-                            transition: 'all 0.2s',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            boxShadow: '0 2px 8px rgba(21, 128, 61, 0.3)',
-                        }}
-                        onMouseEnter={(e) => {
-                            e.currentTarget.style.backgroundColor = 'var(--accent-hover)';
-                            e.currentTarget.style.transform = 'translateY(-1px)';
-                            e.currentTarget.style.boxShadow = '0 4px 12px rgba(21, 128, 61, 0.4)';
-                        }}
-                        onMouseLeave={(e) => {
-                            e.currentTarget.style.backgroundColor = 'var(--accent)';
-                            e.currentTarget.style.transform = 'translateY(0)';
-                            e.currentTarget.style.boxShadow = '0 2px 8px rgba(21, 128, 61, 0.3)';
-                        }}
-                    >
-                        <CheckCircle2 size={16} />
-                        Insert
-                    </button>
-                </div>
-            </div>
+          <div
+            key={timestamp}
+            className="h-full"
+            style={{
+              backgroundColor: 'var(--accent-glyph)',
+              opacity: 0.8,
+              animation: 'smartCaptureCountdown 6s linear forwards',
+              animationPlayState: isHovered || isExpanded ? 'paused' : 'running',
+            }}
+          />
         </div>
-    );
+
+        {/* Compact primary row */}
+        <div className="flex items-center gap-2.5 px-3 py-2.5">
+          <span
+            className="w-7 h-7 rounded-md flex items-center justify-center shrink-0"
+            style={{
+              backgroundColor: 'var(--bg-tertiary)',
+              color: 'var(--fg-secondary)',
+            }}
+          >
+            {renderIcon()}
+          </span>
+
+          <div className="flex-1 min-w-0">
+            <div className="truncate text-[11.5px]" style={{ color: 'var(--fg-secondary)' }}>
+              {sourceName ? (
+                <>
+                  Copied from{' '}
+                  <span className="font-medium" style={{ color: 'var(--fg-primary)' }}>
+                    {sourceName}
+                  </span>
+                </>
+              ) : (
+                <span className="font-medium" style={{ color: 'var(--fg-primary)' }}>
+                  Clipboard
+                </span>
+              )}
+            </div>
+            <div className="truncate text-[11px] mt-0.5" style={{ color: 'var(--fg-tertiary)' }}>
+              {content.replace(/\s+/g, ' ').trim()}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0">
+            {canExpand && (
+              <button
+                type="button"
+                aria-label={isExpanded ? 'Collapse preview' : 'Expand preview'}
+                onClick={handleToggleExpand}
+                className="w-6 h-6 rounded-md flex items-center justify-center transition-colors hover:bg-[var(--bg-active)]"
+                style={{ color: 'var(--fg-tertiary)' }}
+                title={isExpanded ? 'Collapse' : 'Preview'}
+              >
+                {isExpanded ? <ChevronUp size={13} strokeWidth={1.75} /> : <ChevronDown size={13} strokeWidth={1.75} />}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onInsert}
+              className="h-6 px-2.5 rounded-md text-[11px] font-medium transition-colors bg-[var(--bg-tertiary)] border border-[var(--border)] hover:bg-[var(--bg-active)]"
+              style={{ color: 'var(--fg-primary)' }}
+            >
+              Insert
+            </button>
+            <button
+              type="button"
+              aria-label="Dismiss"
+              onClick={onDismiss}
+              className="w-6 h-6 rounded-md flex items-center justify-center transition-colors hover:bg-[var(--bg-active)]"
+              style={{ color: 'var(--fg-tertiary)' }}
+              title="Dismiss"
+            >
+              <X size={13} strokeWidth={1.75} />
+            </button>
+          </div>
+        </div>
+
+        {/* Optional expanded preview */}
+        {isExpanded && (
+          <div
+            className="px-3 pb-3 pt-2 max-h-40 overflow-y-auto text-[11.5px] leading-relaxed whitespace-pre-wrap break-words"
+            style={{
+              borderTop: '1px solid var(--border-light)',
+              backgroundColor: 'var(--bg-primary)',
+              color: 'var(--fg-secondary)',
+              fontFamily: content_type === 'Code' ? 'ui-monospace, SFMono-Regular, Menlo, monospace' : 'inherit',
+            }}
+          >
+            {content}
+          </div>
+        )}
+      </div>
+    </div>
+  );
 };
 
 export default SmartCaptureCard;

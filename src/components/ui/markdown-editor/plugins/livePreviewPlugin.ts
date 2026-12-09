@@ -1,11 +1,48 @@
-import { ViewPlugin, Decoration, WidgetType, EditorView as EditorViewBase } from '@codemirror/view';
+import { ViewPlugin, Decoration, WidgetType } from '@codemirror/view';
 import type { EditorView, DecorationSet } from '@codemirror/view';
 import type { ViewUpdate } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
 import { CheckboxWidget } from '../widgets/CheckboxWidget';
 import { CodeBlockCopyWidget } from '../widgets/CodeBlockCopyWidget';
 import { ImageWidget } from '../widgets/ImageWidget';
-import { RangeSet } from '@codemirror/state';
+
+function formatWikiLinkDisplay(rawInner: string): string {
+  const pipeIdx = rawInner.indexOf('|');
+  if (pipeIdx !== -1) {
+    return rawInner.slice(pipeIdx + 1).trim() || rawInner;
+  }
+  const cleaned = rawInner.replace(/^(?:doc|note):/i, '');
+  const pageMatch = /^(.+?)#(?:page=)?(\d+)$/i.exec(cleaned);
+  if (pageMatch) {
+    const title = pageMatch[1].replace(/\.md$/i, '').trim();
+    return `${title} · p.${pageMatch[2]}`;
+  }
+  return cleaned.replace(/\.md$/i, '');
+}
+
+class WikiLinkDisplayWidget extends WidgetType {
+  label: string;
+
+  constructor(label: string) {
+    super();
+    this.label = label;
+  }
+
+  eq(other: WikiLinkDisplayWidget): boolean {
+    return other.label === this.label;
+  }
+
+  toDOM(): HTMLElement {
+    const span = document.createElement('span');
+    span.className = 'cm-wikilink-text';
+    span.textContent = this.label;
+    return span;
+  }
+
+  ignoreEvent(): boolean {
+    return false;
+  }
+}
 
 export const livePreviewPlugin = ViewPlugin.fromClass(
   class {
@@ -23,7 +60,9 @@ export const livePreviewPlugin = ViewPlugin.fromClass(
 
     buildDecorations(view: EditorView): DecorationSet {
       const decorations = [];
-      const cursorPos = view.state.selection.main.head;
+      const sel = view.state.selection.main;
+      const cursorPos = sel.head;
+      const isRangeSelection = sel.from !== sel.to;
       const doc = view.state.doc;
 
       // Check if in reading mode (parent has reading-mode class)
@@ -100,14 +139,24 @@ export const livePreviewPlugin = ViewPlugin.fromClass(
           const cursorInWikiLink = cursorPos >= matchStart && cursorPos < matchEnd;
 
           if (!cursorInWikiLink || isReadingMode) {
-            // Preview mode: hide [[ and ]] brackets, style link text
-            decorations.push(Decoration.replace({}).range(matchStart, matchStart + 2)); // Hide [[
-            decorations.push(Decoration.replace({}).range(matchEnd - 2, matchEnd)); // Hide ]]
-            decorations.push(
-              Decoration.mark({
-                class: 'cm-wikilink-text'
-              }).range(matchStart + 2, matchEnd - 2)
-            );
+            const displayLabel = formatWikiLinkDisplay(linkText);
+            if (displayLabel !== linkText) {
+              // Format [[doc:Title#page=3]], [[note:Title]], [[Target|Alias]] cleanly
+              decorations.push(
+                Decoration.replace({
+                  widget: new WikiLinkDisplayWidget(displayLabel),
+                }).range(matchStart, matchEnd)
+              );
+            } else {
+              // Plain [[Title]]: hide [[ and ]] brackets, style link text
+              decorations.push(Decoration.replace({}).range(matchStart, matchStart + 2));
+              decorations.push(Decoration.replace({}).range(matchEnd - 2, matchEnd));
+              decorations.push(
+                Decoration.mark({
+                  class: 'cm-wikilink-text'
+                }).range(matchStart + 2, matchEnd - 2)
+              );
+            }
           } else {
             // Edit mode: style entire [[link]] with subtle highlight
             decorations.push(
@@ -160,8 +209,13 @@ export const livePreviewPlugin = ViewPlugin.fromClass(
             }
           }
 
-          // Skip other elements if cursor is in them (show raw syntax) - unless in reading mode
-          if (cursorInNode && !isReadingMode) {
+          // Skip other elements if a collapsed cursor is inside them (show raw syntax) - unless in reading mode.
+          // When a non-empty range is selected (e.g. clicking Bold/Italic on the bubble), keep inline marks hidden so styling renders immediately.
+          const isInlineStyleNode =
+            node.name === 'StrongEmphasis' ||
+            node.name === 'Emphasis' ||
+            node.name === 'Strikethrough';
+          if (cursorInNode && !isReadingMode && !(isRangeSelection && isInlineStyleNode)) {
             // Only skip elements that should show raw markdown
             // Keep styling for: headings, code blocks, inline code, blockquotes
             if (node.name !== 'ATXHeading1' && node.name !== 'ATXHeading2' &&
@@ -264,8 +318,6 @@ export const livePreviewPlugin = ViewPlugin.fromClass(
 
               const doc = view.state.doc;
               const firstLineEnd = node.from + lines[0].length;
-              const firstLine = doc.lineAt(node.from);
-              const lastLine = doc.lineAt(node.to);
 
               // Check if cursor is in code block
               const inEditMode = cursorInNode && !isReadingMode;

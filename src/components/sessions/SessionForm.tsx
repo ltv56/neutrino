@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
-import { createPortal } from 'react-dom';
 import { useToast } from '@/contexts/ToastContext';
+import { Dialog } from '@/components/ui/Dialog';
 import type { ResearchSession } from '@/types';
 
 interface SessionFormProps {
@@ -55,27 +55,15 @@ export const SessionForm: React.FC<SessionFormProps> = ({
     }
   };
 
-  if (!isOpen) return null;
-
-  const modalContent = (
-    <div
-      className="fixed inset-0 flex items-center justify-center"
-      style={{
-        backgroundColor: 'rgba(0, 0, 0, 0.7)',
-        zIndex: 1000,
-      }}
-      onClick={onClose}
+  return (
+    <Dialog
+      isOpen={isOpen}
+      onClose={onClose}
+      ariaLabel={editSession ? 'Edit Session' : 'New Session'}
+      dismissible={!isSubmitting}
+      className="p-5 w-full max-w-md"
     >
-      <div
-        className="rounded-lg p-5 w-full max-w-md"
-        style={{
-          backgroundColor: 'var(--bg-secondary)',
-          border: '1px solid var(--border)',
-        }}
-        onClick={(e) => e.stopPropagation()}
-        data-no-drag
-      >
-        <h2 className="text-lg font-semibold mb-4" style={{ color: 'var(--fg-primary)' }}>
+        <h2 className="text-base font-semibold mb-4" style={{ color: 'var(--fg-primary)' }}>
           {editSession ? 'Edit Session' : 'New Session'}
         </h2>
 
@@ -161,9 +149,6 @@ export const SessionForm: React.FC<SessionFormProps> = ({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </Dialog>
   );
-
-  return createPortal(modalContent, document.body);
 };

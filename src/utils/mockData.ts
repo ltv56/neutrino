@@ -1,4 +1,4 @@
-import { sessionService, documentService, debugService } from '@/services';
+import { sessionService, documentService } from '@/services';
 
 interface MockSession {
   title: string;
@@ -70,13 +70,4 @@ export const generateMockData = async (): Promise<MockDataResult> => {
   }
 
   return results;
-};
-
-export const clearAllMockData = async () => {
-  try {
-    await debugService.clearAllData();
-    return { success: true };
-  } catch (error) {
-    return { success: false, error: String(error) };
-  }
 };

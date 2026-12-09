@@ -2,20 +2,53 @@ import { autocompletion } from '@codemirror/autocomplete';
 import type { CompletionContext, CompletionResult, Completion } from '@codemirror/autocomplete';
 import { noteLinkService } from '@/services';
 import type { LinkTarget } from '@/types';
+import { slashCompletions } from './slashCommands';
 
 let currentSessionId: string | undefined;
 let currentNoteId: string | undefined;
 let cachedResults: LinkTarget[] = [];
 let cacheTime = 0;
+let listenersAttached = false;
+
+const CACHE_TTL_MS = 2000;
+
+function invalidateCache() {
+  cacheTime = 0;
+}
+
+function ensureCacheListeners() {
+  if (listenersAttached || typeof window === 'undefined') return;
+  listenersAttached = true;
+  const events = [
+    'note-created',
+    'note-deleted',
+    'note-title-changed',
+    'vault:reload-documents',
+    'session:documents-changed',
+    'floating-note-saved',
+  ];
+  for (const ev of events) {
+    window.addEventListener(ev, invalidateCache);
+  }
+}
+
+async function refreshTargets(): Promise<LinkTarget[]> {
+  try {
+    const results = await noteLinkService.searchTargets('', currentSessionId);
+    cachedResults = results;
+    cacheTime = Date.now();
+    return results;
+  } catch {
+    return cachedResults;
+  }
+}
 
 export function setWikiLinkSession(sessionId: string | undefined) {
+  ensureCacheListeners();
   currentSessionId = sessionId;
+  cacheTime = 0;
   if (sessionId) {
-    // Pre-fetch all notes for instant autocomplete
-    noteLinkService.searchTargets('', sessionId).then(results => {
-      cachedResults = results;
-      cacheTime = Date.now();
-    });
+    void refreshTargets();
   } else {
     cachedResults = [];
   }
@@ -77,14 +110,11 @@ function wikiLinkCompletions(context: CompletionContext): CompletionResult | Pro
     });
   };
 
-  // Use cached results if available
-  if (cachedResults.length > 0) {
-    const options = createOptions(cachedResults);
-
-    // Filter by search query (includes matching)
+  const buildResult = (targets: LinkTarget[]): CompletionResult => {
+    const options = createOptions(targets);
     const filtered = searchQuery.length > 0
       ? options.filter(opt => opt.label.toLowerCase().includes(searchQuery.toLowerCase()))
-      : options.slice(0, 10);
+      : options;
 
     if (filtered.length === 0) {
       return {
@@ -97,22 +127,23 @@ function wikiLinkCompletions(context: CompletionContext): CompletionResult | Pro
     return {
       from: before.from + 2,
       options: filtered,
-      filter: false, // We already filtered - don't let CodeMirror filter again
+      filter: false,
     };
+  };
+
+  ensureCacheListeners();
+  const isFresh = cachedResults.length > 0 && Date.now() - cacheTime < CACHE_TTL_MS;
+  if (isFresh) {
+    return buildResult(cachedResults);
   }
 
-  // No cache yet - show loading
-  return {
-    from: before.from + 2,
-    options: [{ label: 'Loading...', detail: 'Fetching notes and documents', apply: () => {} }],
-    filter: false,
-  };
+  return refreshTargets().then(buildResult);
 }
 
 export const wikiLinkAutocomplete = autocompletion({
-  override: [wikiLinkCompletions],
+  override: [wikiLinkCompletions, slashCompletions],
   activateOnTyping: true,
-  maxRenderedOptions: 10,
+  maxRenderedOptions: 50,
   closeOnBlur: true,
   icons: false,
 });

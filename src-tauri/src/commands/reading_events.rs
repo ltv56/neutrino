@@ -1,6 +1,8 @@
 use crate::database::{Database, models};
 
 #[tauri::command]
+// IPC arguments are named after the JS call
+#[allow(clippy::too_many_arguments)]
 pub async fn create_highlight(
     database: tauri::State<'_, Database>,
     document_id: String,
@@ -8,11 +10,16 @@ pub async fn create_highlight(
     position_data: String,
     content: Option<String>,
     color: Option<String>,
+    kind: Option<String>,
+    session_id: Option<String>,
 ) -> Result<models::ReadingEvent, String> {
     let document_uuid = uuid::Uuid::parse_str(&document_id).map_err(|e| e.to_string())?;
+    let session_uuid = session_id
+        .map(|s| uuid::Uuid::parse_str(&s))
+        .transpose()
+        .map_err(|e| e.to_string())?;
 
-    // Store color in metadata as JSON
-    let metadata = color.map(|c| format!(r#"{{"color":"{}"}}"#, c));
+    let metadata = crate::core::highlight_meta::build_highlight_metadata(color.as_deref(), kind.as_deref());
 
     database.reading_events()
         .create(
@@ -23,6 +30,7 @@ pub async fn create_highlight(
             content,
             None, // note starts as None
             metadata,
+            session_uuid,
         )
         .await
         .map_err(|e| e.to_string())

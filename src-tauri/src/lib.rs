@@ -1,7 +1,7 @@
 // Prevents additional console window on Windows in release, DO NOT REMOVE!!
-#![allow(dead_code)]
 use tauri::{Manager, Emitter, menu::{Menu, MenuItem}, tray::{TrayIconBuilder, TrayIconEvent}};
 
+mod core;
 mod database;
 mod debug;
 mod commands;
@@ -26,8 +26,8 @@ fn get_available_memory() -> u64 {
 
 #[tauri::command]
 async fn show_main_window(app: tauri::AppHandle) -> Result<(), String> {
-    println!("[Vite] Build complete");
-    println!("[App] Showing window...");
+    log::info!("[Vite] Build complete");
+    log::info!("[App] Showing window...");
 
     let window = app.get_webview_window("main").ok_or("Window not found")?;
     window.show().map_err(|e| e.to_string())?;
@@ -35,7 +35,7 @@ async fn show_main_window(app: tauri::AppHandle) -> Result<(), String> {
     #[cfg(debug_assertions)]
     {
         window.open_devtools();
-        println!("[Setup] DevTools opened");
+        log::info!("[Setup] DevTools opened");
     }
 
     Ok(())
@@ -66,18 +66,19 @@ async fn toggle_floating_note(app: tauri::AppHandle) -> Result<(), String> {
         } else {
             // Detect context BEFORE showing window
             if let Ok(context) = services::context_detection::get_active_window_context() {
-                println!("[FloatingNote] Detected context: {} - {}", context.app_name, context.window_title);
+                log::debug!("[FloatingNote] Detected context: {} - {}", context.app_name, context.window_title);
                 // Emit context to frontend
                 let _ = app.emit("floating-note-context", context);
             }
 
+            let _ = window.unminimize();
             window.show().map_err(|e| e.to_string())?;
             window.set_focus().map_err(|e| e.to_string())?;
         }
     } else {
         // Detect context BEFORE creating window
         if let Ok(context) = services::context_detection::get_active_window_context() {
-            println!("[FloatingNote] Detected context: {} - {}", context.app_name, context.window_title);
+            log::debug!("[FloatingNote] Detected context: {} - {}", context.app_name, context.window_title);
             // Emit context to frontend
             let _ = app.emit("floating-note-context", context);
         }
@@ -94,6 +95,7 @@ async fn toggle_floating_note(app: tauri::AppHandle) -> Result<(), String> {
         .resizable(true)
         .decorations(false)
         .visible(false)
+        .center()
         .always_on_top(true)
         .build()
         .map_err(|e| e.to_string())?;
@@ -124,6 +126,100 @@ fn get_context_monitor() -> &'static Mutex<services::context_monitor::ContextMon
 
 static CLIPBOARD_MONITOR: Lazy<Mutex<services::clipboard_monitor::ClipboardMonitor>> =
     Lazy::new(|| Mutex::new(services::clipboard_monitor::ClipboardMonitor::new()));
+
+struct ActiveShortcuts {
+    config: services::shortcuts::GlobalShortcutsConfig,
+    main_shortcut: Option<tauri_plugin_global_shortcut::Shortcut>,
+    floating_shortcut: Option<tauri_plugin_global_shortcut::Shortcut>,
+}
+
+static ACTIVE_SHORTCUTS: Lazy<Mutex<ActiveShortcuts>> = Lazy::new(|| {
+    let config = services::shortcuts::GlobalShortcutsConfig::default();
+    let main_shortcut = services::shortcuts::parse_shortcut(&config.main_window.accelerator).ok();
+    let floating_shortcut = services::shortcuts::parse_shortcut(&config.floating_note.accelerator).ok();
+    Mutex::new(ActiveShortcuts {
+        config,
+        main_shortcut,
+        floating_shortcut,
+    })
+});
+
+fn apply_global_shortcuts(
+    app: &tauri::AppHandle,
+    config: services::shortcuts::GlobalShortcutsConfig,
+    persist: bool,
+) -> Result<services::shortcuts::GlobalShortcutsConfig, String> {
+    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+
+    let next_main = if config.main_window.enabled {
+        Some(services::shortcuts::parse_shortcut(&config.main_window.accelerator)?)
+    } else {
+        None
+    };
+    let next_floating = if config.floating_note.enabled {
+        Some(services::shortcuts::parse_shortcut(&config.floating_note.accelerator)?)
+    } else {
+        None
+    };
+
+    if let (Some(m), Some(f)) = (next_main, next_floating)
+        && m == f {
+            return Err("Both global shortcuts cannot use the same key combination".to_string());
+        }
+
+    let mut guard = ACTIVE_SHORTCUTS.lock().unwrap();
+    let prev_main = guard.main_shortcut;
+    let prev_floating = guard.floating_shortcut;
+
+    let gs = app.global_shortcut();
+    let _ = gs.unregister_all();
+
+    let register_result: Result<(), String> = (|| {
+        if let Some(s) = next_main {
+            gs.register(s)
+                .map_err(|e| format!("Failed to register {}: {}", config.main_window.accelerator, e))?;
+        }
+        if let Some(s) = next_floating {
+            gs.register(s)
+                .map_err(|e| format!("Failed to register {}: {}", config.floating_note.accelerator, e))?;
+        }
+        Ok(())
+    })();
+
+    if let Err(err) = register_result {
+        let _ = gs.unregister_all();
+        if let Some(s) = prev_main {
+            let _ = gs.register(s);
+        }
+        if let Some(s) = prev_floating {
+            let _ = gs.register(s);
+        }
+        return Err(err);
+    }
+
+    if persist
+        && let Ok(dir) = documents::storage::data_dir(app) {
+            let _ = services::shortcuts::save_config(&dir, &config);
+        }
+
+    guard.config = config.clone();
+    guard.main_shortcut = next_main;
+    guard.floating_shortcut = next_floating;
+    Ok(config)
+}
+
+#[tauri::command]
+fn get_global_shortcuts() -> services::shortcuts::GlobalShortcutsConfig {
+    ACTIVE_SHORTCUTS.lock().unwrap().config.clone()
+}
+
+#[tauri::command]
+fn update_global_shortcuts(
+    app: tauri::AppHandle,
+    config: services::shortcuts::GlobalShortcutsConfig,
+) -> Result<services::shortcuts::GlobalShortcutsConfig, String> {
+    apply_global_shortcuts(&app, config, true)
+}
 
 fn get_clipboard_monitor() -> &'static Mutex<services::clipboard_monitor::ClipboardMonitor> {
     &CLIPBOARD_MONITOR
@@ -181,10 +277,14 @@ fn get_current_clipboard() -> Result<Option<String>, String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+    let builder = tauri::Builder::default();
+    // scratch-data runs (e2e) must be able to start next to a running app
+    let builder = if std::env::var("NEUTRINO_DATA_DIR").is_ok() {
+        builder
+    } else {
+        builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             // When second instance is launched, show the main window from tray
-            println!("[Single Instance] Another instance detected, restoring window from tray");
+            log::info!("[Single Instance] Another instance detected, restoring window from tray");
             if let Some(window) = app.get_webview_window("main") {
                 // Restore window visibility
                 let _ = window.unminimize();
@@ -194,41 +294,62 @@ pub fn run() {
                 // Flash taskbar to get user attention (Windows)
                 let _ = window.request_user_attention(Some(tauri::UserAttentionType::Informational));
                 
-                println!("[Single Instance] Window restored successfully");
+                log::info!("[Single Instance] Window restored successfully");
             } else {
-                eprintln!("[Single Instance] Could not find main window!");
+                log::error!("[Single Instance] Could not find main window!");
             }
         }))
+    };
+    builder
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
-                    use tauri_plugin_global_shortcut::{ShortcutState, Code, Modifiers};
+                    use tauri_plugin_global_shortcut::ShortcutState;
 
                     // Only respond to key press, not release
                     if event.state == ShortcutState::Pressed {
-                        // Check which shortcut was pressed
-                        let is_main_window_shortcut = shortcut.matches(Modifiers::CONTROL | Modifiers::ALT, Code::KeyN);
-                        let is_floating_note_shortcut = shortcut.matches(Modifiers::CONTROL | Modifiers::SHIFT, Code::KeyF);
+                        // Guard against Windows OS key-repeat firing show/hide twice in one press.
+                        use std::sync::atomic::{AtomicU64, Ordering};
+                        use std::time::{SystemTime, UNIX_EPOCH};
+                        static LAST_PRESS_MS: AtomicU64 = AtomicU64::new(0);
+                        let now_ms = SystemTime::now()
+                            .duration_since(UNIX_EPOCH)
+                            .map(|d| d.as_millis() as u64)
+                            .unwrap_or(0);
+                        let prev_ms = LAST_PRESS_MS.load(Ordering::Relaxed);
+                        if now_ms.saturating_sub(prev_ms) < 300 {
+                            return;
+                        }
+                        LAST_PRESS_MS.store(now_ms, Ordering::Relaxed);
+
+                        // Check which configured shortcut was pressed
+                        let (is_main_window_shortcut, is_floating_note_shortcut) = {
+                            let guard = ACTIVE_SHORTCUTS.lock().unwrap();
+                            (
+                                guard.main_shortcut.map(|s| s == *shortcut).unwrap_or(false),
+                                guard.floating_shortcut.map(|s| s == *shortcut).unwrap_or(false),
+                            )
+                        };
 
                         if is_main_window_shortcut {
-                            // Toggle main window (Ctrl+Alt+N)
+                            // Toggle main window; restore on first press if hidden or minimized
                             if let Some(window) = app.get_webview_window("main") {
-                                if let Ok(is_visible) = window.is_visible() {
-                                    if is_visible {
-                                        let _ = window.hide();
-                                    } else {
-                                        let _ = window.show();
-                                        let _ = window.set_focus();
-                                        let _ = window.unminimize();
-                                    }
+                                let is_visible = window.is_visible().unwrap_or(false);
+                                let is_minimized = window.is_minimized().unwrap_or(false);
+                                if services::shortcuts::should_restore_window(is_visible, is_minimized) {
+                                    let _ = window.unminimize();
+                                    let _ = window.show();
+                                    let _ = window.set_focus();
+                                } else {
+                                    let _ = window.hide();
                                 }
                             }
                         } else if is_floating_note_shortcut {
-                            // Toggle floating note window (Ctrl+Shift+F)
+                            // Toggle floating note window
                             let app_handle = app.clone();
                             tauri::async_runtime::spawn(async move {
                                 if let Err(e) = toggle_floating_note(app_handle).await {
-                                    eprintln!("[FloatingNote] Error: {}", e);
+                                    log::error!("[FloatingNote] Error: {}", e);
                                 }
                             });
                         }
@@ -236,8 +357,13 @@ pub fn run() {
                 })
                 .build()
         )
+        .plugin(
+            tauri_plugin_log::Builder::new()
+                .level(if cfg!(debug_assertions) { log::LevelFilter::Debug } else { log::LevelFilter::Info })
+                .level_for("sqlx", log::LevelFilter::Warn)
+                .build(),
+        )
         .plugin(tauri_plugin_process::init())
-        .plugin(tauri_plugin_sql::Builder::new().build())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
@@ -246,6 +372,8 @@ pub fn run() {
             show_main_window,
             toggle_window_visibility,
             toggle_floating_note,
+            get_global_shortcuts,
+            update_global_shortcuts,
 
             // ========== Context Detection & Clipboard ==========
             get_window_context,
@@ -262,12 +390,13 @@ pub fn run() {
             commands::get_research_sessions,
             commands::delete_research_session,
             commands::update_research_session,
+            commands::update_session_phase,
             commands::save_context_snapshot,
             commands::get_context_snapshot,
 
             // ========== Document Management ==========
             commands::create_document,
-            commands::check_duplicate_document,
+            commands::import_document,
             commands::delete_all_documents,
             commands::delete_document,
             commands::get_all_documents,
@@ -286,8 +415,6 @@ pub fn run() {
             commands::pdf_get_app_directories,
             commands::pdf_save_file,
             commands::pdf_import_from_path,
-            commands::pdf_read_file,
-            commands::pdf_delete_file,
             commands::pdf_extract_metadata,
 
             // ========== Reading Events (Highlights) ==========
@@ -310,6 +437,11 @@ pub fn run() {
             commands::search_notes,
 
             // ========== Folder Management ==========
+            commands::get_document_hash,
+            commands::get_http_server_port,
+            commands::save_document_pages,
+            commands::get_document_page,
+            commands::search_document_pages,
             commands::create_folder,
             commands::get_folders,
             commands::get_folder,
@@ -345,30 +477,33 @@ pub fn run() {
 
             // ========== AI Integration ==========
             commands::call_gemini_api,
+            commands::set_gemini_api_key,
+            commands::has_gemini_api_key,
+            commands::delete_gemini_api_key,
             commands::test_gemini_connection,
         ])
         .setup(|app| {
             let setup_start = std::time::Instant::now();
-            println!("[Setup] Starting...");
+            log::info!("[Setup] Starting...");
 
             // Load .env file for environment variables (like GEMINI_API_KEY)
             // Try src-tauri/.env first (production/secure), then fallback to root .env (dev)
             let env_path = std::path::Path::new("src-tauri/.env");
             if env_path.exists() {
                 match dotenvy::from_path(env_path) {
-                    Ok(_) => println!("[Setup] .env file loaded from src-tauri/.env"),
-                    Err(e) => println!("[Setup] Warning: Could not load src-tauri/.env: {}", e),
+                    Ok(_) => log::info!("[Setup] .env file loaded from src-tauri/.env"),
+                    Err(e) => log::warn!("[Setup] Warning: Could not load src-tauri/.env: {}", e),
                 }
             } else if let Err(e) = dotenvy::dotenv() {
-                println!("[Setup] Warning: Could not load .env file: {}", e);
+                log::warn!("[Setup] Warning: Could not load .env file: {}", e);
             } else {
-                println!("[Setup] .env file loaded from root");
+                log::info!("[Setup] .env file loaded from root");
             }
 
-            println!("[Vite] Building UI...");
+            log::info!("[Vite] Building UI...");
 
             // Initialize database SYNCHRONOUSLY before anything else
-            let app_data_dir = app.path().app_data_dir()
+            let app_data_dir = documents::storage::data_dir(app.handle())
                 .expect("Failed to resolve app data directory");
 
             std::fs::create_dir_all(&app_data_dir)
@@ -383,12 +518,17 @@ pub fn run() {
                 database::Database::new(&database_url).await
                     .expect("Failed to initialize database")
             });
+            let backfill_db = db.clone();
             app.manage(db);
-            println!("[Setup] Database initialized in {}ms", db_start.elapsed().as_millis());
+            tauri::async_runtime::spawn(async move {
+                documents::import::backfill_hashes(&backfill_db).await;
+                documents::import::repair_garbled_pdf_titles(&backfill_db).await;
+            });
+            log::info!("[Setup] Database initialized in {}ms", db_start.elapsed().as_millis());
 
             // Start HTTP server for PDF streaming
             http_server::start_http_server(app.handle().clone());
-            println!("[Setup] HTTP server started");
+            log::info!("[Setup] HTTP server started");
 
             // Setup system tray
             let show_item = MenuItem::with_id(app, "show", "Show", true, None::<&str>).unwrap();
@@ -402,55 +542,54 @@ pub fn run() {
                     match event.id.as_ref() {
                         "show" => {
                             if let Some(window) = app.get_webview_window("main") {
+                                let _ = window.unminimize();
                                 let _ = window.show();
                                 let _ = window.set_focus();
                             }
                         }
                         "quit" => {
-                            app.exit(0);
+                            let _ = app.emit("app-before-quit", ());
+                            let handle = app.clone();
+                            tauri::async_runtime::spawn(async move {
+                                tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+                                handle.exit(0);
+                            });
                         }
                         _ => {}
                     }
                 })
                 .on_tray_icon_event(|_tray, event| {
-                    if let TrayIconEvent::Click { button, .. } = event {
-                        if button == tauri::tray::MouseButton::Left {
+                    if let TrayIconEvent::Click { button, .. } = event
+                        && button == tauri::tray::MouseButton::Left {
                             // Double-click to show window (handled by TrayIconEvent::DoubleClick in v2)
                         }
-                    }
                 })
                 .build(app)?;
-            println!("[Setup] System tray initialized");
+            log::info!("[Setup] System tray initialized");
 
-            // Register global shortcuts using the correct API
-            use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut};
-
-            // Register Ctrl+Alt+N for main window
-            let main_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyN);
-            println!("[Setup] Registering global shortcut: Ctrl+Alt+N");
-            match app.global_shortcut().register(main_shortcut) {
-                Ok(_) => println!("[Setup] ✓ Global shortcut (Ctrl+Alt+N) registered successfully!"),
-                Err(e) => eprintln!("[Setup] ✗ Failed to register shortcut: {}", e),
-            }
-
-            // Register Ctrl+Shift+F for floating note
-            let floating_note_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyF);
-            println!("[Setup] Registering global shortcut: Ctrl+Shift+F");
-            match app.global_shortcut().register(floating_note_shortcut) {
-                Ok(_) => println!("[Setup] ✓ Global shortcut (Ctrl+Shift+F) registered successfully!"),
-                Err(e) => eprintln!("[Setup] ✗ Failed to register shortcut: {}", e),
+            // Register configured global shortcuts (default: Ctrl+Alt+N and Ctrl+Alt+Q)
+            let shortcut_cfg = services::shortcuts::load_config(&app_data_dir);
+            match apply_global_shortcuts(app.handle(), shortcut_cfg, false) {
+                Ok(applied) => log::info!(
+                    "[Setup] Global shortcuts active: main={} ({}), floating={} ({})",
+                    applied.main_window.accelerator,
+                    applied.main_window.enabled,
+                    applied.floating_note.accelerator,
+                    applied.floating_note.enabled
+                ),
+                Err(e) => log::error!("[Setup] Failed to register global shortcuts: {}", e),
             }
 
             // Context monitor is available but NOT started automatically
             // Start it manually from Debug Overlay for testing
-            println!("[Setup] Context monitor available (start from Debug Overlay)");
+            log::info!("[Setup] Context monitor available (start from Debug Overlay)");
 
             // Start clipboard monitor automatically (real-time event-driven)
             let clipboard_monitor = get_clipboard_monitor().lock().unwrap();
             clipboard_monitor.start(app.handle().clone(), 1000);
-            println!("[Setup] Clipboard monitor started (real-time)");
+            log::info!("[Setup] Clipboard monitor started (real-time)");
 
-            println!("[Setup] Complete in {}ms", setup_start.elapsed().as_millis());
+            log::info!("[Setup] Complete in {}ms", setup_start.elapsed().as_millis());
             Ok(())
         })
         .on_window_event(|window, event| {

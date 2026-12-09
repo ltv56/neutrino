@@ -16,6 +16,7 @@ export interface Folder {
   id: string;
   name: string;
   parent_folder_id?: string;
+  session_id?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -150,20 +151,25 @@ export const noteService = {
 
 export const folderService = {
   /**
-   * Create a new folder
+   * Create a new folder scoped to a session
    */
-  async create(name: string, parentFolderId?: string | null): Promise<Folder> {
+  async create(
+    name: string,
+    parentFolderId?: string | null,
+    sessionId?: string | null
+  ): Promise<Folder> {
     return await invoke('create_folder', {
       name,
       parentFolderId: parentFolderId || null,
+      sessionId: sessionId || null,
     });
   },
 
   /**
-   * Get all folders
+   * Get folders (filtered by session when sessionId is provided)
    */
-  async getAll(): Promise<Folder[]> {
-    return await invoke('get_folders');
+  async getAll(sessionId?: string | null): Promise<Folder[]> {
+    return await invoke('get_folders', { sessionId: sessionId || null });
   },
 
   /**

@@ -5,6 +5,21 @@ use sqlx::SqlitePool;
 use std::sync::Arc;
 use uuid::Uuid;
 
+// Same title and goal as the frontend's getOrCreateQuickNotesSession (src/services/sessions.ts).
+const QUICK_NOTES_TITLE: &str = "Quick Notes";
+const QUICK_NOTES_GOAL: &str = "Default session for quick notes and standalone notes";
+
+/// `name`, or `name (2)`, `name (3)`... when it is already taken.
+fn unique_name(name: &str, taken: &std::collections::HashSet<String>) -> String {
+    if !taken.contains(name) {
+        return name.to_string();
+    }
+    (2u64..)
+        .map(|n| format!("{} ({})", name, n))
+        .find(|c| !taken.contains(c))
+        .expect("unbounded range always yields a free name")
+}
+
 #[derive(Clone)]
 pub struct SessionRepository {
     pool: Arc<SqlitePool>,
@@ -46,55 +61,6 @@ impl SessionRepository {
             created_at: now,
             updated_at: now,
         })
-    }
-
-    pub async fn find_by_id(&self, id: Uuid) -> DbResult<Option<ResearchSession>> {
-        let id_str = id.to_string();
-        let row = sqlx::query_as!(
-            ResearchSessionRow,
-            "SELECT id, title, goal, phase, context_state, created_at, updated_at
-             FROM research_sessions WHERE id = ?",
-            id_str
-        )
-        .fetch_optional(&*self.pool)
-        .await?;
-
-        let Some(row) = row else {
-            return Ok(None);
-        };
-
-        // Extract values first to avoid ownership issues
-        let id_value = row.id.as_ref().ok_or_else(|| DatabaseError::InvalidUuid {
-            value: "null".to_string(),
-        })?;
-        let created_at_value =
-            row.created_at
-                .as_ref()
-                .ok_or_else(|| DatabaseError::InvalidDateTime {
-                    value: "null".to_string(),
-                })?;
-        let updated_at_value =
-            row.updated_at
-                .as_ref()
-                .ok_or_else(|| DatabaseError::InvalidDateTime {
-                    value: "null".to_string(),
-                })?;
-
-        let session = ResearchSession {
-            id: self.parse_uuid(id_value)?,
-            title: row.title.ok_or_else(|| DatabaseError::InternalError {
-                message: "Missing title".to_string(),
-            })?,
-            goal: row.goal,
-            phase: row.phase.ok_or_else(|| DatabaseError::InternalError {
-                message: "Missing phase".to_string(),
-            })?,
-            context_state: row.context_state,
-            created_at: self.parse_datetime(created_at_value)?,
-            updated_at: self.parse_datetime(updated_at_value)?,
-        };
-
-        Ok(Some(session))
     }
 
     pub async fn find_all(&self) -> DbResult<Vec<ResearchSession>> {
@@ -186,12 +152,133 @@ impl SessionRepository {
     }
 
     pub async fn delete(&self, id: Uuid) -> DbResult<bool> {
+        let mut tx = self.pool.begin().await?;
         let id_str = id.to_string();
-        let result = sqlx::query!("DELETE FROM research_sessions WHERE id = ?", id_str)
-            .execute(&*self.pool)
+
+        let title: Option<String> =
+            sqlx::query_scalar("SELECT title FROM research_sessions WHERE id = ?")
+                .bind(&id_str)
+                .fetch_optional(&mut *tx)
+                .await?;
+        if title.as_deref() == Some(QUICK_NOTES_TITLE) {
+            return Err(DatabaseError::InternalError {
+                message: "Quick Notes is the default fallback session and cannot be deleted"
+                    .to_string(),
+            });
+        }
+
+        let result = sqlx::query("DELETE FROM research_sessions WHERE id = ?")
+            .bind(&id_str)
+            .execute(&mut *tx)
             .await?;
 
+        // notes.session_id is ON DELETE SET NULL; adopt orphans in the same transaction
+        // so a failure rolls back the session delete rather than stranding NULL-session notes.
+        Self::adopt_orphan_notes_in_tx(&mut tx).await?;
+
+        tx.commit().await?;
         Ok(result.rows_affected() > 0)
+    }
+
+    /// Moves notes without a session into "Quick Notes" (created if missing), renaming
+    /// any titles that collide with existing notes in Quick Notes. Returns how many moved.
+    pub async fn adopt_orphan_notes(&self) -> DbResult<u64> {
+        let mut tx = self.pool.begin().await?;
+        let moved = Self::adopt_orphan_notes_in_tx(&mut tx).await?;
+        tx.commit().await?;
+        Ok(moved)
+    }
+
+    async fn adopt_orphan_notes_in_tx(
+        tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    ) -> DbResult<u64> {
+        let orphans: Vec<(String, String)> = sqlx::query_as(
+            "SELECT id, title FROM notes WHERE session_id IS NULL ORDER BY created_at ASC, id ASC",
+        )
+        .fetch_all(&mut **tx)
+        .await?;
+
+        // folders.session_id is ON DELETE SET NULL too; a note keeps its folder_id, so the folder must follow.
+        let orphan_folders: Vec<(String, String)> = sqlx::query_as(
+            "SELECT id, name FROM folders WHERE session_id IS NULL ORDER BY created_at ASC, id ASC",
+        )
+        .fetch_all(&mut **tx)
+        .await?;
+
+        if orphans.is_empty() && orphan_folders.is_empty() {
+            return Ok(0);
+        }
+
+        // One statement, so two callers can't both create the session.
+        let now = Utc::now().to_rfc3339();
+        sqlx::query(
+            "INSERT INTO research_sessions (id, title, goal, phase, created_at, updated_at)
+             SELECT ?1, ?2, ?3, 'exploration', ?4, ?4
+             WHERE NOT EXISTS (SELECT 1 FROM research_sessions WHERE title = ?2)",
+        )
+        .bind(Uuid::new_v4().to_string())
+        .bind(QUICK_NOTES_TITLE)
+        .bind(QUICK_NOTES_GOAL)
+        .bind(&now)
+        .execute(&mut **tx)
+        .await?;
+
+        let quick_id: String = sqlx::query_scalar(
+            "SELECT id FROM research_sessions WHERE title = ? ORDER BY created_at LIMIT 1",
+        )
+        .bind(QUICK_NOTES_TITLE)
+        .fetch_one(&mut **tx)
+        .await?;
+
+        let folder_names: Vec<String> =
+            sqlx::query_scalar("SELECT name FROM folders WHERE session_id = ?")
+                .bind(&quick_id)
+                .fetch_all(&mut **tx)
+                .await?;
+        let mut taken_folders: std::collections::HashSet<String> = folder_names.into_iter().collect();
+        for (folder_id, name) in orphan_folders {
+            let final_name = unique_name(&name, &taken_folders);
+            taken_folders.insert(final_name.clone());
+            sqlx::query("UPDATE folders SET session_id = ?, name = ? WHERE id = ?")
+                .bind(&quick_id)
+                .bind(&final_name)
+                .bind(&folder_id)
+                .execute(&mut **tx)
+                .await?;
+        }
+
+        let existing_titles: Vec<String> =
+            sqlx::query_scalar("SELECT title FROM notes WHERE session_id = ?")
+                .bind(&quick_id)
+                .fetch_all(&mut **tx)
+                .await?;
+        let mut taken: std::collections::HashSet<String> = existing_titles.into_iter().collect();
+
+        let mut moved: u64 = 0;
+        for (note_id, orig_title) in orphans {
+            let final_title = unique_name(&orig_title, &taken);
+            taken.insert(final_title.clone());
+
+            moved += sqlx::query("UPDATE notes SET session_id = ?, title = ? WHERE id = ?")
+                .bind(&quick_id)
+                .bind(&final_title)
+                .bind(&note_id)
+                .execute(&mut **tx)
+                .await?
+                .rows_affected();
+        }
+
+        // A note whose folder lives in another session would be listed nowhere.
+        sqlx::query(
+            "UPDATE notes SET folder_id = NULL
+             WHERE session_id = ?1 AND folder_id IS NOT NULL
+               AND folder_id NOT IN (SELECT id FROM folders WHERE session_id = ?1)",
+        )
+        .bind(&quick_id)
+        .execute(&mut **tx)
+        .await?;
+
+        Ok(moved)
     }
 
     pub async fn save_context_snapshot(&self, id: Uuid, snapshot: &crate::database::models::ContextSnapshot) -> DbResult<()> {

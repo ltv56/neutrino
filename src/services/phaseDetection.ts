@@ -214,8 +214,8 @@ export class PhaseDetectionService {
    * Indicators: High note creation, connecting ideas, moderate document switching
    */
   private scoreSynthesis(
-    behavior: ReadingBehavior,
-    signals: StruggleSignals,
+    _behavior: ReadingBehavior,
+    _signals: StruggleSignals,
     stats: SessionStatistics
   ): PhaseScore {
     let score = 0;
@@ -332,19 +332,6 @@ export class PhaseDetectionService {
       'validation': 'Checking understanding and verifying information',
     };
     return descriptions[phase];
-  }
-
-  /**
-   * Get phase emoji
-   */
-  getPhaseEmoji(phase: ResearchPhase): string {
-    const emojis: Record<ResearchPhase, string> = {
-      'exploration': '🔍',
-      'deep-dive': '📖',
-      'synthesis': '✍️',
-      'validation': '✓',
-    };
-    return emojis[phase];
   }
 
   /**

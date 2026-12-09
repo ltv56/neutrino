@@ -1,42 +1,19 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback } from 'react';
 
-const STORAGE_KEY = 'neutrino-editor-toolbar-visible';
+// New key: the old default was "visible", so saved values don't mean the user chose it.
+const STORAGE_KEY = 'neutrino-editor-toolbar';
 
-export function useToolbarPreference() {
-  // Initialize from localStorage
-  const [showToolbar, setShowToolbar] = useState<boolean>(() => {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    return saved !== null ? saved === 'true' : true; // Default: true
-  });
-
-  const [toolbarClosing, setToolbarClosing] = useState(false);
-  const hasUserToggledRef = useRef(false); // Track if user has manually toggled
+export function useToolbarPreference(): { showToolbar: boolean; toggleToolbar: () => void } {
+  const [showToolbar, setShowToolbar] = useState<boolean>(
+    () => localStorage.getItem(STORAGE_KEY) === 'true'
+  );
 
   const toggleToolbar = useCallback(() => {
-    hasUserToggledRef.current = true; // Enable animation for manual toggle
-
     setShowToolbar((prev) => {
-      const newValue = !prev;
-
-      // Persist to localStorage
-      localStorage.setItem(STORAGE_KEY, String(newValue));
-
-      // Handle closing animation
-      if (!newValue) {
-        setToolbarClosing(true);
-        setTimeout(() => {
-          setToolbarClosing(false);
-        }, 400); // Match animation duration
-      }
-
-      return newValue;
+      localStorage.setItem(STORAGE_KEY, String(!prev));
+      return !prev;
     });
   }, []);
 
-  return {
-    showToolbar,
-    toolbarClosing,
-    toggleToolbar,
-    hasUserToggled: hasUserToggledRef.current,
-  };
+  return { showToolbar, toggleToolbar };
 }

@@ -1,14 +1,16 @@
 import React, { useEffect, useRef } from 'react';
 import { EditorState, Compartment } from '@codemirror/state';
-import { EditorView, keymap } from '@codemirror/view';
+import { EditorView, keymap, placeholder as placeholderExt } from '@codemirror/view';
 import type { ViewUpdate } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { getLanguageSupport } from './markdown-editor/config/languageSupport';
 import { listKeymap } from './markdown-editor/config/listKeymap';
 import { blockKeymap } from './markdown-editor/config/blockKeymap';
+import { formatKeymap } from './markdown-editor/config/formatKeymap';
 import { markdownTheme, highlightingExtension } from './markdown-editor/theme/editorTheme';
 import { livePreviewPlugin } from './markdown-editor/plugins/livePreviewPlugin';
+import { selectionBubble } from './markdown-editor/plugins/selectionBubble';
 import { wikiLinkClickHandler } from './markdown-editor/plugins/wikiLinkClickHandler';
 import { wikiLinkAutocomplete, setWikiLinkSession, setCurrentNote } from './markdown-editor/plugins/wikiLinkAutocomplete';
 
@@ -64,10 +66,11 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
       }),
       markdownTheme,
       history(),
-      keymap.of([...blockKeymap, ...listKeymap, ...defaultKeymap, ...historyKeymap]),
+      keymap.of([...formatKeymap, ...blockKeymap, ...listKeymap, ...defaultKeymap, ...historyKeymap]),
       highlightingExtension,
       livePreviewPlugin,
       wikiLinkClickHandler,
+      selectionBubble,
       wikiLinkAutocomplete,
       editableCompartment.current.of(EditorView.editable.of(!readOnly)),
       EditorView.contentAttributes.of(readOnly ? { tabindex: '-1' } : {}),
@@ -79,6 +82,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
         }
       }),
       EditorView.lineWrapping,
+      ...(readOnly || !placeholder ? [] : [placeholderExt(placeholder)]),
     ];
 
     const startState = EditorState.create({

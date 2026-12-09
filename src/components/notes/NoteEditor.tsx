@@ -1,28 +1,32 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { AlertCircle, Book, Edit, Palette, Link2 } from 'lucide-react';
+import { StatusIcon } from '@/components/ui/StatusIcon';
 import { listen } from '@tauri-apps/api/event';
-import Tooltip from '@/components/common/Tooltip';
-import { noteService, documentService, noteLinkService, type Note } from '@/services';
-import { smartCaptureService } from '@/services/smartCapture';
+import { useNoteRenameLinks } from '@/hooks/useNoteRenameLinks';
+import { useClipboardCapture } from '@/hooks/useClipboardCapture';
+import { formatClipboardForNote, appendToNote } from '@/lib/clipboardInsert';
+import { noteService, noteLinkService } from '@/services';
 import { useToast } from '@/contexts/ToastContext';
 import { MarkdownEditor } from '@/components/ui/MarkdownEditor';
 import { MarkdownToolbar } from '@/components/ui/MarkdownToolbar';
 import { useEditorInsert } from '@/hooks/useEditorInsert';
 import { useToolbarPreference } from '@/hooks';
-import NoteAutocomplete from './NoteAutocomplete';
+import { useLinkCount } from '@/hooks/useLinkCount';
+import NoteHeader from './NoteHeader';
 import SmartCaptureCard from '@/components/smartcapture/SmartCaptureCard';
 import BacklinksSlidePanel from '@/components/links/BacklinksSlidePanel';
-import type { ClipboardContent } from '@/types';
 import './markdown.css';
+import { log } from '../../lib/logger';
 
 // Global tracker for auto-focused notes (shared across all NoteEditor instances)
 const autoFocusedNotes = new Set<string>();
+
+// Below this width the Links panel covers the note instead of sitting beside it.
+const DOCK_MIN_WIDTH = 640;
 
 interface NoteEditorProps {
   noteId?: string;
   sessionId?: string;
   documentId?: string;
-  onClose: () => void;
   onSave?: (noteId: string) => void;
 }
 
@@ -30,7 +34,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   noteId,
   sessionId,
   documentId,
-  onClose,
   onSave,
 }) => {
   const toast = useToast();
@@ -44,25 +47,35 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [invalidCharWarning, setInvalidCharWarning] = useState<string | null>(null);
   const [readingMode, setReadingMode] = useState(false);
   const [isBacklinksPanelOpen, setIsBacklinksPanelOpen] = useState(false);
+  const [canDockLinks, setCanDockLinks] = useState(true);
 
-  // Smart capture state
-  const [latestClipboard, setLatestClipboard] = useState<ClipboardContent | null>(null);
-  const [showSmartCapture, setShowSmartCapture] = useState(false);
-  const [captureCardDismissing, setCaptureCardDismissing] = useState(false);
+  const {
+    latestClipboard,
+    showSmartCapture,
+    captureCardDismissing,
+    dismissSmartCapture,
+    cancelDismissTimer,
+    restartDismissTimer,
+  } = useClipboardCapture();
 
   // Refs
+  const rootRef = useRef<HTMLDivElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const noteCreatedAtRef = useRef<string | null>(null);
   const prevLinksRef = useRef<string>('[]'); // Track previous links as JSON string
+  // Links in a freshly loaded note may not be in the DB yet, so the first save always announces them.
+  const linksAnnouncedRef = useRef(false);
   const instanceIdRef = useRef(Math.random().toString(36).substr(2, 9)); // Unique instance ID
 
   // Editor insert hook for toolbar
   const { editorViewRef, handleInsert } = useEditorInsert();
 
   // Toolbar preference (global, persisted in localStorage)
-  const { showToolbar, toolbarClosing, toggleToolbar, hasUserToggled } = useToolbarPreference();
+  const { showToolbar, toggleToolbar } = useToolbarPreference();
+  const linkCount = useLinkCount(currentNoteId);
+
+  const { committedTitleRef, noteSessionIdRef, pendingRenameTitleRef, rewriteLinksForRename } = useNoteRenameLinks();
 
   const loadNote = useCallback(async () => {
     if (!noteId) return;
@@ -74,8 +87,16 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         setTitle(note.title);
         setContent(note.content);
         setCurrentNoteId(note.id);
+        linksAnnouncedRef.current = false;
         setLastSavedTitle(note.title);
+        committedTitleRef.current = note.title;
+        noteSessionIdRef.current = note.session_id ?? null;
+        pendingRenameTitleRef.current = null;
         noteCreatedAtRef.current = note.created_at;
+        // Restored tabs may carry a title saved before a rename
+        window.dispatchEvent(new CustomEvent('note-title-changed', {
+          detail: { noteId: note.id, title: note.title }
+        }));
 
         // Initialize prevLinks for tracking changes
         const initialLinks = noteLinkService.parseLinks(note.content);
@@ -89,11 +110,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
         // Dispatch note-activated event for links panel
         const eventDetail = { noteId: note.id, title: note.title };
-        console.log('[NoteEditor] Dispatching note-activated event:', eventDetail);
+        log.debug('[NoteEditor] Dispatching note-activated event:', eventDetail);
 
         // Set global state immediately (for LinksPanel to check on mount)
-        (window as any).__lastNoteActivated = eventDetail;
-        (window as any).__lastDocumentActivated = null;
+        window.__lastNoteActivated = eventDetail;
+        window.__lastDocumentActivated = null;
 
         window.dispatchEvent(new CustomEvent('note-activated', {
           detail: eventDetail
@@ -104,7 +125,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     } finally {
       setIsLoading(false);
     }
-  }, [noteId]);
+  }, [noteId, committedTitleRef, noteSessionIdRef, pendingRenameTitleRef]);
 
   // Load note on mount
   useEffect(() => {
@@ -169,30 +190,42 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     return () => window.removeEventListener('note-updated', handleNoteUpdate);
   }, [currentNoteId]);
 
+  const pendingSaveRef = useRef<{ noteId: string; title: string; content: string } | null>(null);
+
   // Auto-save with debounce
   const autoSave = useCallback(async (newTitle: string, newContent: string, titleChanged: boolean) => {
     // Check for invalid characters in title directly (don't rely on state)
     const invalidCharsPattern = /[/\\:*?"<>|]/;
     const hasInvalidChars = invalidCharsPattern.test(newTitle);
 
-    // Don't save if there's a title error or invalid characters
+    // Don't save a title change if there's an invalid character; still allow saving body under lastSavedTitle.
     if ((titleError || hasInvalidChars) && titleChanged) {
       return;
     }
+
+    const titleToSave =
+      currentNoteId && (titleError || hasInvalidChars) && lastSavedTitle
+        ? lastSavedTitle
+        : newTitle;
 
     // Clear previous timeout
     if (saveTimeoutRef.current) {
       clearTimeout(saveTimeoutRef.current);
     }
 
+    if (currentNoteId) {
+      pendingSaveRef.current = { noteId: currentNoteId, title: titleToSave, content: newContent };
+    }
+
     // Debounce 300ms for both title and content
     const debounceTime = 300;
     saveTimeoutRef.current = setTimeout(async () => {
+      pendingSaveRef.current = null;
       try {
         if (currentNoteId) {
           // Update existing note
-          await noteService.update(currentNoteId, newTitle, newContent);
-          console.log('[NoteEditor] ✅ Note saved:', { noteId: currentNoteId, title: newTitle });
+          await noteService.update(currentNoteId, titleToSave, newContent);
+          log.debug('[NoteEditor] ✅ Note saved:', { noteId: currentNoteId, title: titleToSave });
 
           // Sync links after save
           try {
@@ -203,7 +236,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             await noteLinkService.syncLinks(currentNoteId, parsedLinks);
 
             // Dispatch links-updated event if links changed
-            if (hasLinksChanged) {
+            if (hasLinksChanged || !linksAnnouncedRef.current) {
+              linksAnnouncedRef.current = true;
               prevLinksRef.current = currentLinksJson;
               window.dispatchEvent(new CustomEvent('links-updated', {
                 detail: { noteId: currentNoteId }
@@ -229,14 +263,20 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             setErrorTitleRef(null);
           }
 
-          // Update lastSavedTitle and dispatch events if title changed
-          if (titleChanged && newTitle !== lastSavedTitle) {
+          // Compare titles, not the flag: a body edit inside the debounce replaces the title-change call
+          if (titleToSave === newTitle && newTitle !== lastSavedTitle) {
             setLastSavedTitle(newTitle);
 
             // Update tab title and sidebar
             window.dispatchEvent(new CustomEvent('note-title-changed', {
               detail: { noteId: currentNoteId, title: newTitle }
             }));
+          }
+
+          // A title commit (blur/Enter) waits for its save before links move to the new title.
+          if (pendingRenameTitleRef.current === newTitle && titleToSave === newTitle) {
+            pendingRenameTitleRef.current = null;
+            void rewriteLinksForRename(currentNoteId, newTitle);
           }
         } else {
           // Create new note
@@ -257,6 +297,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           );
           setCurrentNoteId(newNote.id);
           setLastSavedTitle(newTitle);
+          committedTitleRef.current = newTitle;
+          noteSessionIdRef.current = newNote.session_id ?? null;
           onSave?.(newNote.id);
 
           // Clear error on successful save
@@ -265,8 +307,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             setErrorTitleRef(null);
           }
 
-          // Notify sidebar to select the new note
+          // Notify sidebar to select the new note and refresh any open Links panels
           window.dispatchEvent(new CustomEvent('note-created', {
+            detail: { noteId: newNote.id }
+          }));
+          window.dispatchEvent(new CustomEvent('links-updated', {
             detail: { noteId: newNote.id }
           }));
           // Update tab title for newly created note
@@ -311,7 +356,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         }
       }
     }, debounceTime);
-  }, [currentNoteId, sessionId, documentId, onSave, lastSavedTitle, toast, titleError]);
+  }, [currentNoteId, sessionId, documentId, onSave, lastSavedTitle, toast, titleError, rewriteLinksForRename, committedTitleRef, noteSessionIdRef, pendingRenameTitleRef]);
 
   const handleTitleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     let newTitle = e.target.value;
@@ -341,10 +386,24 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     autoSave(newTitle, content, true);
   };
 
+  // Commit the rename (blur or Enter): move links now, or once the pending title save lands.
+  const commitTitle = () => {
+    const hasInvalidChars = /[/\\:*?"<>|]/.test(title);
+    if (!currentNoteId || !title.trim() || titleError || hasInvalidChars || title === committedTitleRef.current) return;
+    if (title === lastSavedTitle) {
+      pendingRenameTitleRef.current = null;
+      void rewriteLinksForRename(currentNoteId, title);
+    } else {
+      pendingRenameTitleRef.current = title;
+    }
+  };
+
   const handleTitleBlur = () => {
     // Check for invalid characters in title directly (don't rely on state)
     const invalidCharsPattern = /[/\\:*?"<>|]/;
     const hasInvalidChars = invalidCharsPattern.test(title);
+
+    commitTitle();
 
     // Update sidebar and tabbar when blur
     // Don't update if there's an error or invalid characters
@@ -361,90 +420,61 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     autoSave(title, newContent, false); // Content changed, title same
   };
 
-  // Smart capture: dismiss card
-  const dismissSmartCapture = useCallback(() => {
-    setCaptureCardDismissing(true);
-    setTimeout(() => {
-      setShowSmartCapture(false);
-      setCaptureCardDismissing(false);
-      setLatestClipboard(null);
-    }, 400);
-  }, []);
-
   // Smart capture: insert content
   const handleInsertClipboard = useCallback(() => {
     if (!latestClipboard) return;
 
-    let formattedContent = latestClipboard.content;
-    if (latestClipboard.content_type === 'Code') {
-      formattedContent = `\`\`\`\n${formattedContent}\n\`\`\``;
-    } else if (latestClipboard.content_type === 'Url') {
-      formattedContent = `[${formattedContent}](${formattedContent})`;
-    }
-
-    if (latestClipboard.context) {
-      const { app_name, window_title } = latestClipboard.context;
-      const tags = smartCaptureService.generateTags(latestClipboard.context);
-      const contextLine = `\n> Captured from **${app_name}** - ${window_title}${tags.length > 0 ? ' ' + tags.join(' ') : ''}\n\n`;
-      formattedContent = contextLine + formattedContent;
-    }
-
-    setContent(content.trim() ? content + '\n' + formattedContent : formattedContent);
+    const nextContent = appendToNote(content, formatClipboardForNote(latestClipboard.content, latestClipboard.content_type));
+    setContent(nextContent);
     setReadingMode(false); // Switch to edit mode
+    void autoSave(title, nextContent, false);
     dismissSmartCapture();
-  }, [latestClipboard, content, dismissSmartCapture]);
+  }, [latestClipboard, content, title, autoSave, dismissSmartCapture]);
 
 
 
-  // Cleanup timeout on unmount
+  // Flush any pending debounced save on unmount, window close, or tray quit so edits are never dropped.
   useEffect(() => {
-    return () => {
+    const flushPending = () => {
       if (saveTimeoutRef.current) {
         clearTimeout(saveTimeoutRef.current);
+        saveTimeoutRef.current = undefined;
+      }
+      const pending = pendingSaveRef.current;
+      if (pending) {
+        pendingSaveRef.current = null;
+        void noteService.update(pending.noteId, pending.title, pending.content).catch(() => {});
       }
     };
-  }, []);
+    window.addEventListener('beforeunload', flushPending);
 
-  // Cancel dismiss timer (for expand)
-  const cancelDismissTimer = useCallback(() => {
-    if (dismissTimerRef.current) {
-      clearTimeout(dismissTimerRef.current);
-      dismissTimerRef.current = undefined;
-    }
-  }, []);
+    let cancelled = false;
+    let unlistenQuit: (() => void) | undefined;
+    void listen('app-before-quit', flushPending)
+      .then((fn) => {
+        if (cancelled) {
+          fn();
+        } else {
+          unlistenQuit = fn;
+        }
+      })
+      .catch(() => {});
 
-  // Restart dismiss timer (for collapse)
-  const restartDismissTimer = useCallback(() => {
-    if (dismissTimerRef.current) {
-      clearTimeout(dismissTimerRef.current);
-    }
-    dismissTimerRef.current = setTimeout(() => dismissSmartCapture(), 10000);
-  }, [dismissSmartCapture]);
-
-  // Listen for clipboard changes
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-
-    const setupListener = async () => {
-      unlisten = await listen<ClipboardContent>('clipboard-changed', (event) => {
-        if (event.payload.context?.app_name.toLowerCase().includes('neutrino')) return;
-
-        if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
-
-        setLatestClipboard(event.payload);
-        setShowSmartCapture(true);
-        setCaptureCardDismissing(false);
-
-        dismissTimerRef.current = setTimeout(() => dismissSmartCapture(), 10000);
-      });
-    };
-
-    setupListener();
     return () => {
-      if (unlisten) unlisten();
-      if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
+      cancelled = true;
+      window.removeEventListener('beforeunload', flushPending);
+      if (unlistenQuit) unlistenQuit();
+      flushPending();
     };
-  }, [dismissSmartCapture]);
+  }, []);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const observer = new ResizeObserver(([entry]) => setCanDockLinks(entry.contentRect.width >= DOCK_MIN_WIDTH));
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [isLoading]);
 
   if (isLoading) {
     return (
@@ -455,90 +485,46 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   }
 
   return (
-    <div className="flex flex-col h-full" style={{ position: 'relative' }}>
-      {/* Header */}
-      <div
-        className="flex items-center justify-end gap-2 px-3 py-1.5 border-b"
-        style={{ borderColor: 'var(--border)' }}
-      >
-        <span className="text-xs" style={{ color: 'var(--fg-tertiary)' }}>Auto-saved</span>
-
-        <Tooltip content={showToolbar ? 'Hide Toolbar' : 'Show Toolbar'} placement="bottom-right">
-          <button
-            onClick={toggleToolbar}
-            className="p-1 rounded hover:bg-[var(--bg-active)] transition-colors"
-            style={{ color: 'var(--fg-secondary)' }}
-          >
-            <Palette size={14} />
-          </button>
-        </Tooltip>
-
-        <Tooltip content={readingMode ? 'Edit Mode' : 'Reading Mode'} placement="bottom-right">
-          <button
-            onClick={() => setReadingMode(!readingMode)}
-            className="p-1 rounded hover:bg-[var(--bg-active)] transition-colors"
-            style={{ color: 'var(--fg-secondary)' }}
-          >
-            {readingMode ? <Edit size={14} /> : <Book size={14} />}
-          </button>
-        </Tooltip>
-
-        <Tooltip content="Backlinks" placement="bottom-right">
-          <button
-            onClick={() => setIsBacklinksPanelOpen(!isBacklinksPanelOpen)}
-            className="p-1 rounded hover:bg-[var(--bg-active)] transition-colors"
-            style={{ color: isBacklinksPanelOpen ? 'var(--accent)' : 'var(--fg-secondary)' }}
-          >
-            <Link2 size={14} />
-          </button>
-        </Tooltip>
-      </div>
+    <div ref={rootRef} className="flex h-full" style={{ position: 'relative' }}>
+      <div className="flex flex-col flex-1 min-w-0">
+      <NoteHeader
+        linkCount={linkCount}
+        isLinksOpen={isBacklinksPanelOpen}
+        onToggleLinks={() => setIsBacklinksPanelOpen(!isBacklinksPanelOpen)}
+        readingMode={readingMode}
+        onToggleReadingMode={() => setReadingMode(!readingMode)}
+        showToolbar={showToolbar}
+        onToggleToolbar={toggleToolbar}
+      />
 
       {/* Content */}
       <div className="flex-1 overflow-hidden flex justify-center px-4">
         <div className="h-full flex flex-col w-full" style={{ maxWidth: '800px' }}>
-          {/* Toolbar - above title - Always render but control visibility with CSS */}
-          {!readingMode && (
+          {showToolbar && !readingMode && (
             <div
-              className="px-8"
-              style={{
-                paddingTop: showToolbar ? '2rem' : '0',
-                transition: 'padding-top 0.4s cubic-bezier(0.22, 1, 0.36, 1)',
-              }}
+              className="mx-8 mt-2 overflow-hidden rounded-md"
+              style={{ backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border)' }}
             >
-              <div
-                style={{
-                  overflow: 'hidden',
-                  animation: hasUserToggled
-                    ? (!showToolbar && toolbarClosing
-                      ? 'slideUp 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards'
-                      : showToolbar ? 'slideDown 0.4s cubic-bezier(0.22, 1, 0.36, 1)' : 'none')
-                    : 'none',
-                  maxHeight: (showToolbar || toolbarClosing) ? '200px' : '0',
-                  opacity: showToolbar ? 1 : 0,
-                }}
-              >
-                <div
-                  className="overflow-hidden "
-                  style={{
-                    backgroundColor: 'var(--bg-secondary)',
-                    borderBottom: '1px solid var(--border)',
-                  }}
-                >
-                  <MarkdownToolbar onInsert={handleInsert} />
-                </div>
-              </div>
+              <MarkdownToolbar onInsert={handleInsert} editorViewRef={editorViewRef} />
             </div>
           )}
 
           {/* Title input */}
-          <div className="px-8 pt-8 pb-4 relative">
+          <div className="pr-8 pt-6 pb-2 relative" style={{ paddingLeft: 'calc(2rem + 6px)' }}>
             <input
               ref={titleInputRef}
               type="text"
               value={title}
               onChange={handleTitleChange}
               onBlur={handleTitleBlur}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  commitTitle();
+                  if (editorViewRef.current) editorViewRef.current.focus();
+                  else e.currentTarget.blur();
+                }
+              }}
               placeholder="Untitled"
               className="font-bold outline-none border-none w-full"
               style={{
@@ -551,87 +537,31 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               }}
             />
 
-            {/* Floating error tooltip */}
-            {titleError && (
+            {(titleError || invalidCharWarning) && (
               <div
-                className="absolute rounded z-50 flex items-center gap-2"
+                role="alert"
+                className="absolute rounded-md z-50 flex items-center gap-2 shadow-lg"
                 style={{
                   right: '160px',
                   top: 'calc(50% + 2px)',
-                  backgroundColor: 'var(--danger)',
-                  padding: '6px 10px',
+                  backgroundColor: 'var(--bg-tertiary)',
+                  border: '1px solid var(--border)',
+                  padding: '5px 10px 5px 6px',
                   maxWidth: '500px',
                 }}
               >
-                {/* Error Icon */}
-                <AlertCircle
-                  size={14}
-                  style={{
-                    color: 'white',
-                    flexShrink: 0
-                  }}
-                />
-
-                {/* Error Message */}
-                <p
-                  className="text-xs"
-                  style={{
-                    color: 'white',
-                    fontWeight: 500,
-                    lineHeight: '1.4',
-                    margin: 0
-                  }}
-                >
-                  {titleError}
+                <StatusIcon kind={titleError ? 'error' : 'warning'} size="sm" />
+                <p className="text-xs" style={{ color: 'var(--fg-primary)', fontWeight: 500, lineHeight: '1.4', margin: 0 }}>
+                  {titleError || invalidCharWarning}
                 </p>
               </div>
             )}
-
-            {/* Floating warning tooltip for invalid characters */}
-            {invalidCharWarning && (
-              <div
-                className="absolute rounded z-50 flex items-center gap-2"
-                style={{
-                  right: '160px',
-                  top: 'calc(50% + 2px)',
-                  backgroundColor: 'var(--warning)',
-                  padding: '6px 10px',
-                  maxWidth: '500px',
-                }}
-              >
-                {/* Warning Icon */}
-                <AlertCircle
-                  size={14}
-                  style={{
-                    color: 'white',
-                    flexShrink: 0
-                  }}
-                />
-
-                {/* Warning Message */}
-                <p
-                  className="text-xs"
-                  style={{
-                    color: 'white',
-                    fontWeight: 500,
-                    lineHeight: '1.4',
-                    margin: 0
-                  }}
-                >
-                  {invalidCharWarning}
-                </p>
-              </div>
-            )}
-
-            {/* Divider */}
-            <div className="h-px mt-3" style={{ backgroundColor: 'var(--border)' }} />
           </div>
 
-          {/* Editor - No shadow, no toolbar */}
+          {/* Editor */}
           <div className="flex-1 px-8 pb-8 overflow-hidden">
             <div
-              className="h-full rounded-lg overflow-hidden"
-              style={{ backgroundColor: 'var(--bg-secondary)' }}
+              className="note-body h-full overflow-hidden"
               onFocus={() => {
                 if (showSmartCapture) dismissSmartCapture();
               }}
@@ -651,33 +581,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         </div>
       </div>
 
-      {/* CSS Animations */}
-      <style>{`
-        @keyframes slideDown {
-          from {
-            opacity: 0;
-            max-height: 0;
-            transform: translateY(-20px);
-          }
-          to {
-            opacity: 1;
-            max-height: 200px;
-            transform: translateY(0);
-          }
-        }
-        @keyframes slideUp {
-          from {
-            opacity: 1;
-            max-height: 200px;
-            transform: translateY(0);
-          }
-          to {
-            opacity: 0;
-            max-height: 0;
-            transform: translateY(-20px);
-          }
-        }
-      `}</style>
+      </div>
 
       {/* Smart Capture Card */}
       {showSmartCapture && latestClipboard && (
@@ -694,6 +598,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       {/* Backlinks Slide Panel */}
       <BacklinksSlidePanel
         isOpen={isBacklinksPanelOpen}
+        noteId={currentNoteId}
+        docked={canDockLinks}
         onClose={() => setIsBacklinksPanelOpen(false)}
         onNoteSelect={(noteId, title) => {
           window.dispatchEvent(new CustomEvent('open-note-split-view', {

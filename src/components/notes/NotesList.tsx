@@ -1,39 +1,49 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { FileText, Plus, Trash2, FolderPlus, ArrowUpDown, ChevronUp, ChevronDown, Folder as FolderIcon, FolderOpen, ChevronRight, MoreVertical, Edit2 } from 'lucide-react';
+import { FilePenLine, Plus, Trash, FolderPlus, Folder as FolderIcon, FolderOpen, Ellipsis, Pencil } from 'lucide-react';
 import { noteService, folderService, type Note, type Folder } from '@/services';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useToast } from '@/contexts/ToastContext';
-import Tooltip from '@/components/common/Tooltip';
+import { useSidebarGroupCollapsed } from '@/hooks';
+import { FOCUS_RING_CLASS } from '@/constants/sidebar';
+import { matchesFilter } from '@/lib/sidebarFilter';
+import SidebarGroupHeader, { HeaderAction } from '@/components/layout/sidebar/SidebarGroupHeader';
+import SidebarRow, { SidebarRowAction } from '@/components/layout/sidebar/SidebarRow';
+import GroupMessage from '@/components/layout/sidebar/GroupMessage';
+import AnchoredMenu from '@/components/layout/sidebar/AnchoredMenu';
+
+const INLINE_INPUT_ROW_CLASS = 'mx-1.5 flex h-7 items-center gap-2 rounded-md px-2';
 
 interface NotesListProps {
   sessionId?: string;
+  query: string;
+  activeNoteId?: string | null;
   onNoteSelect?: (noteId: string, title: string) => void;
-  onCreateNote?: () => void;
+  onTotalChange?: (total: number) => void;
 }
 
 export const NotesList: React.FC<NotesListProps> = ({
   sessionId,
+  query,
+  activeNoteId,
   onNoteSelect,
-  onCreateNote
+  onTotalChange,
 }) => {
   const toast = useToast();
+  const { collapsed: isCollapsed, toggle: toggleCollapsed, expand } = useSidebarGroupCollapsed('notes');
   const [notes, setNotes] = useState<Note[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
-  const [isInitialLoad, setIsInitialLoad] = useState(true);
-  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
-  const [isCollapsed, setIsCollapsed] = useState(false);
   const [isCreatingFolder, setIsCreatingFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
   const folderInputRef = useRef<HTMLInputElement>(null);
-  const [openFolderMenu, setOpenFolderMenu] = useState<string | null>(null);
+  const [openFolderMenu, setOpenFolderMenu] = useState<{ folderId: string; anchor: HTMLElement } | null>(null);
+  const [openNoteMenu, setOpenNoteMenu] = useState<{ note: Note; anchor: HTMLElement } | null>(null);
   const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
   const [renameFolderName, setRenameFolderName] = useState('');
   const [originalFolderName, setOriginalFolderName] = useState('');
   const renameFolderInputRef = useRef<HTMLInputElement>(null);
-  const folderMenuRef = useRef<HTMLDivElement>(null);
   const [confirmDialog, setConfirmDialog] = useState<{
     isOpen: boolean;
     noteId: string;
@@ -45,29 +55,31 @@ export const NotesList: React.FC<NotesListProps> = ({
     folderName: string;
   }>({ isOpen: false, folderId: '', folderName: '' });
 
+  const cancellingFolderRef = useRef(false);
+
   const loadNotes = useCallback(async () => {
     setIsLoading(true);
     try {
       const [notesResult, foldersResult] = await Promise.all([
         noteService.getAll(sessionId),
-        folderService.getAll()
+        folderService.getAll(sessionId)
       ]);
       setNotes(notesResult);
       setFolders(foldersResult);
-      // Disable initial load flag after first load to enable smooth transitions
-      if (isInitialLoad) {
-        setTimeout(() => setIsInitialLoad(false), 100);
-      }
     } catch (err) {
       console.error('Failed to load notes:', err);
     } finally {
       setIsLoading(false);
     }
-  }, [sessionId, isInitialLoad]);
+  }, [sessionId]);
 
   useEffect(() => {
     loadNotes();
   }, [loadNotes]);
+
+  useEffect(() => {
+    onTotalChange?.(notes.length);
+  }, [notes.length, onTotalChange]);
 
   // Listen for note title changes (optimistic update - no DB reload)
   useEffect(() => {
@@ -87,9 +99,7 @@ export const NotesList: React.FC<NotesListProps> = ({
 
   // Listen for note creation to auto-select and reload list
   useEffect(() => {
-    const handleNoteCreated = (e: CustomEvent) => {
-      const { noteId } = e.detail;
-      setSelectedNoteId(noteId);
+    const handleNoteCreated = () => {
       setSelectedFolderId(null); // Clear folder selection after creating note
       // Reload list when new note is created
       loadNotes();
@@ -100,13 +110,11 @@ export const NotesList: React.FC<NotesListProps> = ({
   }, [loadNotes]);
 
   const handleNoteClick = (noteId: string, title: string) => {
-    setSelectedNoteId(noteId);
     setSelectedFolderId(null); // Clear folder selection when a note is clicked
     onNoteSelect?.(noteId, title);
   };
 
-  const handleDeleteNote = (e: React.MouseEvent, noteId: string, noteTitle: string) => {
-    e.stopPropagation();
+  const handleDeleteNote = (noteId: string, noteTitle: string) => {
     setConfirmDialog({ isOpen: true, noteId, noteTitle });
   };
 
@@ -116,10 +124,6 @@ export const NotesList: React.FC<NotesListProps> = ({
     try {
       await noteService.delete(noteId);
       loadNotes();
-
-      if (selectedNoteId === noteId) {
-        setSelectedNoteId(null);
-      }
 
       // Notify to close the tab
       window.dispatchEvent(new CustomEvent('note-deleted', {
@@ -141,6 +145,10 @@ export const NotesList: React.FC<NotesListProps> = ({
   };
 
   const handleCreateFolder = async () => {
+    if (cancellingFolderRef.current) {
+      cancellingFolderRef.current = false;
+      return;
+    }
     if (!newFolderName.trim()) {
       setIsCreatingFolder(false);
       setNewFolderName('');
@@ -148,7 +156,7 @@ export const NotesList: React.FC<NotesListProps> = ({
     }
 
     try {
-      await folderService.create(newFolderName.trim());
+      await folderService.create(newFolderName.trim(), null, sessionId ?? null);
       setNewFolderName('');
       setIsCreatingFolder(false);
       loadNotes();
@@ -161,6 +169,7 @@ export const NotesList: React.FC<NotesListProps> = ({
   };
 
   const handleCancelCreateFolder = () => {
+    cancellingFolderRef.current = true;
     setIsCreatingFolder(false);
     setNewFolderName('');
   };
@@ -181,19 +190,7 @@ export const NotesList: React.FC<NotesListProps> = ({
     }
   }, [renamingFolderId]);
 
-  // Close folder menu when clicking outside
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (folderMenuRef.current && !folderMenuRef.current.contains(event.target as Node)) {
-        setOpenFolderMenu(null);
-      }
-    };
-
-    if (openFolderMenu) {
-      document.addEventListener('mousedown', handleClickOutside);
-      return () => document.removeEventListener('mousedown', handleClickOutside);
-    }
-  }, [openFolderMenu]);
+  const closeFolderMenu = useCallback(() => setOpenFolderMenu(null), []);
 
   const toggleFolder = (folderId: string) => {
     setExpandedFolders(prev => {
@@ -207,15 +204,9 @@ export const NotesList: React.FC<NotesListProps> = ({
     });
   };
 
-  const handleFolderClick = (folderId: string, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleFolderClick = (folderId: string) => {
     setSelectedFolderId(folderId);
-    setSelectedNoteId(null); // Clear note selection
     toggleFolder(folderId);
-  };
-
-  const handleRootClick = () => {
-    setSelectedFolderId(null);
   };
 
   const handleRenameFolder = async () => {
@@ -268,9 +259,13 @@ export const NotesList: React.FC<NotesListProps> = ({
     setConfirmFolderDelete({ isOpen: false, folderId: '', folderName: '' });
   };
 
-  // Group notes by folder
-  const notesByFolder = notes.reduce((acc, note) => {
-    const folderId = note.folder_id || 'root';
+  const isFiltering = query.trim() !== '';
+  const visibleNotes = notes.filter(note => matchesFilter(note.title || 'Untitled', query));
+
+  // Group notes by folder; a folder not listed here (another session's) would hide the note, so use root.
+  const listedFolderIds = new Set(folders.map(f => f.id));
+  const notesByFolder = visibleNotes.reduce((acc, note) => {
+    const folderId = note.folder_id && listedFolderIds.has(note.folder_id) ? note.folder_id : 'root';
     if (!acc[folderId]) {
       acc[folderId] = [];
     }
@@ -278,103 +273,73 @@ export const NotesList: React.FC<NotesListProps> = ({
     return acc;
   }, {} as Record<string, Note[]>);
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-20">
-        <div className="text-xs" style={{ color: 'var(--fg-tertiary)' }}>
-          Loading...
-        </div>
-      </div>
-    );
-  }
+  // While filtering, only folders holding a match are shown, opened.
+  const visibleFolders = isFiltering ? folders.filter(f => (notesByFolder[f.id] || []).length > 0) : folders;
+
+  const renderNote = (note: Note, depth: number): React.ReactNode => (
+    <SidebarRow
+      key={note.id}
+      title={note.title || 'Untitled'}
+      depth={depth}
+      selected={activeNoteId === note.id}
+      onClick={() => handleNoteClick(note.id, note.title)}
+      actions={
+        <SidebarRowAction
+          label={`Actions for ${note.title || 'Untitled'}`}
+          menuOpen={openNoteMenu?.note.id === note.id}
+          onClick={(e) =>
+            setOpenNoteMenu(
+              openNoteMenu?.note.id === note.id ? null : { note, anchor: e.currentTarget as HTMLElement }
+            )
+          }
+        >
+          <Ellipsis size={13} strokeWidth={1.75} />
+        </SidebarRowAction>
+      }
+    />
+  );
 
   return (
-    <div className="flex flex-col h-full">
-      {/* Header */}
-      <div className="flex items-center justify-start px-2 py-1">
-        {/* <div className="flex items-center">          
-          <span className="text-xs font-medium" style={{ color: 'var(--fg-primary)' }}>Papers</span>
-        </div> */}
-
-        <div className="flex items-center gap-0.5">
-          <Tooltip content="New Note" placement="bottom">
-            <button
-              onClick={() => {
-                // Dispatch create note event with folder context
-                window.dispatchEvent(new CustomEvent('workspace:create-note', {
-                  detail: { folderId: selectedFolderId }
-                }));
-              }}
-              className="p-1 rounded hover:bg-[var(--bg-active)] transition-colors"
-            >
-              <Plus size={14} style={{ color: 'var(--fg-secondary)' }} />
-            </button>
-          </Tooltip>
-
-          <Tooltip content="New Folder" placement="bottom">
-            <button
-              onClick={() => setIsCreatingFolder(true)}
-              className="p-1 rounded hover:bg-[var(--bg-active)] transition-colors"
-            >
-              <FolderPlus size={14} style={{ color: 'var(--fg-secondary)' }} />
-            </button>
-          </Tooltip>
-
-          <Tooltip content="Sort" placement="bottom">
-            <button
-              className="p-1 rounded hover:bg-[var(--bg-active)] transition-colors"
-              disabled
-            >
-              <ArrowUpDown size={14} style={{ color: 'var(--fg-secondary)' }} />
-            </button>
-          </Tooltip>
-          <Tooltip content={isCollapsed ? "Expand" : "Collapse"} placement="right">
-            <button
-              onClick={() => {
-                const newCollapsedState = !isCollapsed;
-                setIsCollapsed(newCollapsedState);
-                // When collapsing, also collapse all folders
-                if (newCollapsedState) {
-                  setExpandedFolders(new Set());
-                } else {
-                  // When expanding, expand all folders
-                  setExpandedFolders(new Set(folders.map(f => f.id)));
-                }
-              }}
-              className="p-1 rounded hover:bg-[var(--bg-active)] transition-colors"
-            >
-              {isCollapsed ? (
-                <ChevronDown size={14} style={{ color: 'var(--fg-secondary)' }} />
-              ) : (
-                <ChevronUp size={14} style={{ color: 'var(--fg-secondary)' }} />
-              )}
-            </button>
-          </Tooltip>
-        </div>
-      </div>
+    <div>
+      <SidebarGroupHeader title="Notes" count={visibleNotes.length} collapsed={isCollapsed} onToggle={toggleCollapsed}>
+        <HeaderAction
+          icon={FolderPlus}
+          label="New folder"
+          onClick={() => {
+            expand();
+            setIsCreatingFolder(true);
+          }}
+        />
+        <HeaderAction
+          icon={Plus}
+          label="New note"
+          onClick={() => {
+            // Dispatch create note event with folder context
+            window.dispatchEvent(new CustomEvent('workspace:create-note', {
+              detail: { folderId: selectedFolderId }
+            }));
+          }}
+        />
+      </SidebarGroupHeader>
 
       {/* Notes and Folders list */}
       {!isCollapsed && (
-        <div
-          className="flex-1 overflow-y-auto"
-          onClick={() => setSelectedFolderId(null)}
-        >
-          {notes.length === 0 && folders.length === 0 && !isCreatingFolder ? (
-            <div className="flex flex-col items-center justify-center h-24 text-center px-2">
-              <FileText size={20} style={{ color: 'var(--fg-tertiary)', marginBottom: '4px' }} />
-              <p className="text-xs" style={{ color: 'var(--fg-tertiary)' }}>
-                No notes yet
-              </p>
-            </div>
+        <div onClick={() => setSelectedFolderId(null)}>
+          {isLoading ? (
+            <GroupMessage text="Loading…" />
+          ) : notes.length === 0 && folders.length === 0 && !isCreatingFolder ? (
+            <GroupMessage text="No notes yet" />
+          ) : isFiltering && visibleNotes.length === 0 ? (
+            <GroupMessage text="No matches" />
           ) : (
             <div
-              className="px-1.5 py-1"
+              className="py-1"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Inline folder creation input */}
               {isCreatingFolder && (
-                <div className="px-2 py-1.5 mx-1 rounded flex items-center gap-1.5" style={{ backgroundColor: 'var(--bg-tertiary)' }}>
-                  <FolderIcon size={14} style={{ color: 'var(--fg-tertiary)' }} />
+                <div className={INLINE_INPUT_ROW_CLASS} style={{ backgroundColor: 'var(--bg-tertiary)' }}>
+                  <FolderIcon size={14} className="shrink-0" style={{ color: 'var(--fg-tertiary)' }} />
                   <input
                     ref={folderInputRef}
                     type="text"
@@ -384,33 +349,29 @@ export const NotesList: React.FC<NotesListProps> = ({
                       if (e.key === 'Enter') {
                         handleCreateFolder();
                       } else if (e.key === 'Escape') {
+                        e.preventDefault();
                         handleCancelCreateFolder();
                       }
                     }}
                     onBlur={handleCreateFolder}
                     placeholder="Folder name"
-                    className="flex-1 bg-transparent outline-none text-xs"
-                    style={{
-                      color: 'var(--fg-primary)',
-                      border: 'none',
-                      padding: 0,
-                    }}
+                    aria-label="Folder name"
+                    className="min-w-0 flex-1 bg-transparent outline-none text-[13px]"
+                    style={{ color: 'var(--fg-primary)', border: 'none', padding: 0 }}
                   />
                 </div>
               )}
 
               {/* Render folders */}
-              {folders.map((folder) => {
-                const isExpanded = expandedFolders.has(folder.id);
+              {visibleFolders.map((folder) => {
+                const isExpanded = isFiltering || expandedFolders.has(folder.id);
                 const folderNotes = notesByFolder[folder.id] || [];
 
                 return (
                   <div key={folder.id}>
-                    {/* Folder header */}
                     {renamingFolderId === folder.id ? (
-                      // Rename input
-                      <div className="px-2 py-1.5 mx-1 rounded flex items-center gap-1.5" style={{ backgroundColor: 'var(--bg-tertiary)' }}>
-                        <FolderIcon size={14} style={{ color: 'var(--fg-tertiary)' }} />
+                      <div className={INLINE_INPUT_ROW_CLASS} style={{ backgroundColor: 'var(--bg-tertiary)' }}>
+                        <FolderIcon size={14} className="shrink-0" style={{ color: 'var(--fg-tertiary)' }} />
                         <input
                           ref={renameFolderInputRef}
                           type="text"
@@ -420,226 +381,86 @@ export const NotesList: React.FC<NotesListProps> = ({
                             if (e.key === 'Enter') {
                               handleRenameFolder();
                             } else if (e.key === 'Escape') {
+                              e.preventDefault();
                               setRenamingFolderId(null);
                               setRenameFolderName('');
                               setOriginalFolderName('');
                             }
                           }}
                           onBlur={handleRenameFolder}
-                          className="flex-1 bg-transparent outline-none text-xs"
-                          style={{
-                            color: 'var(--fg-primary)',
-                            border: 'none',
-                            padding: 0,
-                          }}
+                          aria-label="Folder name"
+                          className="min-w-0 flex-1 bg-transparent outline-none text-[13px]"
+                          style={{ color: 'var(--fg-primary)', border: 'none', padding: 0 }}
                         />
                       </div>
                     ) : (
-                      // Normal folder display
-                      <div
-                        onClick={(e) => handleFolderClick(folder.id, e)}
-                        className={`group px-2 py-1.5 mx-1 cursor-pointer rounded flex items-center gap-1.5 ${!isInitialLoad ? 'transition-colors' : ''}`}
-                        style={{
-                          backgroundColor: selectedFolderId === folder.id ? 'var(--bg-active)' : 'transparent',
-                        }}
-                        onMouseEnter={(e) => {
-                          if (selectedFolderId !== folder.id) {
-                            e.currentTarget.style.backgroundColor = 'var(--bg-tertiary)';
-                          }
-                        }}
-                        onMouseLeave={(e) => {
-                          if (selectedFolderId !== folder.id) {
-                            e.currentTarget.style.backgroundColor = 'transparent';
-                          }
-                        }}
-                      >
-                        <ChevronRight
-                          size={14}
-                          style={{
-                            color: 'var(--fg-tertiary)',
-                            transform: isExpanded ? 'rotate(90deg)' : 'none',
-                            transition: 'transform 0.2s',
-                          }}
-                        />
-                        {isExpanded ? (
-                          <FolderOpen size={14} style={{ color: selectedFolderId === folder.id ? 'var(--accent)' : 'var(--accent)' }} />
-                        ) : (
-                          <FolderIcon size={14} style={{ color: selectedFolderId === folder.id ? 'var(--accent)' : 'var(--fg-tertiary)' }} />
-                        )}
-                        <span className="text-xs flex-1" style={{ color: selectedFolderId === folder.id ? 'var(--accent)' : 'var(--fg-primary)' }}>
-                          {folder.name}
-                        </span>
-                        <span className="text-xs" style={{ color: 'var(--fg-tertiary)' }}>
-                          {folderNotes.length}
-                        </span>
-
-                        {/* Folder options menu */}
-                        <div className="relative" ref={openFolderMenu === folder.id ? folderMenuRef : null}>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setOpenFolderMenu(openFolderMenu === folder.id ? null : folder.id);
-                            }}
-                            className="p-1 rounded opacity-0 group-hover:opacity-100 hover:bg-[var(--bg-tertiary)] transition-opacity"
-                          >
-                            <MoreVertical size={12} style={{ color: 'var(--fg-tertiary)' }} />
-                          </button>
-
-                          {/* Dropdown menu */}
-                          {openFolderMenu === folder.id && (
-                            <div
-                              className="absolute right-0 top-full mt-1 py-1 rounded shadow-lg z-50"
-                              style={{
-                                backgroundColor: 'var(--bg-secondary)',
-                                border: '1px solid var(--border)',
-                                minWidth: '120px',
+                      <SidebarRow
+                        icon={isExpanded ? FolderOpen : FolderIcon}
+                        title={folder.name}
+                        expanded={isExpanded}
+                        selected={selectedFolderId === folder.id}
+                        onClick={() => handleFolderClick(folder.id)}
+                        meta={folderNotes.length}
+                        actions={
+                          <>
+                            <SidebarRowAction
+                              label="Folder options"
+                              menuOpen={openFolderMenu?.folderId === folder.id}
+                              onClick={(e) => {
+                                const anchor = e.currentTarget as HTMLElement;
+                                setOpenFolderMenu(
+                                  openFolderMenu?.folderId === folder.id ? null : { folderId: folder.id, anchor }
+                                );
                               }}
-                              onClick={(e) => e.stopPropagation()}
                             >
-                              <button
-                                onClick={() => {
-                                  setRenamingFolderId(folder.id);
-                                  setRenameFolderName(folder.name);
-                                  setOriginalFolderName(folder.name);
-                                  setOpenFolderMenu(null);
-                                }}
-                                className="w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2"
-                                style={{ color: 'var(--fg-primary)' }}
-                              >
-                                <Edit2 size={12} />
-                                Rename
-                              </button>
-                              <button
-                                onClick={() => {
-                                  setConfirmFolderDelete({ isOpen: true, folderId: folder.id, folderName: folder.name });
-                                  setOpenFolderMenu(null);
-                                }}
-                                className="w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2"
-                                style={{ color: 'var(--fg-error)' }}
-                              >
-                                <Trash2 size={12} />
-                                Delete
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      </div>
+                              <Ellipsis size={13} strokeWidth={1.75} />
+                            </SidebarRowAction>
+
+                            {openFolderMenu?.folderId === folder.id && (
+                              <AnchoredMenu anchor={openFolderMenu.anchor} onClose={closeFolderMenu}>
+                                <button
+                                  role="menuitem"
+                                  onClick={() => {
+                                    setRenamingFolderId(folder.id);
+                                    setRenameFolderName(folder.name);
+                                    setOriginalFolderName(folder.name);
+                                    setOpenFolderMenu(null);
+                                  }}
+                                  className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 ${FOCUS_RING_CLASS}`}
+                                  style={{ color: 'var(--fg-primary)' }}
+                                >
+                                  <Pencil size={12} strokeWidth={1.75} />
+                                  Rename
+                                </button>
+                                <button
+                                  role="menuitem"
+                                  onClick={() => {
+                                    setConfirmFolderDelete({ isOpen: true, folderId: folder.id, folderName: folder.name });
+                                    setOpenFolderMenu(null);
+                                  }}
+                                  className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 ${FOCUS_RING_CLASS}`}
+                                  style={{ color: 'var(--danger)' }}
+                                >
+                                  <Trash size={12} strokeWidth={1.75} />
+                                  Delete
+                                </button>
+                              </AnchoredMenu>
+                            )}
+                          </>
+                        }
+                      />
                     )}
 
                     {/* Folder notes (when expanded) */}
-                    {isExpanded && folderNotes.map((note) => (
-                      <div
-                        key={note.id}
-                        onClick={() => handleNoteClick(note.id, note.title)}
-                        className={`group px-2 py-1.5 ml-7 mr-1 cursor-pointer rounded flex items-center justify-between gap-1.5 ${!isInitialLoad ? 'transition-colors' : ''}`}
-                        style={{
-                          backgroundColor: selectedNoteId === note.id ? 'var(--bg-active)' : 'transparent',
-                        }}
-                        onMouseEnter={(e) => {
-                          if (selectedNoteId !== note.id) {
-                            e.currentTarget.style.backgroundColor = 'var(--bg-tertiary)';
-                          }
-                        }}
-                        onMouseLeave={(e) => {
-                          if (selectedNoteId !== note.id) {
-                            e.currentTarget.style.backgroundColor = 'transparent';
-                          }
-                        }}
-                      >
-                        <div className="flex items-center gap-2 flex-1 min-w-0">
-                          <FileText
-                            size={14}
-                            style={{
-                              color: selectedNoteId === note.id ? 'var(--accent)' : 'var(--fg-tertiary)',
-                              flexShrink: 0
-                            }}
-                          />
-                          <NoteTooltip title={`${note.title || 'Untitled'}.md`}>
-                            <div style={{ maxWidth: '150px', minWidth: 0, flex: 1 }}>
-                              <span
-                                className="text-xs truncate block"
-                                style={{
-                                  color: selectedNoteId === note.id ? 'var(--accent)' : 'var(--fg-primary)',
-                                }}
-                              >
-                                {note.title || 'Untitled'}.md
-                              </span>
-                            </div>
-                          </NoteTooltip>
-                        </div>
-
-                        <button
-                          onClick={(e) => handleDeleteNote(e, note.id, note.title)}
-                          className="p-1 rounded opacity-0 group-hover:opacity-100 hover:bg-[var(--bg-tertiary)] transition-opacity"
-                          title="Delete note"
-                        >
-                          <Trash2 size={14} style={{ color: 'var(--fg-tertiary)' }} />
-                        </button>
-                      </div>
-                    ))}
+                    {isExpanded && folderNotes.map((note) => renderNote(note, 1))}
                   </div>
                 );
               })}
 
               {/* Root notes (notes without folder) */}
               {(notesByFolder['root'] || []).length > 0 && (
-                <div
-                  onClick={() => setSelectedFolderId(null)}
-                  className="mt-1"
-                >
-                  {(notesByFolder['root'] || []).map((note) => (
-                    <div
-                      key={note.id}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleNoteClick(note.id, note.title);
-                      }}
-                      className={`group px-2 py-1.5 mx-1 cursor-pointer rounded flex items-center justify-between gap-1.5 ${!isInitialLoad ? 'transition-colors' : ''}`}
-                      style={{
-                        backgroundColor: selectedNoteId === note.id ? 'var(--bg-active)' : 'transparent',
-                      }}
-                  onMouseEnter={(e) => {
-                    if (selectedNoteId !== note.id) {
-                      e.currentTarget.style.backgroundColor = 'var(--bg-tertiary)';
-                    }
-                  }}
-                  onMouseLeave={(e) => {
-                    if (selectedNoteId !== note.id) {
-                      e.currentTarget.style.backgroundColor = 'transparent';
-                    }
-                  }}
-                >
-                  <div className="flex items-center gap-2 flex-1 min-w-0">
-                    <FileText
-                      size={14}
-                      style={{
-                        color: selectedNoteId === note.id ? 'var(--accent)' : 'var(--fg-tertiary)',
-                        flexShrink: 0
-                      }}
-                    />
-                    <NoteTooltip title={`${note.title || 'Untitled'}.md`}>
-                      <div style={{ maxWidth: '180px', minWidth: 0, flex: 1 }}>
-                        <span
-                          className="text-xs truncate block"
-                          style={{
-                            color: selectedNoteId === note.id ? 'var(--accent)' : 'var(--fg-primary)',
-                          }}
-                        >
-                          {note.title || 'Untitled'}.md
-                        </span>
-                      </div>
-                    </NoteTooltip>
-                  </div>
-
-                  <button
-                    onClick={(e) => handleDeleteNote(e, note.id, note.title)}
-                    className="p-1 rounded opacity-0 group-hover:opacity-100 hover:bg-[var(--bg-tertiary)] transition-opacity"
-                    title="Delete note"
-                  >
-                    <Trash2 size={14} style={{ color: 'var(--fg-tertiary)' }} />
-                  </button>
-                </div>
-              ))}
+                <div className="mt-1">
+                  {(notesByFolder['root'] || []).map((note) => renderNote(note, 0))}
                 </div>
               )}
             </div>
@@ -647,10 +468,44 @@ export const NotesList: React.FC<NotesListProps> = ({
         </div>
       )}
 
+      {openNoteMenu && (
+        <AnchoredMenu anchor={openNoteMenu.anchor} onClose={() => setOpenNoteMenu(null)}>
+          <button
+            type="button"
+            role="menuitem"
+            autoFocus
+            onClick={() => {
+              const target = openNoteMenu.note;
+              setOpenNoteMenu(null);
+              handleNoteClick(target.id, target.title);
+            }}
+            className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
+            style={{ color: 'var(--fg-primary)' }}
+          >
+            <FilePenLine size={12} strokeWidth={1.75} />
+            <span>Open</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              const target = openNoteMenu.note;
+              setOpenNoteMenu(null);
+              handleDeleteNote(target.id, target.title || 'Untitled');
+            }}
+            className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
+            style={{ color: 'var(--danger)' }}
+          >
+            <Trash size={12} strokeWidth={1.75} />
+            <span>Delete note</span>
+          </button>
+        </AnchoredMenu>
+      )}
+
       {/* Confirm Delete Note Dialog */}
       <ConfirmDialog
         isOpen={confirmDialog.isOpen}
-        title="Delete Note"
+        title="Delete note"
         message={`Are you sure you want to delete "${confirmDialog.noteTitle}"? This action cannot be undone.`}
         confirmLabel="Delete"
         cancelLabel="Cancel"
@@ -662,7 +517,7 @@ export const NotesList: React.FC<NotesListProps> = ({
       {/* Confirm Delete Folder Dialog */}
       <ConfirmDialog
         isOpen={confirmFolderDelete.isOpen}
-        title="Delete Folder"
+        title="Delete folder"
         message={`Are you sure you want to delete "${confirmFolderDelete.folderName}"? All notes in this folder will be moved to root. This action cannot be undone.`}
         confirmLabel="Delete"
         cancelLabel="Cancel"
@@ -672,35 +527,6 @@ export const NotesList: React.FC<NotesListProps> = ({
       />
     </div>
   );
-};
-
-// Tooltip component that only shows when text is truncated
-const NoteTooltip: React.FC<{ title: string; children: React.ReactElement; }> = ({ title, children }) => {
-  const [isTruncated, setIsTruncated] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const checkTruncation = () => {
-      if (containerRef.current) {
-        const span = containerRef.current.querySelector('span');
-        if (span) {
-          setIsTruncated(span.scrollWidth > span.clientWidth);
-        }
-      }
-    };
-
-    checkTruncation();
-    window.addEventListener('resize', checkTruncation);
-    return () => window.removeEventListener('resize', checkTruncation);
-  }, [title]);
-
-  const wrapper = <div ref={containerRef} style={{ display: 'contents' }}>{children}</div>;
-
-  if (isTruncated) {
-    return <Tooltip content={title} placement="right">{wrapper}</Tooltip>;
-  }
-
-  return wrapper;
 };
 
 export default NotesList;

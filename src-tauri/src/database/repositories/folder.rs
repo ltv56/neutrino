@@ -1,7 +1,7 @@
 use super::{DbResult, DatabaseError};
 use super::super::models::*;
 use chrono::{DateTime, Utc};
-use sqlx::SqlitePool;
+use sqlx::{FromRow, SqlitePool};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -19,6 +19,7 @@ impl FolderRepository {
         &self,
         name: String,
         parent_folder_id: Option<Uuid>,
+        session_id: Option<Uuid>,
     ) -> DbResult<Folder> {
         let folder_id = Uuid::new_v4();
         let now = Utc::now();
@@ -26,18 +27,18 @@ impl FolderRepository {
 
         let folder_id_str = folder_id.to_string();
         let parent_folder_id_str = parent_folder_id.map(|id| id.to_string());
+        let session_id_str = session_id.map(|id| id.to_string());
 
-        sqlx::query!(
-            r#"
-            INSERT INTO folders (id, name, parent_folder_id, created_at, updated_at)
-            VALUES (?1, ?2, ?3, ?4, ?5)
-            "#,
-            folder_id_str,
-            name,
-            parent_folder_id_str,
-            now_str,
-            now_str
+        sqlx::query(
+            "INSERT INTO folders (id, name, parent_folder_id, session_id, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         )
+        .bind(&folder_id_str)
+        .bind(&name)
+        .bind(&parent_folder_id_str)
+        .bind(&session_id_str)
+        .bind(&now_str)
+        .bind(&now_str)
         .execute(&*self.pool)
         .await?;
 
@@ -45,21 +46,39 @@ impl FolderRepository {
             id: folder_id,
             name,
             parent_folder_id,
+            session_id,
             created_at: now,
             updated_at: now,
         })
     }
 
     pub async fn find_all(&self) -> DbResult<Vec<Folder>> {
-        let rows = sqlx::query_as!(
-            FolderRow,
-            "SELECT id, name, parent_folder_id, created_at, updated_at
-             FROM folders ORDER BY name ASC"
+        let rows: Vec<FolderRow> = sqlx::query_as(
+            "SELECT id, name, parent_folder_id, session_id, created_at, updated_at
+             FROM folders ORDER BY name ASC",
         )
         .fetch_all(&*self.pool)
         .await?;
 
-        let mut folders = Vec::new();
+        let mut folders = Vec::with_capacity(rows.len());
+        for row in rows {
+            folders.push(self.row_to_folder(row)?);
+        }
+
+        Ok(folders)
+    }
+
+    pub async fn find_by_session(&self, session_id: Uuid) -> DbResult<Vec<Folder>> {
+        let session_id_str = session_id.to_string();
+        let rows: Vec<FolderRow> = sqlx::query_as(
+            "SELECT id, name, parent_folder_id, session_id, created_at, updated_at
+             FROM folders WHERE session_id = ? ORDER BY name ASC",
+        )
+        .bind(&session_id_str)
+        .fetch_all(&*self.pool)
+        .await?;
+
+        let mut folders = Vec::with_capacity(rows.len());
         for row in rows {
             folders.push(self.row_to_folder(row)?);
         }
@@ -69,12 +88,11 @@ impl FolderRepository {
 
     pub async fn find_by_id(&self, folder_id: Uuid) -> DbResult<Option<Folder>> {
         let folder_id_str = folder_id.to_string();
-        let row = sqlx::query_as!(
-            FolderRow,
-            "SELECT id, name, parent_folder_id, created_at, updated_at
+        let row: Option<FolderRow> = sqlx::query_as(
+            "SELECT id, name, parent_folder_id, session_id, created_at, updated_at
              FROM folders WHERE id = ?",
-            folder_id_str
         )
+        .bind(&folder_id_str)
         .fetch_optional(&*self.pool)
         .await?;
 
@@ -84,44 +102,24 @@ impl FolderRepository {
         }
     }
 
-    pub async fn find_by_parent(&self, parent_folder_id: Option<Uuid>) -> DbResult<Vec<Folder>> {
-        let parent_folder_id_str = parent_folder_id.map(|id| id.to_string());
-        let rows = sqlx::query_as!(
-            FolderRow,
-            "SELECT id, name, parent_folder_id, created_at, updated_at
-             FROM folders WHERE parent_folder_id IS ? ORDER BY name ASC",
-            parent_folder_id_str
-        )
-        .fetch_all(&*self.pool)
-        .await?;
-
-        let mut folders = Vec::new();
-        for row in rows {
-            folders.push(self.row_to_folder(row)?);
-        }
-
-        Ok(folders)
-    }
-
     pub async fn update(&self, folder_id: Uuid, name: String) -> DbResult<()> {
         let folder_id_str = folder_id.to_string();
         let now_str = Utc::now().to_rfc3339();
 
-        sqlx::query!(
-            "UPDATE folders SET name = ?, updated_at = ? WHERE id = ?",
-            name,
-            now_str,
-            folder_id_str
-        )
-        .execute(&*self.pool)
-        .await?;
+        sqlx::query("UPDATE folders SET name = ?, updated_at = ? WHERE id = ?")
+            .bind(&name)
+            .bind(&now_str)
+            .bind(&folder_id_str)
+            .execute(&*self.pool)
+            .await?;
 
         Ok(())
     }
 
     pub async fn delete(&self, folder_id: Uuid) -> DbResult<bool> {
         let folder_id_str = folder_id.to_string();
-        let result = sqlx::query!("DELETE FROM folders WHERE id = ?", folder_id_str)
+        let result = sqlx::query("DELETE FROM folders WHERE id = ?")
+            .bind(&folder_id_str)
             .execute(&*self.pool)
             .await?;
 
@@ -154,6 +152,14 @@ impl FolderRepository {
                         .map_err(|_| DatabaseError::InvalidUuid { value: s.to_string() })
                 })
                 .transpose()?,
+            session_id: row
+                .session_id
+                .as_ref()
+                .map(|s| {
+                    Uuid::parse_str(s)
+                        .map_err(|_| DatabaseError::InvalidUuid { value: s.to_string() })
+                })
+                .transpose()?,
             created_at: DateTime::parse_from_rfc3339(created_at_str)
                 .map_err(|_| DatabaseError::InvalidDateTime {
                     value: created_at_str.clone(),
@@ -168,11 +174,12 @@ impl FolderRepository {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, FromRow)]
 struct FolderRow {
     pub id: Option<String>,
     pub name: Option<String>,
     pub parent_folder_id: Option<String>,
+    pub session_id: Option<String>,
     pub created_at: Option<String>,
     pub updated_at: Option<String>,
 }

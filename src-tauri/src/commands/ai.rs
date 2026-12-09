@@ -1,13 +1,8 @@
+use std::sync::OnceLock;
+use std::time::Duration;
 use serde::{Deserialize, Serialize};
-
-#[derive(Debug, Serialize, Deserialize)]
-pub struct AIInsights {
-    pub generated_at: String,
-    pub summary: Option<String>,
-    pub struggle_areas: Option<Vec<String>>,
-    pub suggestions: Option<Vec<String>>,
-    pub learning_pattern: Option<String>,
-}
+use crate::services::secrets;
+use crate::core::ai_error::{classify_status, should_try_next_model, AiErrorKind};
 
 #[derive(Debug, Serialize, Deserialize)]
 struct GeminiRequest {
@@ -50,11 +45,34 @@ struct GeminiCandidateContent {
     parts: Vec<GeminiPart>,
 }
 
+const GEMINI_MODELS: [(&str, &str); 3] = [
+    ("gemini-2.5-flash", "Gemini 2.5 Flash"),
+    ("gemini-2.5-flash-lite", "Gemini 2.5 Flash-Lite"),
+    ("gemini-2.0-flash", "Gemini 2.0 Flash"),
+];
+
+struct GeminiError {
+    kind: AiErrorKind,
+    message: String,
+}
+
+fn http_client() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(60))
+            .build()
+            .expect("failed to build http client")
+    })
+}
+
 async fn try_gemini_model(
     api_key: &str,
     model: &str,
     prompt: &str,
-) -> Result<String, String> {
+) -> Result<String, GeminiError> {
+    let other = |message: String| GeminiError { kind: AiErrorKind::Other, message };
     let url = format!(
         "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent",
         model
@@ -71,15 +89,14 @@ async fn try_gemini_model(
         },
     };
 
-    let client = reqwest::Client::new();
-    let response = client
+    let response = http_client()
         .post(&url)
         .header("Content-Type", "application/json")
         .header("x-goog-api-key", api_key)
         .json(&request_body)
         .send()
         .await
-        .map_err(|e| format!("Failed to call Gemini API: {}", e))?;
+        .map_err(|e| other(format!("Failed to call Gemini API: {}", e)))?;
 
     if !response.status().is_success() {
         let status = response.status();
@@ -87,58 +104,84 @@ async fn try_gemini_model(
             .text()
             .await
             .unwrap_or_else(|_| "Unknown error".to_string());
-        return Err(format!("Gemini API error {}: {}", status, error_text));
+        return Err(GeminiError {
+            kind: classify_status(status.as_u16()),
+            message: format!("Gemini API error {}: {}", status, error_text),
+        });
     }
 
     let gemini_response: GeminiResponse = response
         .json()
         .await
-        .map_err(|e| format!("Failed to parse Gemini response: {}", e))?;
+        .map_err(|e| other(format!("Failed to parse Gemini response: {}", e)))?;
 
     let text = gemini_response
-        .candidates
-        .get(0)
-        .and_then(|c| c.content.parts.get(0))
+        .candidates.first()
+        .and_then(|c| c.content.parts.first())
         .map(|p| p.text.clone())
-        .ok_or_else(|| "No response text from Gemini".to_string())?;
+        .ok_or_else(|| other("No response text from Gemini".to_string()))?;
 
     Ok(text)
 }
 
+const GEMINI_KEY_NAME: &str = "gemini-api-key";
+
+// keychain first; the env var stays as a dev fallback
+fn gemini_api_key() -> Result<String, String> {
+    if let Some(key) = secrets::get_secret(GEMINI_KEY_NAME)? {
+        return Ok(key);
+    }
+    std::env::var("GEMINI_API_KEY")
+        .map_err(|_| "No Gemini API key set. Add one in Settings.".to_string())
+}
+
+#[tauri::command]
+pub fn set_gemini_api_key(key: String) -> Result<(), String> {
+    let key = key.trim();
+    if key.is_empty() {
+        return Err("API key is empty".to_string());
+    }
+    secrets::set_secret(GEMINI_KEY_NAME, key)
+}
+
+#[tauri::command]
+pub fn has_gemini_api_key() -> Result<bool, String> {
+    Ok(gemini_api_key().is_ok())
+}
+
+#[tauri::command]
+pub fn delete_gemini_api_key() -> Result<(), String> {
+    secrets::delete_secret(GEMINI_KEY_NAME)
+}
+
 #[tauri::command]
 pub async fn call_gemini_api(prompt: String) -> Result<String, String> {
-    let api_key = std::env::var("GEMINI_API_KEY")
-        .map_err(|_| "GEMINI_API_KEY not found in environment".to_string())?;
-
-    // Fallback models in priority order
-    let models = vec![
-        ("gemini-2.5-flash", "Gemini 2.5 Flash"),
-        ("gemini-2.5-flash-8b", "Gemini 2.5 Flash-Lite"),
-        ("gemini-2.0-flash-exp", "Gemini 2.0 Flash"),
-    ];
+    let api_key = gemini_api_key()?;
 
     let mut last_error = String::new();
 
-    for (model, model_name) in &models {
-        println!("[AI] Trying model: {}", model_name);
+    for (model, model_name) in &GEMINI_MODELS {
+        log::debug!("[AI] Trying model: {}", model_name);
 
         match try_gemini_model(&api_key, model, &prompt).await {
             Ok(response) => {
-                println!("[AI] ✓ Success with {}", model_name);
+                log::info!("[AI] ✓ Success with {}", model_name);
                 return Ok(response);
             }
             Err(e) => {
-                println!("[AI] ✗ {} failed: {}", model_name, e);
-                last_error = format!("{} failed: {}", model_name, e);
-
-                // Check if it's a rate limit error (429) - try next model
-                if e.contains("429") || e.contains("rate limit") || e.contains("quota") {
-                    println!("[AI] Rate limit detected, trying next model...");
-                    continue;
+                log::info!("[AI] ✗ {} failed: {}", model_name, e.message);
+                if !should_try_next_model(e.kind) {
+                    return Err(match e.kind {
+                        AiErrorKind::OutOfCredit => {
+                            "Gemini credits are used up. Top up billing in Google AI Studio.".to_string()
+                        }
+                        _ => format!("Gemini rejected the API key: {}", e.message),
+                    });
                 }
-
-                // For other errors, also try next model
-                continue;
+                if e.kind == AiErrorKind::RateLimited {
+                    log::warn!("[AI] Rate limited, trying next model...");
+                }
+                last_error = format!("{} failed: {}", model_name, e.message);
             }
         }
     }
@@ -150,4 +193,14 @@ pub async fn call_gemini_api(prompt: String) -> Result<String, String> {
 pub async fn test_gemini_connection() -> Result<String, String> {
     let test_prompt = "Respond with exactly: 'Connection successful!'";
     call_gemini_api(test_prompt.to_string()).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn blank_key_is_rejected_without_touching_the_keychain() {
+        assert!(set_gemini_api_key("   ".to_string()).is_err());
+    }
 }

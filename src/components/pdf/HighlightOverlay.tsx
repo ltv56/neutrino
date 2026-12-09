@@ -1,17 +1,41 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { Highlight } from '@/types';
-import { DEFAULT_HIGHLIGHT_COLOR, DEFAULT_HIGHLIGHT_OPACITY } from '@/constants/highlight';
-import { X, Pencil, Link2, FileText } from 'lucide-react';
+import { DEFAULT_HIGHLIGHT_COLOR, displayHighlightColor } from '@/constants/highlight';
+import { anchorRects, scaleRects, type Rect } from '@/lib/highlightGeometry';
+import { anchorLanes, hitsAt, overlapGroups } from '@/lib/anchorLanes';
+import { markerSpot, mergeNearbyMarkers, type MarkerGroup } from '@/lib/commentMarker';
+import { hasComment, isCommentOnly } from '@/lib/comments';
+import type { Pulse } from '@/hooks/useHighlights';
+import { Pencil, Link2, MessageSquare, Ellipsis, Trash } from 'lucide-react';
+import AnchoredMenu from '@/components/layout/sidebar/AnchoredMenu';
+import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 
 interface HighlightOverlayProps {
   highlights: Highlight[];
   canvasWidth: number;
   canvasHeight: number;
   currentScale: number; // Current viewport scale for coordinate conversion
-  toolMode: 'select' | 'highlight'; // Current tool mode affects pointer events
   onHighlightClick?: (highlight: Highlight) => void;
   onHighlightDelete?: (highlight: Highlight) => void;
+  onAnchorActivate?: (highlight: Highlight) => void; // marker or commented text clicked
+  activeId?: string | null; // its comment card is open: draw the anchor stronger
+  anchorPulse?: Pulse; // its card was clicked: flash the anchor
 }
+
+const CANVAS_OFFSET = 16; // canvas is centered with 16px padding in the viewer
+const HIGHLIGHT_OPACITY = 0.38;
+const ACTIVE_HIGHLIGHT_OPACITY = 0.75;
+const TOOLBAR_HEIGHT = 26;
+const MARKER_W = 20;
+const MARKER_H = 18;
+const HOVER_PAD = 3;
+const LEAVE_DELAY_MS = 120;
+
+const pdfRects = (highlight: Highlight): Rect[] => anchorRects(highlight.position_data);
+const FLASH_MS = 700;
+const LANE_GAP = 3;
+const MAX_LANE = 1;
+
 
 /**
  * SVG overlay that renders highlights on top of PDF canvas
@@ -22,48 +46,157 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
   canvasWidth,
   canvasHeight,
   currentScale,
-  toolMode,
   onHighlightClick,
   onHighlightDelete,
+  onAnchorActivate,
+  activeId,
+  anchorPulse,
 }) => {
   const [hoveredHighlight, setHoveredHighlight] = useState<Highlight | null>(null);
-  const hoverTimeoutRef = React.useRef<NodeJS.Timeout | null>(null);
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+  const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hoveredIdRef = useRef<string | null>(null);
+  const menuAnchorRef = useRef<HTMLElement | null>(null);
+  menuAnchorRef.current = menuAnchor;
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [flashId, setFlashId] = useState<string | null>(null);
+  // Highlights with a comment get their Edit/More beside the margin marker, plain ones above the text
+  const [hoverFromMarker, setHoverFromMarker] = useState(false);
+  const latest = useRef({ activeId, onAnchorActivate });
+  latest.current = { activeId, onAnchorActivate };
+
+  useEffect(() => {
+    if (!anchorPulse?.id) return;
+    setFlashId(anchorPulse.id);
+    const timer = setTimeout(() => setFlashId(null), FLASH_MS);
+    return () => clearTimeout(timer);
+  }, [anchorPulse]);
+
+  const setHover = (highlight: Highlight | null) => {
+    hoveredIdRef.current = highlight?.id ?? null;
+    setHoveredHighlight(highlight);
+  };
 
   const handleMouseEnter = (highlight: Highlight) => {
     if (hoverTimeoutRef.current) {
       clearTimeout(hoverTimeoutRef.current);
+      hoverTimeoutRef.current = null;
     }
-    setHoveredHighlight(highlight);
+    if (hoveredIdRef.current !== highlight.id) setHover(highlight);
   };
 
   const handleMouseLeave = () => {
-    if (hoverTimeoutRef.current) {
-      clearTimeout(hoverTimeoutRef.current);
-    }
+    if (menuAnchorRef.current || hoverTimeoutRef.current) return;
     hoverTimeoutRef.current = setTimeout(() => {
-      setHoveredHighlight(null);
-    }, 100);
+      hoverTimeoutRef.current = null;
+      if (!menuAnchorRef.current) setHover(null);
+    }, LEAVE_DELAY_MS);
   };
 
-  React.useEffect(() => {
+  useEffect(() => {
     return () => {
-      if (hoverTimeoutRef.current) {
-        clearTimeout(hoverTimeoutRef.current);
-      }
+      if (hoverTimeoutRef.current) clearTimeout(hoverTimeoutRef.current);
     };
   }, []);
+
+  const scaled = (rects: Rect[]): Rect[] => scaleRects(rects, currentScale);
+
+  // Hover is a plain coordinate test on the page container: no element sits over the text layer,
+  // so text selection and dragging are never intercepted.
+  useEffect(() => {
+    const host = svgRef.current?.parentElement;
+    if (!host) return;
+
+    const textLayer = host.querySelector<HTMLElement>('.textLayer');
+    const shapes = highlights.map((h) => ({ id: h.id, rects: scaled(pdfRects(h)) }));
+    const byId = new Map(highlights.map((h) => [h.id, h]));
+    const pointOf = (e: MouseEvent) => {
+      const box = host.getBoundingClientRect();
+      return { x: e.clientX - box.left - CANVAS_OFFSET, y: e.clientY - box.top };
+    };
+
+    const onMove = (e: MouseEvent) => {
+      if (e.buttons !== 0 || menuAnchorRef.current) return;
+      if ((e.target as Element).closest('[role="toolbar"],[role="menu"]')) return;
+      const ids = hitsAt(pointOf(e), shapes, HOVER_PAD);
+      const hit = ids.length ? byId.get(ids[0]) : undefined;
+      if (textLayer) textLayer.style.cursor = ids.some((id) => hasComment(byId.get(id)!)) ? 'pointer' : '';
+      if (hit) {
+        setHoverFromMarker(false);
+        handleMouseEnter(hit);
+      } else if (hoveredIdRef.current) handleMouseLeave();
+    };
+    // Overlapping comments: a click picks the most specific one, the next click on the same spot the wider one
+    const onClick = (e: MouseEvent) => {
+      if ((e.target as Element).closest('[role="toolbar"],[role="menu"],[data-comment-card]')) return;
+      const selection = window.getSelection();
+      if (selection && !selection.isCollapsed) return;
+      const ids = hitsAt(pointOf(e), shapes.filter((s) => hasComment(byId.get(s.id)!)), HOVER_PAD);
+      if (ids.length === 0) return;
+      const at = ids.indexOf(latest.current.activeId ?? '');
+      latest.current.onAnchorActivate?.(byId.get(ids[(at + 1) % ids.length])!);
+    };
+    const onDown = (e: MouseEvent) => {
+      if ((e.target as Element).closest('[role="toolbar"],[role="menu"]')) return;
+      if (hoverTimeoutRef.current) {
+        clearTimeout(hoverTimeoutRef.current);
+        hoverTimeoutRef.current = null;
+      }
+      setMenuAnchor(null);
+      setHover(null);
+    };
+
+    host.addEventListener('mousemove', onMove);
+    host.addEventListener('mousedown', onDown);
+    host.addEventListener('click', onClick);
+    host.addEventListener('mouseleave', handleMouseLeave);
+    return () => {
+      if (textLayer) textLayer.style.cursor = '';
+      host.removeEventListener('click', onClick);
+      host.removeEventListener('mousemove', onMove);
+      host.removeEventListener('mousedown', onDown);
+      host.removeEventListener('mouseleave', handleMouseLeave);
+    };
+    // handlers only touch refs and setState, so they stay stable between renders
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [highlights, currentScale]);
 
   if (highlights.length === 0) {
     return null;
   }
 
+  const lanes = anchorLanes(
+    highlights
+      .filter(isCommentOnly)
+      .sort((a, b) => a.created_at.localeCompare(b.created_at))
+      .map((h) => ({ id: h.id, rects: scaled(pdfRects(h)) }))
+  );
+
+  // One margin marker per cluster of overlapping comments, placed by its first member
+  const byId = new Map(highlights.map((h) => [h.id, h]));
+  const commentShapes = highlights
+    .filter(hasComment)
+    .sort((x, y) => x.created_at.localeCompare(y.created_at))
+    .map((h) => ({ id: h.id, rects: scaled(pdfRects(h)) }));
+  const shapeById = new Map(commentShapes.map((sh) => [sh.id, sh]));
+  const markers = mergeNearbyMarkers(
+    overlapGroups(commentShapes).map((ids): MarkerGroup => {
+      const spot = markerSpot(shapeById.get(ids[0])!.rects, canvasWidth);
+      return { ids, side: spot.side, y: spot.y };
+    }),
+    MARKER_H + 4
+  );
+  const markerCx = (side: MarkerGroup['side']): number =>
+    side === 'left' ? MARKER_W / 2 + 6 : canvasWidth - MARKER_W / 2 - 6;
+
   return (
     <>
       <svg
+        ref={svgRef}
         style={{
           position: 'absolute',
           top: 0,
-          left: '16px',
+          left: `${CANVAS_OFFSET}px`,
           width: canvasWidth,
           height: canvasHeight,
           pointerEvents: 'none',
@@ -72,241 +205,96 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
         viewBox={`0 0 ${canvasWidth} ${canvasHeight}`}
         xmlns="http://www.w3.org/2000/svg"
       >
-        <defs>
-          {/* Shadow filter for delete button */}
-          <filter id="delete-shadow" x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur in="SourceAlpha" stdDeviation="2" />
-            <feOffset dx="0" dy="1" result="offsetblur" />
-            <feComponentTransfer>
-              <feFuncA type="linear" slope="0.4" />
-            </feComponentTransfer>
-            <feMerge>
-              <feMergeNode />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-
-          {/* Shadow filter for edit button */}
-          <filter id="edit-shadow" x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur in="SourceAlpha" stdDeviation="2" />
-            <feOffset dx="0" dy="1" result="offsetblur" />
-            <feComponentTransfer>
-              <feFuncA type="linear" slope="0.4" />
-            </feComponentTransfer>
-            <feMerge>
-              <feMergeNode />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
-
         {highlights.map((highlight) => {
-          const pdfPos = highlight.position_data;
-          const color = highlight.metadata?.color || DEFAULT_HIGHLIGHT_COLOR;
-          const hasNote = Boolean(highlight.note);
-          const hasLinkedNote = Boolean(highlight.linked_note_id);
-
-          // Support both single rect (old) and multi-rect (new) formats
-          const rects = pdfPos.rects || [{ x: pdfPos.x!, y: pdfPos.y!, width: pdfPos.width!, height: pdfPos.height! }];
-
-          // Convert to canvas coordinates
-          const canvasRects = rects.map(r => ({
-            x: r.x * currentScale,
-            y: r.y * currentScale,
-            width: r.width * currentScale,
-            height: r.height * currentScale,
-          }));
-
-          // Use first and last rect for icon positioning (not bounding box)
-          const firstRect = canvasRects[0];
-          const lastRect = canvasRects[canvasRects.length - 1];
-
-          // Calculate bounding box for hover detection area
-          const minX = Math.min(...canvasRects.map(r => r.x));
-          const minY = Math.min(...canvasRects.map(r => r.y));
-          const maxX = Math.max(...canvasRects.map(r => r.x + r.width));
-          const maxY = Math.max(...canvasRects.map(r => r.y + r.height));
+          const commentOnly = isCommentOnly(highlight);
+          const lane = Math.min(lanes.get(highlight.id) ?? 0, MAX_LANE);
+          const flashing = highlight.id === flashId;
+          const color = displayHighlightColor(highlight.metadata?.color || DEFAULT_HIGHLIGHT_COLOR);
+          const canvasRects = scaled(pdfRects(highlight));
 
           return (
             <g key={highlight.id}>
-              {/* Render multiple rectangles for accurate highlighting */}
-              {canvasRects.map((rect, idx) => (
-                <rect
-                  key={`${highlight.id}-${idx}`}
-                  x={rect.x}
-                  y={rect.y}
-                  width={rect.width}
-                  height={rect.height}
-                  fill={color}
-                  opacity={0.6}
-                  style={{
-                    pointerEvents: toolMode === 'select' ? 'none' : 'auto',
-                    cursor: toolMode === 'select' ? 'default' : 'pointer',
-                    mixBlendMode: 'multiply',
-                  }}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onHighlightClick?.(highlight);
-                  }}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    onHighlightDelete?.(highlight);
-                  }}
-                />
-              ))}
-
-              {/* Invisible hover detection area - includes highlight + button area */}
-              {toolMode === 'select' && (
-                <rect
-                  x={minX - 4}
-                  y={minY - 4}
-                  width={(maxX - minX) + 60}
-                  height={(maxY - minY) + 8}
-                  fill="transparent"
-                  stroke="transparent"
-                  style={{
-                    pointerEvents: 'auto',
-                    cursor: 'default',
-                  }}
-                  onMouseEnter={() => handleMouseEnter(highlight)}
-                  onMouseLeave={handleMouseLeave}
-                />
-              )}
-
-              {/* Hover events for highlight mode */}
-              {toolMode === 'highlight' && (
-                <rect
-                  x={minX}
-                  y={minY}
-                  width={(maxX - minX) + 60}
-                  height={maxY - minY}
-                  fill="transparent"
-                  style={{
-                    pointerEvents: 'auto',
-                  }}
-                  onMouseEnter={() => handleMouseEnter(highlight)}
-                  onMouseLeave={handleMouseLeave}
-                />
-              )}
-
-              {/* Action buttons - positioned at maxX (rightmost edge), vertically at last rect */}
-              {hoveredHighlight?.id === highlight.id && (
-                <g
-                  onMouseEnter={() => handleMouseEnter(highlight)}
-                  onMouseLeave={handleMouseLeave}
-                >
-                  {/* Invisible hover area for buttons */}
+              {/* Opacity on the group: one highlight never darkens against itself */}
+              <g
+                opacity={flashing ? 1 : highlight.id === activeId ? ACTIVE_HIGHLIGHT_OPACITY : HIGHLIGHT_OPACITY}
+                style={{ mixBlendMode: 'multiply', transition: 'opacity 150ms' }}
+              >
+                {canvasRects.map((rect, idx) => (
                   <rect
-                    x={maxX}
-                    y={lastRect.y + lastRect.height / 2 - 35}
-                    width="30"
-                    height="70"
-                    fill="transparent"
-                    style={{ pointerEvents: 'auto' }}
+                    key={`${highlight.id}-${idx}`}
+                    x={rect.x}
+                    y={rect.y}
+                    width={rect.width}
+                    height={rect.height}
+                    rx={2}
+                    fill={commentOnly ? 'transparent' : color}
                   />
+                ))}
+              </g>
 
-                  {/* Delete button (at rightmost edge) */}
-                  <g filter="url(#delete-shadow)">
-                    <circle
-                      cx={maxX + 8}
-                      cy={lastRect.y + lastRect.height / 2}
-                      r="10"
-                      fill="#dc2626"
-                      style={{ cursor: 'pointer', pointerEvents: 'auto' }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onHighlightDelete?.(highlight);
-                      }}
-                    />
-                  </g>
-                  <foreignObject
-                    x={maxX + 8 - 7}
-                    y={lastRect.y + lastRect.height / 2 - 7}
-                    width="14"
-                    height="14"
-                    style={{ pointerEvents: 'none' }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%' }}>
-                      <X size={12} color="white" strokeWidth={2.5} />
-                    </div>
-                  </foreignObject>
-
-                  {/* Edit button (at rightmost edge, above delete) */}
-                  <g filter="url(#edit-shadow)">
-                    <circle
-                      cx={maxX + 8}
-                      cy={lastRect.y + lastRect.height / 2 - 24}
-                      r="10"
-                      fill="#15803d"
-                      style={{ cursor: 'pointer', pointerEvents: 'auto' }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onHighlightClick?.(highlight);
-                      }}
-                    />
-                  </g>
-                  <foreignObject
-                    x={maxX + 8 - 6}
-                    y={lastRect.y + lastRect.height / 2 - 24 - 6}
-                    width="12"
-                    height="12"
-                    style={{ pointerEvents: 'none' }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%' }}>
-                      <Pencil size={11} color="white" strokeWidth={2.5} />
-                    </div>
-                  </foreignObject>
-                </g>
-              )}
-
-              {/* Linked note indicator icon (top-left of first rect) */}
-              {hasLinkedNote && (
-                <g>
-                  <circle
-                    cx={firstRect.x + 6}
-                    cy={firstRect.y + 6}
-                    r="5"
-                    fill="var(--accent)"
-                    stroke="white"
-                    strokeWidth="1.2"
+              {commentOnly &&
+                canvasRects.map((rect, idx) => (
+                  <line
+                    key={`${highlight.id}-ul-${idx}`}
+                    x1={rect.x}
+                    x2={rect.x + rect.width}
+                    y1={rect.y + rect.height + lane * LANE_GAP}
+                    y2={rect.y + rect.height + lane * LANE_GAP}
+                    stroke="var(--info)"
+                    strokeWidth={flashing ? 3.5 : highlight.id === activeId ? 2.5 : 1.5}
+                    strokeDasharray={highlight.id === activeId ? undefined : '2 3'}
                   />
-                  <foreignObject
-                    x={firstRect.x + 6 - 4}
-                    y={firstRect.y + 6 - 4}
-                    width="8"
-                    height="8"
-                    style={{ pointerEvents: 'none' }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%' }}>
-                      <Link2 size={7} color="white" strokeWidth={2.5} />
-                    </div>
-                  </foreignObject>
-                </g>
-              )}
+                ))}
+            </g>
+          );
+        })}
 
-              {/* Note indicator icon (top-right of first rect) */}
-              {hasNote && (
-                <g>
-                  <circle
-                    cx={firstRect.x + firstRect.width - 6}
-                    cy={firstRect.y + 6}
-                    r="5"
-                    fill="var(--bg-secondary)"
-                    stroke="var(--accent)"
-                    strokeWidth="1.2"
-                  />
-                  <foreignObject
-                    x={firstRect.x + firstRect.width - 6 - 4}
-                    y={firstRect.y + 6 - 4}
-                    width="8"
-                    height="8"
-                    style={{ pointerEvents: 'none' }}
+        {markers.map(({ ids, side, y: cy }) => {
+          const members = ids.map((id) => byId.get(id)!);
+          const cx = markerCx(side);
+          const activeAt = ids.indexOf(activeId ?? '');
+          const isActive = activeAt !== -1;
+          const next = byId.get(ids[(activeAt + 1) % ids.length])!;
+          const linkOnly = members.length === 1 && !members[0].note && !isCommentOnly(members[0]);
+          const Icon = linkOnly ? Link2 : MessageSquare;
+          return (
+            <g key={ids.join('-')} opacity={isActive ? 1 : 0.85}>
+              <rect
+                x={cx - MARKER_W / 2}
+                y={cy - MARKER_H / 2}
+                width={MARKER_W}
+                height={MARKER_H}
+                rx={6}
+                fill="var(--info)"
+                stroke={isActive ? 'var(--info-text)' : 'none'}
+                strokeWidth="2"
+                style={{ pointerEvents: 'auto', cursor: 'pointer' }}
+                onClick={() => onAnchorActivate?.(next)}
+                onMouseEnter={() => {
+                  setHoverFromMarker(true);
+                  handleMouseEnter(byId.get(isActive ? ids[activeAt] : ids[0])!);
+                }}
+                onMouseLeave={handleMouseLeave}
+              />
+              <foreignObject x={cx - 6} y={cy - 6} width="12" height="12" style={{ pointerEvents: 'none' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%' }}>
+                  <Icon size={11} color="white" strokeWidth={2.25} />
+                </div>
+              </foreignObject>
+              {ids.length > 1 && (
+                <g style={{ pointerEvents: 'none' }}>
+                  <circle cx={cx + MARKER_W / 2 - 1} cy={cy - MARKER_H / 2 + 1} r={7} fill="#0b1220" />
+                  <text
+                    x={cx + MARKER_W / 2 - 1}
+                    y={cy - MARKER_H / 2 + 1}
+                    fill="white"
+                    fontSize="9"
+                    fontWeight="600"
+                    textAnchor="middle"
+                    dominantBaseline="central"
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%' }}>
-                      <FileText size={7} style={{ color: 'var(--accent)' }} strokeWidth={2.5} />
-                    </div>
-                  </foreignObject>
+                    {ids.length}
+                  </text>
                 </g>
               )}
             </g>
@@ -314,71 +302,141 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
         })}
       </svg>
 
-      {/* Tooltip for note preview on hover */}
-      {hoveredHighlight?.note && (() => {
-        // Convert PDF coordinates to canvas coordinates
-        const pdfPos = hoveredHighlight.position_data;
-        const rects = pdfPos.rects || [{ x: pdfPos.x!, y: pdfPos.y!, width: pdfPos.width!, height: pdfPos.height! }];
-
-        const canvasRects = rects.map(r => ({
-          x: r.x * currentScale,
-          y: r.y * currentScale,
-          width: r.width * currentScale,
-          height: r.height * currentScale,
-        }));
-
-        const lastRect = canvasRects[canvasRects.length - 1];
-        const maxX = Math.max(...canvasRects.map(r => r.x + r.width));
-
-        const tooltipWidth = 280;
-        const gap = 12;
-        const buttonWidth = 28; // Width of button area (10px radius + 8px offset)
-
-        // Position tooltip to the right of buttons
-        const left = maxX + buttonWidth + gap;
-
-        // Vertically align with the middle of the last rect
-        const top = lastRect.y + lastRect.height / 2 - 60; // Approximate center of tooltip
+      {hoveredHighlight && (!hasComment(hoveredHighlight) || hoverFromMarker) && (() => {
+        const rects = scaled(pdfRects(hoveredHighlight));
+        const first = rects[0];
+        if (!first) return null;
+        const found = markers.find((m) => m.ids.includes(hoveredHighlight.id));
+        const marker = found ? { side: found.side, cx: markerCx(found.side), cy: found.y } : null;
+        // Edit/More sit on the page side of the marker
+        const placement: React.CSSProperties = marker
+          ? marker.side === 'left'
+            ? {
+                left: `${CANVAS_OFFSET + marker.cx + MARKER_W / 2 + 6}px`,
+                top: `${marker.cy - TOOLBAR_HEIGHT / 2}px`,
+              }
+            : {
+                left: `${CANVAS_OFFSET + marker.cx - MARKER_W / 2 - 6}px`,
+                top: `${marker.cy - TOOLBAR_HEIGHT / 2}px`,
+                transform: 'translateX(-100%)',
+              }
+          : {
+              left: `${CANVAS_OFFSET + first.x}px`,
+              top: `${Math.max(0, first.y - TOOLBAR_HEIGHT - 2)}px`,
+            };
 
         return (
-          <div
-            style={{
-              position: 'absolute',
-              left: `${16 + left}px`, // Add canvas offset
-              top: `${top}px`,
-              width: `${tooltipWidth}px`,
-              padding: '12px 14px',
-              backgroundColor: 'var(--bg-secondary)',
-              border: '1px solid var(--border)',
-              borderRadius: '8px',
-              boxShadow: '0 8px 24px rgba(0, 0, 0, 0.6)',
-              color: 'var(--fg-primary)',
-              fontSize: '13px',
-              lineHeight: '1.6',
-              pointerEvents: 'none',
-              zIndex: 998,
-              whiteSpace: 'pre-wrap',
-              wordBreak: 'break-word',
-            }}
-          >
-            <div style={{
-              fontSize: '10px',
-              color: 'var(--fg-secondary)',
-              marginBottom: '6px',
-              textTransform: 'uppercase',
-              letterSpacing: '0.5px',
-              fontWeight: 600,
-            }}>
-              Note
+          <>
+            <div
+              role="toolbar"
+              aria-label="Highlight actions"
+              onMouseEnter={() => handleMouseEnter(hoveredHighlight)}
+              onMouseLeave={handleMouseLeave}
+              style={{
+                position: 'absolute',
+                ...placement,
+                height: `${TOOLBAR_HEIGHT}px`,
+                display: 'flex',
+                alignItems: 'center',
+                gap: '2px',
+                padding: '2px',
+                backgroundColor: 'var(--bg-secondary)',
+                border: '1px solid var(--border)',
+                borderRadius: '6px',
+                boxShadow: '0 2px 8px rgba(0, 0, 0, 0.25)',
+                zIndex: 999,
+              }}
+            >
+              <ToolbarButton
+                label="Edit note"
+                onClick={() => {
+                  setMenuAnchor(null);
+                  onHighlightClick?.(hoveredHighlight);
+                }}
+              >
+                <Pencil size={13} strokeWidth={1.75} />
+              </ToolbarButton>
+              <ToolbarButton
+                label="More actions"
+                hasPopup
+                expanded={menuAnchor !== null}
+                onClick={(e) => setMenuAnchor(menuAnchor ? null : e.currentTarget)}
+              >
+                <Ellipsis size={13} strokeWidth={1.75} />
+              </ToolbarButton>
             </div>
-            {hoveredHighlight.note.length > 150
-              ? `${hoveredHighlight.note.slice(0, 150)}...`
-              : hoveredHighlight.note}
-          </div>
+            {menuAnchor && (
+              <AnchoredMenu
+                anchor={menuAnchor}
+                onClose={() => {
+                  setMenuAnchor(null);
+                  setHover(null);
+                }}
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  autoFocus
+                  onClick={() => {
+                    const target = hoveredHighlight;
+                    setMenuAnchor(null);
+                    setHover(null);
+                    onHighlightDelete?.(target);
+                  }}
+                  className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
+                  style={{ color: 'var(--danger)' }}
+                >
+                  <Trash size={13} strokeWidth={1.75} />
+                  <span>Delete highlight</span>
+                </button>
+              </AnchoredMenu>
+            )}
+          </>
         );
       })()}
     </>
   );
 };
+
+interface ToolbarButtonProps {
+  label: string;
+  hasPopup?: boolean;
+  expanded?: boolean;
+  onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
+  children: React.ReactNode;
+}
+
+const ToolbarButton: React.FC<ToolbarButtonProps> = ({ label, hasPopup, expanded, onClick, children }) => (
+  <button
+    type="button"
+    title={label}
+    aria-label={label}
+    aria-haspopup={hasPopup ? 'menu' : undefined}
+    aria-expanded={hasPopup ? expanded : undefined}
+    onClick={(e) => {
+      e.stopPropagation();
+      onClick(e);
+    }}
+    style={{
+      display: 'inline-flex',
+      alignItems: 'center',
+      height: '22px',
+      padding: '0 6px',
+      border: 'none',
+      borderRadius: '4px',
+      background: 'transparent',
+      color: 'var(--fg-secondary)',
+      cursor: 'pointer',
+    }}
+    onMouseEnter={(e) => {
+      e.currentTarget.style.background = 'var(--bg-tertiary)';
+    }}
+    onMouseLeave={(e) => {
+      e.currentTarget.style.background = 'transparent';
+    }}
+  >
+    {children}
+  </button>
+);
 
 export default HighlightOverlay;

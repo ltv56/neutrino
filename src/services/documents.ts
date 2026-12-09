@@ -1,6 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { Document, PDFMetadata, SessionDocument } from '@/types';
-import { pdfService, type SavedFileInfo } from './pdf';
+import type { Document, SessionDocument } from '@/types';
 
 export interface DocumentSearchResult {
   id: string;
@@ -9,6 +8,19 @@ export interface DocumentSearchResult {
   session_id?: string;
   session_name?: string;
   created_at: string;
+}
+
+// Field names match the Rust ImportOutcome (snake_case)
+export interface ImportOutcome {
+  document: Document;
+  created: boolean;
+  added_to_session: boolean;
+}
+
+export function alreadyInLibraryMessage(outcome: ImportOutcome): string {
+  return outcome.added_to_session
+    ? 'Already in your library, added to this session'
+    : 'Already in your library';
 }
 
 /**
@@ -50,13 +62,6 @@ export const documentService = {
   },
 
   /**
-   * Check for duplicate documents by title
-   */
-  async checkDuplicate(title: string): Promise<Document[]> {
-    return await invoke('check_duplicate_document', { title });
-  },
-
-  /**
    * Delete all documents from database
    */
   async deleteAll(): Promise<number> {
@@ -92,44 +97,10 @@ export const documentService = {
   },
 
   /**
-   * Complete PDF import workflow: file + metadata + database
-   * This orchestrates both file layer (pdfService) and database layer
-   * NOTE: Documents are created independently. Use addToSession() to link them after creation.
+   * Import a PDF, deduplicated by content hash (backend does copy, metadata and linking).
    */
-  async importPDF(
-    sourcePath: string,
-    sessionId?: string
-  ): Promise<{ document: Document; metadata: PDFMetadata; savedInfo: SavedFileInfo }> {
-    // 1. Import file to storage (file layer)
-    const savedInfo = await pdfService.importFromPath(sourcePath);
-
-    // 2. Extract metadata (file layer)
-    const metadata = await pdfService.extractMetadata(savedInfo.path);
-
-    // 3. Get filename
-    const fileName = pdfService.getFileName(sourcePath);
-    const title = metadata.title || fileName;
-
-    // 4. Check for duplicates (database layer)
-    const duplicates = await this.checkDuplicate(title);
-    if (duplicates.length > 0) {
-      throw new Error(`Duplicate document: "${title}" already exists`);
-    }
-
-    // 5. Create document record (database layer)
-    const document = await this.create(
-      title,
-      savedInfo.path,
-      'pdf',
-      JSON.stringify(metadata)
-    );
-
-    // 6. Link to session if provided
-    if (sessionId) {
-      await this.addToSession(sessionId, document.id);
-    }
-
-    return { document, metadata, savedInfo };
+  async importPDF(sourcePath: string, sessionId?: string | null): Promise<ImportOutcome> {
+    return await invoke('import_document', { sourcePath, sessionId: sessionId ?? null });
   },
 
   /**

@@ -51,6 +51,8 @@ impl NoteRepository {
         .execute(&*self.pool)
         .await?;
 
+        self.resolve_incoming_links(note_id, &title, &now_str).await?;
+
         Ok(Note {
             id: note_id,
             session_id,
@@ -333,6 +335,29 @@ impl NoteRepository {
             });
         }
 
+        self.resolve_incoming_links(id, &title, &now_str).await?;
+
+        Ok(())
+    }
+
+    async fn resolve_incoming_links(&self, note_id: Uuid, title: &str, now_str: &str) -> DbResult<()> {
+        if title.trim().is_empty() {
+            return Ok(());
+        }
+        let title_md = format!("{}.md", title);
+        sqlx::query(
+            "UPDATE note_links
+             SET target_note_id = ?, resolved = 1, updated_at = ?
+             WHERE resolved = 0
+               AND link_type != 'document'
+               AND (LOWER(link_text) = LOWER(?) OR LOWER(link_text) = LOWER(?))"
+        )
+        .bind(note_id.to_string())
+        .bind(now_str)
+        .bind(title)
+        .bind(&title_md)
+        .execute(&*self.pool)
+        .await?;
         Ok(())
     }
 
@@ -365,17 +390,16 @@ impl NoteRepository {
 
         // FTS query (if not empty after sanitization)
         let fts_query = if !query.trim().is_empty() {
-            Some(transform_to_fts5_query(query))
+            Some(crate::core::fts::to_prefix_query(query))
         } else {
             None
         };
 
-        if let Some(ref fts_q) = fts_query {
-            if !fts_q.is_empty() {
+        if let Some(ref fts_q) = fts_query
+            && !fts_q.is_empty() {
                 where_clauses.push("notes_fts MATCH ?".to_string());
                 params.push(fts_q.clone());
             }
-        }
 
         // Type filter (match note_type)
         if let Some(type_val) = type_filter {
@@ -482,7 +506,8 @@ impl NoteRepository {
         );
 
         // Execute query with dynamic parameters
-        let mut query_builder = sqlx::query(&sql);
+        // sql is built from fixed fragments only; user input goes through bind
+        let mut query_builder = sqlx::query(sqlx::AssertSqlSafe(sql));
         for param in params {
             query_builder = query_builder.bind(param);
         }
@@ -542,30 +567,6 @@ impl NoteRepository {
 
         Ok(results)
     }
-}
-
-/// Transform user query to FTS5 prefix search query
-/// Example: "hello world" → "hello* world*"
-/// Sanitizes special FTS5 characters to prevent syntax errors
-fn transform_to_fts5_query(query: &str) -> String {
-    query
-        .trim()
-        .split_whitespace()
-        .filter_map(|word| {
-            // Remove special FTS5 characters: . - " * ( ) and keep only alphanumeric + underscore
-            let cleaned: String = word
-                .chars()
-                .filter(|c| c.is_alphanumeric() || *c == '_')
-                .collect();
-
-            if cleaned.is_empty() {
-                None
-            } else {
-                Some(format!("{}*", cleaned))
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 // Row structs so SQLx maps types correctly: all TEXT fields are Option<String>

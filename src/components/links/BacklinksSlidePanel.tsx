@@ -1,13 +1,19 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
+import { SIDEBAR_ICON_BUTTON_CLASS } from '@/constants/sidebar';
 import LinksPanel from './LinksPanel';
 import ResearchQuestionsPanel from '../research/ResearchQuestionsPanel';
 import CrossReferencesPanel from '../research/CrossReferencesPanel';
 
+const MIN_CONTENT_WIDTH = 360;
+
 interface BacklinksSlidePanelProps {
   isOpen: boolean;
   onClose: () => void;
+  noteId?: string;
   documentId?: string;
+  // Takes its own column beside the content instead of covering it.
+  docked?: boolean;
   onNoteSelect?: (noteId: string, title: string) => void;
   onDocumentSelect?: (documentId: string, title: string) => void;
 }
@@ -15,18 +21,30 @@ interface BacklinksSlidePanelProps {
 const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
   isOpen,
   onClose,
+  noteId,
   documentId,
+  docked = false,
   onNoteSelect,
   onDocumentSelect,
 }) => {
   const [width, setWidth] = React.useState(280); // Default width
   const [isResizing, setIsResizing] = React.useState(false);
+  const panelRef = React.useRef<HTMLDivElement>(null);
   const prevIsOpenRef = React.useRef(isOpen);
   const [shouldAnimate, setShouldAnimate] = React.useState(false);
   const [activeEntityType, setActiveEntityType] = React.useState<'note' | 'document' | null>(null);
 
-  // Track active entity type
+  // Track active entity type (prefer explicit pane props so split view never shows the other pane's links)
   useEffect(() => {
+    if (noteId) {
+      setActiveEntityType('note');
+      return;
+    }
+    if (documentId) {
+      setActiveEntityType('document');
+      return;
+    }
+
     const handleNoteActivated = () => {
       setActiveEntityType('note');
     };
@@ -35,8 +53,8 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
       setActiveEntityType('document');
     };
 
-    const lastNoteEvent = (window as any).__lastNoteActivated;
-    const lastDocEvent = (window as any).__lastDocumentActivated;
+    const lastNoteEvent = window.__lastNoteActivated;
+    const lastDocEvent = window.__lastDocumentActivated;
 
     if (lastNoteEvent) {
       setActiveEntityType('note');
@@ -51,7 +69,7 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
       window.removeEventListener('note-activated', handleNoteActivated);
       window.removeEventListener('document-activated', handleDocumentActivated);
     };
-  }, []);
+  }, [noteId, documentId]);
 
   // Track open/close transitions for animation
   useEffect(() => {
@@ -69,8 +87,13 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
     if (!isResizing) return;
 
     const handleMouseMove = (e: MouseEvent) => {
-      const newWidth = window.innerWidth - e.clientX;
-      setWidth(Math.max(240, Math.min(480, newWidth))); // Min: 240px, Max: 480px
+      // Measured from the parent's right edge so a pane in a split view resizes correctly.
+      const parentRight = panelRef.current?.parentElement?.getBoundingClientRect().right ?? window.innerWidth;
+      const newWidth = parentRight - e.clientX;
+      // Docked, the note keeps at least MIN_CONTENT_WIDTH.
+      const parentWidth = panelRef.current?.parentElement?.getBoundingClientRect().width ?? Infinity;
+      const maxWidth = docked ? Math.min(480, parentWidth - MIN_CONTENT_WIDTH) : 480;
+      setWidth(Math.max(240, Math.min(maxWidth, newWidth))); // Min: 240px
     };
 
     const handleMouseUp = () => {
@@ -84,7 +107,7 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
       document.removeEventListener('mousemove', handleMouseMove);
       document.removeEventListener('mouseup', handleMouseUp);
     };
-  }, [isResizing]);
+  }, [isResizing, docked]);
 
   if (!isOpen) {
     return null;
@@ -94,53 +117,51 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
     <>
       {/* Slide Panel */}
       <div
-        className="absolute right-0 top-0 h-full z-50 select-none flex flex-col"
+        ref={panelRef}
+        // An inset rounded card like the sidebar, so it never looks cut into the pane edge.
+        className={`${docked ? 'relative flex-shrink-0' : 'absolute z-50'} m-1.5 flex select-none flex-col rounded-lg`}
         style={{
           width: `${width}px`,
-          backgroundColor: 'var(--bg-secondary)',
-          borderLeft: '1px solid var(--border)',
-          boxShadow: '-8px 0 32px rgba(0, 0, 0, 0.3), -4px 0 16px rgba(0, 0, 0, 0.2)',
-          animation: shouldAnimate ? 'slideInRight 0.3s ease-out' : undefined,
+          height: 'calc(100% - 0.75rem)',
+          ...(docked ? {} : { right: 0, top: 0 }),
+          backgroundColor: 'var(--bg-primary)',
+          border: '1px solid var(--border)',
+          boxShadow: docked ? undefined : '0 8px 28px rgba(0, 0, 0, 0.3)',
+          animation: shouldAnimate && !docked ? 'slideInRight 0.3s ease-out' : undefined,
         }}
       >
-        {/* Resize Handle */}
         <div
-          className="absolute left-0 top-0 h-full w-1 cursor-col-resize transition-colors"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize links panel"
+          className="group absolute -left-2 top-0 z-[100] flex h-full w-2 cursor-col-resize justify-center"
           onMouseDown={() => setIsResizing(true)}
-          style={{
-            zIndex: 100,
-            backgroundColor: isResizing ? 'var(--accent)' : 'transparent',
-          }}
-          onMouseEnter={(e) => {
-            if (!isResizing) {
-              e.currentTarget.style.backgroundColor = 'var(--accent-hover)';
-            }
-          }}
-          onMouseLeave={(e) => {
-            if (!isResizing) {
-              e.currentTarget.style.backgroundColor = 'transparent';
-            }
-          }}
-        />
-
-        {/* Header */}
-        <div
-          className="flex items-center justify-between px-3 py-2 flex-shrink-0"
         >
-          <h3 className="text-base font-semibold" style={{ color: 'var(--fg-primary)' }}>
+          <div
+            className="h-full w-px transition-colors group-hover:bg-[var(--fg-tertiary)]"
+            style={{ backgroundColor: isResizing ? 'var(--fg-tertiary)' : 'transparent' }}
+          />
+        </div>
+
+        <div
+          className="flex h-10 flex-shrink-0 items-center justify-between pl-3.5 pr-2"
+          style={{ borderBottom: '1px solid var(--border)' }}
+        >
+          <h3 className="text-[13px] font-semibold" style={{ color: 'var(--fg-primary)' }}>
             Links
           </h3>
           <button
+            type="button"
+            aria-label="Close links panel"
             onClick={onClose}
-            className="p-1 rounded hover:bg-tertiary transition-colors"
-            style={{ color: 'var(--fg-secondary)' }}
+            className={SIDEBAR_ICON_BUTTON_CLASS}
           >
-            <X size={18} />
+            <X size={14} />
           </button>
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 overflow-y-auto rounded-b-lg pt-1 pb-2">
           {activeEntityType === 'note' && (
             <ResearchQuestionsPanel onNavigateToNote={onNoteSelect} />
           )}
@@ -150,6 +171,8 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
             onNavigateToNote={onNoteSelect}
           />
           <LinksPanel
+            noteId={noteId}
+            documentId={documentId}
             onNoteSelect={onNoteSelect}
             onDocumentSelect={onDocumentSelect}
           />
@@ -163,15 +186,6 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
           }
           to {
             transform: translateX(0);
-          }
-        }
-
-        @keyframes slideOutRight {
-          from {
-            transform: translateX(0);
-          }
-          to {
-            transform: translateX(100%);
           }
         }
       `}</style>

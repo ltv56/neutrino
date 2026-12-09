@@ -28,17 +28,10 @@ export const pdfService = {
   },
 
   /**
-   * Read file from storage (returns bytes)
+   * Port of this instance's local PDF server
    */
-  async readFile(filePath: string): Promise<number[]> {
-    return await invoke('pdf_read_file', { filePath });
-  },
-
-  /**
-   * Delete physical file from storage
-   */
-  async deleteFile(filePath: string): Promise<void> {
-    return await invoke('pdf_delete_file', { filePath });
+  async getServerPort(): Promise<number> {
+    return await invoke<number>('get_http_server_port');
   },
 
   /**
@@ -56,12 +49,5 @@ export const pdfService = {
       multiple,
       filters: [{ name: 'PDF', extensions: ['pdf'] }],
     });
-  },
-
-  /**
-   * Get filename from path
-   */
-  getFileName(path: string): string {
-    return path.split(/[\\/]/).pop() || 'document.pdf';
   },
 };

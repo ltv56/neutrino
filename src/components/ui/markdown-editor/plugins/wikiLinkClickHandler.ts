@@ -1,5 +1,6 @@
 import { EditorView } from '@codemirror/view';
 import { noteService, documentService } from '@/services';
+import { splitPageSuffix } from '../../../../lib/wikilink';
 
 /**
  * Extension to handle Ctrl+Click on wiki links [[...]]
@@ -67,6 +68,10 @@ export const wikiLinkClickHandler = EditorView.domEventHandlers({
 async function handleWikiLinkClick(linkText: string): Promise<void> {
     try {
         let targetTitle = linkText;
+        const pipeIdx = targetTitle.indexOf('|');
+        if (pipeIdx !== -1) {
+            targetTitle = targetTitle.slice(0, pipeIdx);
+        }
         let isDocument = false;
         let pageNumber = 1;
 
@@ -79,11 +84,9 @@ async function handleWikiLinkClick(linkText: string): Promise<void> {
         }
 
         // Parse page number (e.g., "Title#5")
-        const pageMatch = targetTitle.match(/^(.+?)#(\d+)$/);
-        if (pageMatch) {
-            targetTitle = pageMatch[1];
-            pageNumber = parseInt(pageMatch[2], 10);
-        }
+        const split = splitPageSuffix(targetTitle);
+        targetTitle = split.title;
+        if (split.page !== null) pageNumber = split.page;
 
         // Auto-detect document by file extension
         if (!isDocument && (targetTitle.endsWith('.pdf') || targetTitle.endsWith('.docx') || targetTitle.endsWith('.txt'))) {
@@ -95,9 +98,8 @@ async function handleWikiLinkClick(linkText: string): Promise<void> {
             targetTitle = targetTitle.slice(0, -3);
         }
 
-        if (isDocument) {
+        const openMatchingDocument = async (): Promise<boolean> => {
             const documents = await documentService.getAll();
-
             let match = documents.find((d) => d.title.toLowerCase() === targetTitle.toLowerCase());
 
             if (!match) {
@@ -119,24 +121,37 @@ async function handleWikiLinkClick(linkText: string): Promise<void> {
                         },
                     })
                 );
+                return true;
             }
+            return false;
+        };
+
+        let opened = false;
+        if (isDocument) {
+            opened = await openMatchingDocument();
         } else {
             const notes = await noteService.search(targetTitle);
-            const exactMatch = notes.find((n) => n.title.toLowerCase() === targetTitle.toLowerCase());
+            const exactNote = notes.find((n) => n.title.toLowerCase() === targetTitle.toLowerCase());
 
-            if (exactMatch) {
+            if (exactNote) {
                 window.dispatchEvent(
                     new CustomEvent('open-note-split-view', {
-                        detail: { noteId: exactMatch.id, title: exactMatch.title },
+                        detail: { noteId: exactNote.id, title: exactNote.title },
                     })
                 );
-            } else if (notes.length > 0) {
-                window.dispatchEvent(
-                    new CustomEvent('open-note-split-view', {
-                        detail: { noteId: notes[0].id, title: notes[0].title },
-                    })
-                );
+                opened = true;
+            } else {
+                // Fall back to exact document match (e.g. [[Attention Is All You Need]] without doc: prefix).
+                opened = await openMatchingDocument();
             }
+        }
+
+        if (!opened) {
+            window.dispatchEvent(
+                new CustomEvent('app:toast', {
+                    detail: { type: 'info', message: `No note or document found for "${targetTitle}"` },
+                })
+            );
         }
     } catch (error) {
         console.error('[WikiLink] ❌ Failed to open link:', error);

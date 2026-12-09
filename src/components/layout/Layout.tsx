@@ -1,17 +1,26 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { listen } from '@tauri-apps/api/event';
+import { useLocation } from 'react-router-dom';
 import TitleBar from './TitleBar';
 import Sidebar from './Sidebar';
 import CommandPalette from '@/components/ui/CommandPalette';
-
-import { ROUTES, SEARCH_CONTEXTS } from '@/constants/routes';
-import type { SidebarTab } from '@/constants/sidebar';
-import { useEdgeDetection, useSidebarMode, useSessionsContext } from '@/hooks';
+import DebugOverlay from '@/components/debug/DebugOverlay';
+import { SEARCH_CONTEXTS } from '@/constants/routes';
+import { useEdgeDetection, useSidebarMode, useSessionsContext, useImportPdf } from '@/hooks';
+import { isSidebarInputFocused } from '@/hooks/useEdgeDetection';
 import { useToast } from '@/contexts/ToastContext';
 import { documentService } from '@/services';
 import { SessionForm } from '@/components/sessions/SessionForm';
-import SessionsPage from '@/pages/SessionsPage';
+import { SettingsModal } from '@/components/settings/SettingsModal';
+import { DropTargetOverlay } from './DropTargetOverlay';
+import {
+  filterPdfPaths,
+  resolveDropTarget,
+  summarizeDropOutcomes,
+  type DropTarget,
+  type DropImportOutcome,
+} from '@/lib/dropImport';
 import WorkspacePage from '@/pages/WorkspacePage';
 
 // Module-level unlisten function to prevent duplicate listener registration
@@ -21,23 +30,30 @@ let setupInProgress = false;
 
 const Layout: React.FC = () => {
   const location = useLocation();
-  const navigate = useNavigate();
-  const { refetch: refetchSessions, selectSession, createSession, updateSession, sessions, currentSession } = useSessionsContext();
+  const { selectSession, createSession, updateSession, currentSession, refetch: refetchSessions } = useSessionsContext();
   const toast = useToast();
+  const importPdf = useImportPdf();
 
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [showSessionForm, setShowSessionForm] = useState(false);
   const [splitViewOpen, setSplitViewOpen] = useState(false);
-  const [isVaultOpen, setIsVaultOpen] = useState(false);
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+  const [dropTarget, setDropTarget] = useState<DropTarget>('session');
+  const currentSessionRef = useRef(currentSession);
+  const dropTargetRef = useRef<DropTarget>('session');
+  const draggingExternalRef = useRef(false);
+  const libraryZoneRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    currentSessionRef.current = currentSession;
+  }, [currentSession]);
 
   // Sidebar mode management
   const {
     sidebarMode,
     sidebarVisible,
-    activeRibbonTab,
     handleTogglePin,
-    handleRibbonClick,
     setSidebarVisible,
   } = useSidebarMode();
 
@@ -45,16 +61,8 @@ const Layout: React.FC = () => {
   const { scheduleSidebarHide, cancelSidebarHide } = useEdgeDetection({
     sidebarMode,
     sidebarVisible,
-    activeRibbonTab,
     setSidebarVisible,
   });
-
-  // Ribbon icon hover handler
-  const handleRibbonHover = (tab: SidebarTab) => {
-    if (sidebarMode === 'floating' && activeRibbonTab === tab) {
-      cancelSidebarHide();
-    }
-  };
 
   // Handlers that dispatch events to WorkspacePage
   const openDocumentTab = (documentId: string, title: string) => {
@@ -82,42 +90,87 @@ const Layout: React.FC = () => {
         setCommandPaletteOpen(prev => !prev);
       }
 
-      // ESC key - close what's open (priority order)
-      if (e.key === 'Escape') {
-        if (splitViewOpen) {
-          setSplitViewOpen(false);
-        } else if (commandPaletteOpen) {
+      // Ctrl+B is bold in the editor, so the sidebar uses Ctrl+\.
+      if ((e.metaKey || e.ctrlKey) && e.code === 'Backslash') {
+        e.preventDefault();
+        handleTogglePin();
+      }
+
+      // AltGr arrives as Ctrl+Alt, so Alt is excluded.
+      const plainMod = (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey;
+      const key = e.key.toLowerCase();
+      if (plainMod && key === ',') {
+        e.preventDefault();
+        setSettingsOpen((prev) => !prev);
+      }
+
+      if (plainMod && (key === 'n' || key === 'o')) {
+        e.preventDefault();
+        if (e.repeat || commandPaletteOpen || document.querySelector('[aria-modal="true"]') !== null) return;
+        if (key === 'n') window.dispatchEvent(new Event('workspace:create-note'));
+        else void importPdf();
+      }
+
+      // ESC key - close what's open (priority order: modal owns Esc, then palette, then split, then floating sidebar)
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        if (document.querySelector('[aria-modal="true"]') !== null) {
+          return;
+        }
+        if (commandPaletteOpen) {
           setCommandPaletteOpen(false);
+        } else if (splitViewOpen) {
+          setSplitViewOpen(false);
+        } else if (
+          sidebarMode === 'floating' &&
+          sidebarVisible &&
+          !isSidebarInputFocused()
+        ) {
+          setSidebarVisible(false);
         }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [splitViewOpen, commandPaletteOpen]);
+  }, [splitViewOpen, commandPaletteOpen, sidebarMode, sidebarVisible, setSidebarVisible, handleTogglePin, importPdf]);
 
-  // Listen for vault open request (from drag & drop)
+  const refetchSessionsRef = useRef(refetchSessions);
+  refetchSessionsRef.current = refetchSessions;
+
   useEffect(() => {
-    const handleVaultOpenRequest = () => {
-      if (!isVaultOpen) {
-        setIsVaultOpen(true);
-      }
-    };
-
     const handleCommandPaletteToggle = () => {
       setCommandPaletteOpen(prev => !prev);
     };
 
-    window.addEventListener('vault:request-open', handleVaultOpenRequest);
+    const handleOpenSettings = () => setSettingsOpen(true);
+
     window.addEventListener('command-palette:toggle', handleCommandPaletteToggle);
+    window.addEventListener('workspace:open-settings', handleOpenSettings);
+
+    let cancelled = false;
+    let unlistenFloating: (() => void) | undefined;
+    void listen<{ noteId: string; sessionId: string }>('floating-note-saved', (event) => {
+      window.dispatchEvent(new CustomEvent('note-created', { detail: { noteId: event.payload.noteId } }));
+      window.dispatchEvent(new Event('session:documents-changed'));
+      void refetchSessionsRef.current();
+    }).then((fn) => {
+      if (cancelled) {
+        fn();
+      } else {
+        unlistenFloating = fn;
+      }
+    }).catch(() => {});
+
     return () => {
-      window.removeEventListener('vault:request-open', handleVaultOpenRequest);
+      cancelled = true;
       window.removeEventListener('command-palette:toggle', handleCommandPaletteToggle);
+      window.removeEventListener('workspace:open-settings', handleOpenSettings);
+      if (unlistenFloating) unlistenFloating();
     };
-  }, [isVaultOpen]);
+  }, []);
 
 
-  // Global Tauri drag & drop listener (handles file import + auto-open vault)
+  // Global Tauri drag & drop listener (handles file import; the sidebar opens the Library while dragging)
   useEffect(() => {
     // Prevent concurrent setup (handles React StrictMode double mount)
     if (setupInProgress) {
@@ -133,8 +186,8 @@ const Layout: React.FC = () => {
     // Set flag synchronously before async operation
     setupInProgress = true;
 
-    const handleFileDrop = async (paths: string[]) => {
-      const pdfFiles = paths.filter(path => path.toLowerCase().endsWith('.pdf'));
+    const handleFileDrop = async (paths: string[], target: DropTarget) => {
+      const pdfFiles = filterPdfPaths(paths);
 
       if (pdfFiles.length === 0) {
         toast.error('Please drop PDF files only');
@@ -142,14 +195,71 @@ const Layout: React.FC = () => {
         return;
       }
 
-      try {
-        for (const path of pdfFiles) {
-          await documentService.importPDF(path, undefined);
-        }
-        toast.success(`Imported ${pdfFiles.length} PDF${pdfFiles.length > 1 ? 's' : ''} successfully`);
+      const activeSession = currentSessionRef.current;
+      const targetSessionId = target === 'session' && activeSession ? activeSession.id : null;
+      const effectiveTarget: DropTarget = targetSessionId ? 'session' : 'library';
 
-        // Dispatch event to reload vault documents
-        window.dispatchEvent(new Event('vault:reload-documents'));
+      try {
+        const outcomes: DropImportOutcome[] = [];
+        const failedNames: string[] = [];
+        for (const path of pdfFiles) {
+          try {
+            const outcome = await documentService.importPDF(path, targetSessionId);
+            outcomes.push({
+              documentId: outcome.document.id,
+              filePath: outcome.document.file_path,
+              created: outcome.created,
+              addedToSession: outcome.added_to_session,
+            });
+          } catch (err) {
+            console.error(`Failed to import ${path}:`, err);
+            failedNames.push(path.split(/[\\/]/).pop() || path);
+          }
+        }
+
+        if (outcomes.length > 0) {
+          const summary = summarizeDropOutcomes(outcomes, effectiveTarget, activeSession?.title);
+          const undoAction = summary.undoPlan
+            ? {
+                label: 'Undo',
+                onClick: async () => {
+                  try {
+                    if (targetSessionId) {
+                      for (const docId of summary.undoPlan!.removeFromSessionIds) {
+                        await documentService.removeFromSession(targetSessionId, docId);
+                      }
+                    }
+                    for (const doc of summary.undoPlan!.deleteDocuments) {
+                      await documentService.delete(doc.id);
+                      window.dispatchEvent(
+                        new CustomEvent('document-deleted', { detail: { documentId: doc.id } })
+                      );
+                    }
+                    window.dispatchEvent(new Event('vault:reload-documents'));
+                    window.dispatchEvent(new Event('session:documents-changed'));
+                    toast.info('Import undone');
+                  } catch (undoError) {
+                    console.error('Failed to undo PDF import:', undoError);
+                    toast.error('Failed to undo import');
+                  }
+                },
+              }
+            : undefined;
+
+          const duration = undoAction ? 6000 : 4000;
+          if (summary.type === 'success') {
+            toast.success(summary.message, duration, undoAction);
+          } else {
+            toast.info(summary.message, duration, undoAction);
+          }
+
+          window.dispatchEvent(new Event('vault:reload-documents'));
+          window.dispatchEvent(new Event('session:documents-changed'));
+        }
+
+        if (failedNames.length > 0) {
+          toast.error(`Failed to import ${failedNames.length} file${failedNames.length > 1 ? 's' : ''}: ${failedNames.join(', ')}`);
+        }
       } catch (error) {
         console.error('Failed to import PDFs:', error);
         const errorMessage = error instanceof Error ? error.message : String(error);
@@ -157,6 +267,16 @@ const Layout: React.FC = () => {
       } finally {
         setIsDraggingFiles(false);
       }
+    };
+
+    const computeTarget = (position?: { x: number; y: number }): DropTarget => {
+      const rect = libraryZoneRef.current?.getBoundingClientRect() ?? null;
+      return resolveDropTarget(
+        position,
+        rect,
+        Boolean(currentSessionRef.current),
+        window.devicePixelRatio || 1
+      );
     };
 
     const setupListener = async () => {
@@ -171,19 +291,33 @@ const Layout: React.FC = () => {
 
           const hasFiles = payload.paths && payload.paths.length > 0;
 
-          if (payload.type === 'enter' || payload.type === 'over') {
+          if (payload.type === 'enter') {
             if (hasFiles) {
+              draggingExternalRef.current = true;
               setIsDraggingFiles(true);
-              if (!isVaultOpen) {
-                setIsVaultOpen(true);
-              }
+              const nextTarget = computeTarget(payload.position);
+              dropTargetRef.current = nextTarget;
+              setDropTarget(nextTarget);
+            }
+          } else if (payload.type === 'over') {
+            if (draggingExternalRef.current || hasFiles) {
+              draggingExternalRef.current = true;
+              setIsDraggingFiles(true);
+              const nextTarget = computeTarget(payload.position);
+              dropTargetRef.current = nextTarget;
+              setDropTarget(nextTarget);
             }
           } else if (payload.type === 'drop') {
+            draggingExternalRef.current = false;
             if (hasFiles && payload.paths) {
-              handleFileDrop(payload.paths);
+              const finalTarget = payload.position
+                ? computeTarget(payload.position)
+                : dropTargetRef.current;
+              void handleFileDrop(payload.paths, finalTarget);
             }
             setIsDraggingFiles(false);
           } else if (payload.type === 'leave' || payload.type === 'cancel') {
+            draggingExternalRef.current = false;
             setIsDraggingFiles(false);
           }
         });
@@ -214,7 +348,7 @@ const Layout: React.FC = () => {
   };
 
   // Sidebar mouse leave handler (floating mode only)
-  const handleSidebarLeave = (e: React.MouseEvent) => {
+  const handleSidebarLeave = () => {
     if (sidebarMode === 'floating') {
       scheduleSidebarHide();
     }
@@ -237,23 +371,15 @@ const Layout: React.FC = () => {
         onCreateSession={() => setShowSessionForm(true)}
       />
       <div className="flex flex-1 overflow-hidden">
-        {/* Sidebar (includes Vault + Session panels) - Always visible */}
+        {/* Sidebar (session list + Library) - Always visible */}
         <Sidebar
           mode={sidebarMode}
           isVisible={sidebarVisible}
-          activeTab={activeRibbonTab}
-          onTogglePin={handleTogglePin}
-          onTabClick={handleRibbonClick}
-          onTabHover={handleRibbonHover}
           onMouseEnter={handleSidebarEnter}
           onMouseLeave={handleSidebarLeave}
           onIndicatorClick={handleIndicatorClick}
-          isVaultOpen={isVaultOpen}
-          onToggleVault={() => setIsVaultOpen(!isVaultOpen)}
           onOpenDocument={openDocumentTab}
           onNoteSelect={openNoteTab}
-          onCreateNote={createNewNote}
-          isDraggingFiles={isDraggingFiles}
         />
 
         {/* Main Content Area */}
@@ -265,17 +391,10 @@ const Layout: React.FC = () => {
             overflow: 'hidden',
           }}
         >
-          {location.pathname === ROUTES.SESSIONS ? (
-            // Sessions Page
-            <SessionsPage />
-          ) : (
-            // Workspace Page
-            <WorkspacePage
-              isVaultOpen={isVaultOpen}
-              splitViewOpen={splitViewOpen}
-              onSplitViewChange={setSplitViewOpen}
-            />
-          )}
+          <WorkspacePage
+            splitViewOpen={splitViewOpen}
+            onSplitViewChange={setSplitViewOpen}
+          />
         </div>
       </div>
       <CommandPalette
@@ -286,11 +405,20 @@ const Layout: React.FC = () => {
         actions={{
           onCreateSession: () => setShowSessionForm(true),
           onCreateNote: createNewNote,
-          onOpenSettings: () => toast.info('Settings page coming soon!'),
+          onOpenSettings: () => setSettingsOpen(true),
           onOpenDocument: openDocumentTab,
           onOpenNote: openNoteTab,
-          onNavigateToSessions: () => navigate(ROUTES.SESSIONS),
+          onNavigateToSessions: () => window.dispatchEvent(new Event('workspace:open-sessions')),
         }}
+      />
+
+      <SettingsModal isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
+
+      <DropTargetOverlay
+        visible={isDraggingFiles}
+        sessionTitle={currentSession?.title}
+        activeTarget={dropTarget}
+        libraryZoneRef={libraryZoneRef}
       />
 
       {/* Session Form Modal */}
@@ -308,7 +436,7 @@ const Layout: React.FC = () => {
         onUpdate={updateSession}
       />
 
-
+      {import.meta.env.DEV && <DebugOverlay />}
     </div>
   );
 };

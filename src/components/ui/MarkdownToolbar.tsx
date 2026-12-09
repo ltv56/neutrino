@@ -1,9 +1,14 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import type { EditorView } from '@codemirror/view';
+import type { StateCommand } from '@codemirror/state';
 import {
-  Bold,
-  Italic,
-  Strikethrough,
+  toggleMarkup,
+  wrapLink,
+  applyHeadingLevel,
+  applyLinePrefix,
+} from './markdown-editor/config/formatKeymap';
+import {
   Link as LinkIcon,
   List,
   ListOrdered,
@@ -21,6 +26,7 @@ import Tooltip from '../common/Tooltip';
 
 interface MarkdownToolbarProps {
   onInsert: (text: string, offset?: number) => void;
+  editorViewRef?: React.RefObject<EditorView | null>;
 }
 
 const HEADING_OPTIONS = [
@@ -33,7 +39,7 @@ const HEADING_OPTIONS = [
   { label: 'Body', value: '', prefix: '', level: 0 },
 ];
 
-export const MarkdownToolbar: React.FC<MarkdownToolbarProps> = ({ onInsert }) => {
+export const MarkdownToolbar: React.FC<MarkdownToolbarProps> = ({ onInsert, editorViewRef }) => {
   const [showHeadingMenu, setShowHeadingMenu] = useState(false);
   const [showListMenu, setShowListMenu] = useState(false);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
@@ -131,29 +137,39 @@ export const MarkdownToolbar: React.FC<MarkdownToolbarProps> = ({ onInsert }) =>
     };
   }, []);
 
+  const runEditorCommand = (cmd: StateCommand, fallback: () => void) => {
+    const view = editorViewRef?.current;
+    if (view) {
+      cmd({ state: view.state, dispatch: view.dispatch });
+      view.focus();
+      return;
+    }
+    fallback();
+  };
+
   const handleHeading = (level: number, prefix: string) => {
-    onInsert(prefix);
+    runEditorCommand(applyHeadingLevel(level), () => onInsert(prefix));
     setShowHeadingMenu(false);
   };
 
   const handleBold = () => {
-    onInsert('****', -2);
+    runEditorCommand(toggleMarkup('**'), () => onInsert('****', -2));
   };
 
   const handleItalic = () => {
-    onInsert('**', -1);
+    runEditorCommand(toggleMarkup('*'), () => onInsert('**', -1));
   };
 
   const handleStrikethrough = () => {
-    onInsert('~~~~', -2);
+    runEditorCommand(toggleMarkup('~~'), () => onInsert('~~~~', -2));
   };
 
   const handleInlineCode = () => {
-    onInsert('``', -1);
+    runEditorCommand(toggleMarkup('`'), () => onInsert('``', -1));
   };
 
   const handleLink = () => {
-    onInsert('[]()', -3);
+    runEditorCommand(wrapLink, () => onInsert('[]()', -3));
   };
 
   const handleImage = () => {
@@ -161,22 +177,22 @@ export const MarkdownToolbar: React.FC<MarkdownToolbarProps> = ({ onInsert }) =>
   };
 
   const handleBulletList = () => {
-    onInsert('- ');
+    runEditorCommand(applyLinePrefix('bullet'), () => onInsert('- '));
     setShowListMenu(false);
   };
 
   const handleNumberedList = () => {
-    onInsert('1. ');
+    runEditorCommand(applyLinePrefix('ordered'), () => onInsert('1. '));
     setShowListMenu(false);
   };
 
   const handleTaskList = () => {
-    onInsert('- [ ] ');
+    runEditorCommand(applyLinePrefix('task'), () => onInsert('- [ ] '));
     setShowListMenu(false);
   };
 
   const handleBlockquote = () => {
-    onInsert('> ');
+    runEditorCommand(applyLinePrefix('quote'), () => onInsert('> '));
   };
 
   const handleCodeBlock = () => {
@@ -209,7 +225,7 @@ export const MarkdownToolbar: React.FC<MarkdownToolbarProps> = ({ onInsert }) =>
       <button
         onClick={onClick}
         className="p-1.5 rounded hover:bg-(--bg-tertiary) transition-colors"
-        style={{ color: 'var(--text-primary)', ...style }}
+        style={{ color: 'var(--fg-primary)', ...style }}
       >
         {children || (Icon && <Icon size={14} />)}
       </button>
@@ -229,11 +245,12 @@ export const MarkdownToolbar: React.FC<MarkdownToolbarProps> = ({ onInsert }) =>
       {/* Left scroll arrow */}
       {canScrollLeft && (
         <button
+          aria-label="Scroll toolbar left"
           onClick={handleScrollLeft}
           className="absolute left-0 z-10 p-1 rounded-r"
           style={{
             backgroundColor: 'var(--bg-secondary)',
-            color: 'var(--text-primary)',
+            color: 'var(--fg-primary)',
             boxShadow: '3px 0 10px rgba(0, 0, 0, 0.35)',
             border: '1px solid var(--border)',
             borderLeft: 'none',
@@ -263,7 +280,7 @@ export const MarkdownToolbar: React.FC<MarkdownToolbarProps> = ({ onInsert }) =>
               className="flex items-center gap-1 px-2 py-1 rounded hover:bg-(--bg-tertiary) transition-colors"
               style={{
                 fontSize: '12px',
-                color: 'var(--text-primary)',
+                color: 'var(--fg-primary)',
               }}
             >
               <span>H1</span>
@@ -297,7 +314,7 @@ export const MarkdownToolbar: React.FC<MarkdownToolbarProps> = ({ onInsert }) =>
                     style={{
                       fontSize,
                       fontWeight,
-                      color: 'var(--text-primary)',
+                      color: 'var(--fg-primary)',
                     }}
                   >
                     {option.label}
@@ -315,12 +332,13 @@ export const MarkdownToolbar: React.FC<MarkdownToolbarProps> = ({ onInsert }) =>
         <div className="relative">
           <Tooltip content="Lists" delay={300}>
             <button
+              aria-label="Lists"
               ref={listButtonRef}
               onClick={() => setShowListMenu(!showListMenu)}
               className="flex items-center gap-1 px-2 py-1 rounded hover:bg-(--bg-tertiary) transition-colors"
               style={{
                 fontSize: '12px',
-                color: 'var(--text-primary)',
+                color: 'var(--fg-primary)',
               }}
             >
               <List size={14} />
@@ -348,7 +366,7 @@ export const MarkdownToolbar: React.FC<MarkdownToolbarProps> = ({ onInsert }) =>
                 className="w-full text-left px-3 py-1.5 hover:bg-(--bg-tertiary) transition-colors flex items-center gap-2"
                 style={{
                   fontSize: '13px',
-                  color: 'var(--text-primary)',
+                  color: 'var(--fg-primary)',
                 }}
               >
                 <List size={14} />
@@ -359,7 +377,7 @@ export const MarkdownToolbar: React.FC<MarkdownToolbarProps> = ({ onInsert }) =>
                 className="w-full text-left px-3 py-1.5 hover:bg-(--bg-tertiary) transition-colors flex items-center gap-2"
                 style={{
                   fontSize: '13px',
-                  color: 'var(--text-primary)',
+                  color: 'var(--fg-primary)',
                 }}
               >
                 <ListOrdered size={14} />
@@ -370,7 +388,7 @@ export const MarkdownToolbar: React.FC<MarkdownToolbarProps> = ({ onInsert }) =>
                 className="w-full text-left px-3 py-1.5 hover:bg-(--bg-tertiary) transition-colors flex items-center gap-2"
                 style={{
                   fontSize: '13px',
-                  color: 'var(--text-primary)',
+                  color: 'var(--fg-primary)',
                 }}
               >
                 <CheckSquare size={14} />
@@ -386,36 +404,40 @@ export const MarkdownToolbar: React.FC<MarkdownToolbarProps> = ({ onInsert }) =>
         {/* Text Formatting - With style preview */}
         <Tooltip content="Bold (Ctrl+B)" delay={300}>
           <button
+            aria-label="Bold"
             onClick={handleBold}
             className="p-1.5 rounded hover:bg-(--bg-tertiary) transition-colors"
-            style={{ color: 'var(--text-primary)' }}
+            style={{ color: 'var(--fg-primary)' }}
           >
             <span style={{ fontWeight: 700, fontSize: '14px' }}>B</span>
           </button>
         </Tooltip>
         <Tooltip content="Italic (Ctrl+I)" delay={300}>
           <button
+            aria-label="Italic"
             onClick={handleItalic}
             className="p-1.5 rounded hover:bg-(--bg-tertiary) transition-colors"
-            style={{ color: 'var(--text-primary)' }}
+            style={{ color: 'var(--fg-primary)' }}
           >
             <span style={{ fontStyle: 'italic', fontSize: '14px' }}>I</span>
           </button>
         </Tooltip>
         <Tooltip content="Strikethrough" delay={300}>
           <button
+            aria-label="Strikethrough"
             onClick={handleStrikethrough}
             className="p-1.5 rounded hover:bg-(--bg-tertiary) transition-colors"
-            style={{ color: 'var(--text-primary)' }}
+            style={{ color: 'var(--fg-primary)' }}
           >
             <span style={{ textDecoration: 'line-through', fontSize: '14px' }}>S</span>
           </button>
         </Tooltip>
         <Tooltip content="Inline code" delay={300}>
           <button
+            aria-label="Inline code"
             onClick={handleInlineCode}
             className="p-1.5 rounded hover:bg-(--bg-tertiary) transition-colors"
-            style={{ color: 'var(--text-primary)' }}
+            style={{ color: 'var(--fg-primary)' }}
           >
             <Code size={14} />
           </button>
@@ -438,11 +460,12 @@ export const MarkdownToolbar: React.FC<MarkdownToolbarProps> = ({ onInsert }) =>
       {/* Right scroll arrow */}
       {canScrollRight && (
         <button
+          aria-label="Scroll toolbar right"
           onClick={handleScrollRight}
           className="absolute right-0 z-10 p-1 rounded-l"
           style={{
             backgroundColor: 'var(--bg-secondary)',
-            color: 'var(--text-primary)',
+            color: 'var(--fg-primary)',
             boxShadow: '-3px 0 10px rgba(0, 0, 0, 0.35)',
             border: '1px solid var(--border)',
             borderRight: 'none',

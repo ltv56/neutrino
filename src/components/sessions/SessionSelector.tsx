@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { ChevronDown, Plus, FolderOpen } from 'lucide-react';
+import { ChevronsUpDown, Plus, Layers } from 'lucide-react';
 import type { ResearchSession } from '@/types';
 import Tooltip from '@/components/common/Tooltip';
 
@@ -69,26 +69,28 @@ const SessionSelector: React.FC<SessionSelectorProps> = ({
       {/* Session Selector Button */}
       <Tooltip content={currentSession?.title || 'No Session'} placement="right">
         <button
+          type="button"
           ref={buttonRef}
+          aria-label={`Session: ${currentSession?.title || 'No Session'}`}
+          aria-expanded={isOpen}
           onClick={() => setIsOpen(!isOpen)}
-          className="flex items-center gap-2 px-2 py-1 rounded hover:bg-[var(--bg-active)] transition-colors"
+          className="flex items-center gap-1.5 h-7 px-2 rounded-md hover:bg-[var(--bg-active)] transition-colors"
           style={{
             backgroundColor: isOpen ? 'var(--bg-active)' : 'transparent',
           }}
         >
-          <FolderOpen size={16} style={{ color: 'var(--fg-primary)', flexShrink: 0 }} />
+          <Layers size={14} strokeWidth={1.75} style={{ color: 'var(--fg-secondary)', flexShrink: 0 }} />
           <span
-            className="text-sm font-medium truncate"
-            style={{ color: 'var(--fg-primary)', maxWidth: '200px' }}
+            className="text-xs font-medium truncate"
+            style={{ color: 'var(--fg-primary)', maxWidth: '180px' }}
           >
             {currentSession?.title || 'No Session'}
           </span>
-          <ChevronDown
-            size={14}
+          <ChevronsUpDown
+            size={13}
+            strokeWidth={1.75}
             style={{
-              color: 'var(--fg-secondary)',
-              transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-              transition: 'transform 0.2s',
+              color: 'var(--fg-tertiary)',
               flexShrink: 0,
             }}
           />
@@ -99,7 +101,7 @@ const SessionSelector: React.FC<SessionSelectorProps> = ({
       {isOpen && createPortal(
         <div
           ref={dropdownRef}
-          className="fixed rounded shadow-lg"
+          className="fixed rounded-md shadow-lg motion-popover origin-top-left"
           style={{
             backgroundColor: 'var(--bg-secondary)',
             border: '1px solid var(--border)',
@@ -181,7 +183,7 @@ const SessionSelector: React.FC<SessionSelectorProps> = ({
               }}
               className="w-full px-3 py-2 text-left hover:bg-[var(--bg-active)] transition-colors flex items-center gap-2"
             >
-              <FolderOpen size={16} style={{ color: 'var(--fg-secondary)' }} />
+              <Layers size={16} strokeWidth={1.75} style={{ color: 'var(--fg-secondary)' }} />
               <span className="text-sm" style={{ color: 'var(--fg-primary)' }}>
                 View All Sessions {sessions.length > 0 && `(${sessions.length})`}
               </span>

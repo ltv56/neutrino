@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { Highlight, HighlightPosition, HighlightMetadata } from '@/types';
+import type { Highlight, HighlightPosition } from '@/types';
 
 export const highlightService = {
   /**
@@ -10,7 +10,9 @@ export const highlightService = {
     pageNumber: number,
     position: HighlightPosition,
     content?: string,
-    color?: string
+    color?: string,
+    kind?: 'comment',
+    sessionId?: string
   ): Promise<Highlight> {
     const positionJson = JSON.stringify(position);
 
@@ -20,6 +22,8 @@ export const highlightService = {
       positionData: positionJson,
       content,
       color,
+      kind,
+      sessionId: sessionId ?? null,
     });
 
     // Parse JSON fields

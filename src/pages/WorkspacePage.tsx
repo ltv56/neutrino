@@ -1,27 +1,25 @@
-import React, { useRef, useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Plus, Columns2 } from 'lucide-react';
 import ContentPanel from '@/components/layout/ContentPanel';
 import SplitView from '@/components/layout/SplitView';
 import type { Tab } from '@/components/layout/TabBar';
-import { WELCOME_TAB, createEmptyTab, createDocumentTab, createNoteTab } from '@/constants/tabs';
+import { createEmptyTab, createDocumentTab, createNoteTab } from '@/constants/tabs';
 import { useSessionsContext } from '@/hooks';
-import { noteService, sessionService, documentService, contextService, highlightService, readingBehaviorTracker, autoContextCapture, phasePersistenceService, documentPositionTracker } from '@/services';
+import { noteService, sessionService, readingBehaviorTracker } from '@/services';
 import { tabStateService, type WorkspaceState, type TabState } from '@/services/tabState';
+import { serializeTab, restoreTabs } from '@/services/tabRestore';
 import { tabPositionTracker } from '@/services/tabPositionTracker';
 import { useTabStatePersistence } from '@/hooks/useTabStatePersistence';
+import { useSessionContextTracking } from '@/hooks/useSessionContextTracking';
 import { useToast } from '@/contexts/ToastContext';
 import Tooltip from '@/components/common/Tooltip';
-import WelcomeBackBanner from '@/components/welcome/WelcomeBackBanner';
-import type { ContextSnapshot } from '@/types';
 
 interface WorkspacePageProps {
-  isVaultOpen: boolean;
   splitViewOpen: boolean;
   onSplitViewChange: (isOpen: boolean) => void;
 }
 
 const WorkspacePage: React.FC<WorkspacePageProps> = ({
-  isVaultOpen,
   splitViewOpen,
   onSplitViewChange,
 }) => {
@@ -29,60 +27,29 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
   const toast = useToast();
 
   // Tab management
-  const [tabs, setTabs] = useState<Tab[]>([WELCOME_TAB]);
-  const [activeTabId, setActiveTabId] = useState('1');
+  const [initialTab] = useState(() => createEmptyTab());
+  const [tabs, setTabs] = useState<Tab[]>([initialTab]);
+  const [activeTabId, setActiveTabId] = useState(initialTab.id);
 
   // Split view state
   const [secondaryTabs, setSecondaryTabs] = useState<Tab[]>([]);
   const [activeSecondaryTabId, setActiveSecondaryTabId] = useState<string>('');
   const [focusedPanel, setFocusedPanel] = useState<'primary' | 'secondary'>('primary');
 
-  // Welcome back banner
-  const [contextSnapshot, setContextSnapshot] = useState<ContextSnapshot | null>(null);
-  const [showWelcomeBanner, setShowWelcomeBanner] = useState(false);
-  const hasNewActivitySinceLoad = useRef(false);
-
-  // Activity tracking for auto-capture (Tier 2)
-  const activityCountRef = useRef({ highlights: 0, notes: 0 });
-
   // Build workspace state with fresh positions
   const getWorkspaceState = React.useCallback((): WorkspaceState => {
+    const serialize = (list: Tab[]) => list.map(serializeTab).filter((t): t is TabState => t !== null);
     return {
-      tabs: tabs
-        .filter(tab => tab.type !== undefined)
-        .map(tab => {
-          const position = tabPositionTracker.getPosition(tab.id);
-          return {
-            id: tab.id,
-            type: tab.type!,
-            title: tab.title,
-            documentId: tab.documentId,
-            noteId: tab.noteId,
-            // Include position data if available (PDF only)
-            currentPage: position?.currentPage,
-            scrollPosition: position?.scrollPosition,
-          };
-        }),
+      tabs: serialize(tabs),
       activeTabId,
-      secondaryTabs: secondaryTabs
-        .filter(tab => tab.type !== undefined)
-        .map(tab => {
-          const position = tabPositionTracker.getPosition(tab.id);
-          return {
-            id: tab.id,
-            type: tab.type!,
-            title: tab.title,
-            documentId: tab.documentId,
-            noteId: tab.noteId,
-            currentPage: position?.currentPage,
-            scrollPosition: position?.scrollPosition,
-          };
-        }),
+      secondaryTabs: serialize(secondaryTabs),
       activeSecondaryTabId,
       splitViewOpen,
       sessionId: currentSession?.id,
     };
   }, [tabs, activeTabId, secondaryTabs, activeSecondaryTabId, splitViewOpen, currentSession]);
+
+  useSessionContextTracking(currentSession);
 
   const { saveNow } = useTabStatePersistence(getWorkspaceState);
 
@@ -96,186 +63,6 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
     return () => clearTimeout(timer);
   }, [activeTabId, tabs.length, saveNow]);
 
-
-  // Listen for activity events and update only the relevant part of snapshot
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    let pendingSave: (() => Promise<void>) | null = null;
-
-    const updateSnapshotIncremental = async (eventType: string, detail?: any) => {
-      if (!currentSession) {
-        return;
-      }
-
-      // Debounce to avoid too many writes
-      clearTimeout(timer);
-
-      const doSave = async () => {
-        try {
-          let existingSnapshot = await contextService.getSnapshot(currentSession.id);
-          let shouldReset = false;
-
-          if (!hasNewActivitySinceLoad.current && existingSnapshot) {
-            // First activity after load → reset old snapshot
-            if (existingSnapshot.last_document || existingSnapshot.last_highlight || existingSnapshot.last_note) {
-              shouldReset = true;
-            }
-          }
-
-          let snapshot;
-          if (shouldReset || !existingSnapshot) {
-            // Reset: create fresh snapshot (clears all old data including AI insights)
-            snapshot = contextService.buildSnapshot({
-              activeSessionId: currentSession.id,
-              sessionGoal: currentSession.goal,
-            });
-            // NOTE: AI insights are intentionally NOT preserved
-            // They will be regenerated on next app close/activity threshold
-          } else {
-            // Preserve existing snapshot, will update/add activity below
-            snapshot = existingSnapshot;
-
-            // Initialize recent arrays from last_* if empty (for backward compatibility)
-            if (!snapshot.recent_notes?.length && snapshot.last_note) {
-              snapshot.recent_notes = [snapshot.last_note];
-            }
-            if (!snapshot.recent_highlights?.length && snapshot.last_highlight) {
-              snapshot.recent_highlights = [snapshot.last_highlight];
-            }
-          }
-
-          // Mark that we now have new activity
-          hasNewActivitySinceLoad.current = true;
-
-          // Add the new activity data
-          if (eventType === 'note-saved') {
-            const { noteId } = detail;
-            const note = await noteService.getById(noteId);
-            if (note) {
-              const noteInfo = {
-                id: note.id,
-                title: note.title,
-                // Store more content for AI analysis (2000 chars)
-                content_preview: note.content.substring(0, 2000),
-                created_at: note.created_at,
-              };
-
-              // recent_notes is source of truth (keep last 5, avoid duplicates)
-              const recentNotes = snapshot.recent_notes || [];
-              const existingIndex = recentNotes.findIndex(n => n.id === note.id);
-              if (existingIndex >= 0) {
-                // Update existing and move to front
-                recentNotes.splice(existingIndex, 1);
-              }
-              recentNotes.unshift(noteInfo);
-              snapshot.recent_notes = recentNotes.slice(0, 5);
-
-              // last_note = first element of recent_notes
-              snapshot.last_note = snapshot.recent_notes[0];
-            }
-          } else if (eventType === 'highlight-created') {
-            const { highlightId, pageNumber, content } = detail;
-            const highlightInfo = {
-              id: highlightId,
-              content: content || '',
-              note: '',
-              page_number: pageNumber,
-              created_at: new Date().toISOString(),
-            };
-
-            // recent_highlights is source of truth (keep last 5)
-            const recentHighlights = snapshot.recent_highlights || [];
-            recentHighlights.unshift(highlightInfo);
-            snapshot.recent_highlights = recentHighlights.slice(0, 5);
-
-            // last_highlight = first element of recent_highlights
-            snapshot.last_highlight = snapshot.recent_highlights[0];
-          } else if (eventType === 'pdf:page-change') {
-            const { documentId, documentTitle } = detail;
-            // Read from centralized tracker (single source of truth, updated immediately by PDFViewer)
-            const pageNumber = documentPositionTracker.getPage(documentId) || detail.pageNumber || 1;
-            snapshot.last_document = {
-              document_id: documentId,
-              document_title: documentTitle,
-              page_number: pageNumber,
-              scroll_position: 0,
-            };
-          }
-
-          // Save updated snapshot (but DON'T update banner - it should only show on load/refresh)
-          await contextService.saveSnapshot(currentSession.id, snapshot);
-        } catch (error) {
-          console.error('[ContextSnapshot] Failed to update incrementally:', error);
-        } finally {
-          pendingSave = null;
-        }
-      };
-
-      pendingSave = doSave;
-      timer = setTimeout(doSave, 2000); // Wait 2s after last activity
-    };
-
-    const handleNoteSaved = (event: Event) => {
-      if (!currentSession) return;
-      readingBehaviorTracker.recordNote();
-      updateSnapshotIncremental('note-saved', (event as CustomEvent).detail);
-
-      // Track activity for auto-capture (Tier 2)
-      activityCountRef.current.notes += 1;
-      autoContextCapture.captureOnActivity(
-        currentSession.id,
-        currentSession.goal,
-        activityCountRef.current.highlights,
-        activityCountRef.current.notes
-      ).then(captured => {
-        if (captured) {
-          // Reset counters after successful capture
-          activityCountRef.current = { highlights: 0, notes: 0 };
-        }
-      });
-    };
-
-    const handleHighlightCreated = (event: Event) => {
-      if (!currentSession) return;
-      const detail = (event as CustomEvent).detail;
-      const hasNote = detail?.note && detail.note.length > 0;
-      readingBehaviorTracker.recordHighlight(hasNote);
-      updateSnapshotIncremental('highlight-created', detail);
-
-      // Track activity for auto-capture (Tier 2)
-      activityCountRef.current.highlights += 1;
-      autoContextCapture.captureOnActivity(
-        currentSession.id,
-        currentSession.goal,
-        activityCountRef.current.highlights,
-        activityCountRef.current.notes
-      ).then(captured => {
-        if (captured) {
-          // Reset counters after successful capture
-          activityCountRef.current = { highlights: 0, notes: 0 };
-        }
-      });
-    };
-
-    const handlePageChange = (event: Event) => {
-      const detail = (event as CustomEvent).detail;
-      if (detail?.pageNumber) {
-        readingBehaviorTracker.changePage(detail.pageNumber);
-      }
-      updateSnapshotIncremental('pdf:page-change', detail);
-    };
-
-    window.addEventListener('note-saved', handleNoteSaved);
-    window.addEventListener('highlight-created', handleHighlightCreated);
-    window.addEventListener('pdf:page-change', handlePageChange);
-
-    return () => {
-      window.removeEventListener('note-saved', handleNoteSaved);
-      window.removeEventListener('highlight-created', handleHighlightCreated);
-      window.removeEventListener('pdf:page-change', handlePageChange);
-      clearTimeout(timer);
-    };
-  }, [currentSession]);
 
   // Track focused panel
   const handlePrimaryFocus = useCallback(() => {
@@ -328,12 +115,6 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
     });
   }, [activeSecondaryTabId, onSplitViewChange]);
 
-  const closeSplitView = useCallback(() => {
-    onSplitViewChange(false);
-    setSecondaryTabs([]);
-    setActiveSecondaryTabId('');
-  }, [onSplitViewChange]);
-
   // Listen for note title changes
   useEffect(() => {
     const handleNoteTitleChange = (e: CustomEvent) => {
@@ -364,7 +145,13 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
 
       setTabs(prevTabs => {
         const tabToClose = prevTabs.find(tab => tab.noteId === noteId);
-        if (!tabToClose || prevTabs.length === 1) return prevTabs;
+        if (!tabToClose) return prevTabs;
+
+        if (prevTabs.length === 1) {
+          const empty = createEmptyTab();
+          setActiveTabId(empty.id);
+          return [empty];
+        }
 
         const newTabs = prevTabs.filter(tab => tab.id !== tabToClose.id);
         setActiveTabId(prevActiveId =>
@@ -430,17 +217,25 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
     return () => window.removeEventListener('document-deleted', handleDocumentDeleted as EventListener);
   }, [onSplitViewChange, activeSecondaryTabId]);
 
-  // Track active document changes for behavior tracking
+  // Track active document changes for behavior tracking and sync sidebar selection
   useEffect(() => {
-    const activeTab = tabs.find(tab => tab.id === activeTabId);
+    const activeTab =
+      splitViewOpen && focusedPanel === 'secondary'
+        ? secondaryTabs.find((tab) => tab.id === activeSecondaryTabId)
+        : tabs.find((tab) => tab.id === activeTabId);
+
+    const detail = activeTab
+      ? { type: activeTab.type, documentId: activeTab.documentId, noteId: activeTab.noteId }
+      : null;
+    window.__activeWorkspaceTab = detail;
+    window.dispatchEvent(new CustomEvent('workspace:active-tab-changed', { detail }));
+
     if (activeTab?.type === 'document' && activeTab.documentId) {
-      // Document tab active → start/resume tracking
       readingBehaviorTracker.setActiveDocument(activeTab.documentId);
     } else {
-      // Non-document tab active (Note, Welcome, etc.) → pause document tracking
       readingBehaviorTracker.endDocument();
     }
-  }, [activeTabId, tabs]);
+  }, [activeTabId, activeSecondaryTabId, focusedPanel, splitViewOpen, tabs, secondaryTabs]);
 
   // Listen for split view requests
   useEffect(() => {
@@ -452,6 +247,11 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
     const handleOpenDocumentSplitView = (e: CustomEvent) => {
       const { documentId, title, page } = e.detail;
       openInSplitView(createDocumentTab(documentId, title, page));
+      if (typeof page === 'number' && page >= 1) {
+        setTimeout(() => {
+          window.dispatchEvent(new CustomEvent('pdf:jump-to-page', { detail: { documentId, page } }));
+        }, 0);
+      }
     };
 
     window.addEventListener('open-note-split-view', handleOpenNoteSplitView as EventListener);
@@ -489,7 +289,20 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
     }
   };
 
-  const openDocumentTab = useCallback((documentId: string, title: string) => {
+  const insertOrReplaceWelcomeTab = (prevTabs: Tab[], currentActiveId: string, newTab: Tab): Tab[] => {
+    const activeIdx = prevTabs.findIndex((t) => t.id === currentActiveId);
+    if (activeIdx !== -1 && prevTabs[activeIdx].type === 'welcome') {
+      const next = [...prevTabs];
+      next[activeIdx] = newTab;
+      return next;
+    }
+    if (prevTabs.length === 1 && prevTabs[0].type === 'welcome') {
+      return [newTab];
+    }
+    return [...prevTabs, newTab];
+  };
+
+  const openDocumentTab = useCallback((documentId: string, title: string, page?: number) => {
     const tabId = `doc-${documentId}`;
 
     // Open in focused panel when split view is active
@@ -498,12 +311,17 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
         const existingTab = prevTabs.find(tab => tab.id === tabId);
         if (existingTab) {
           setActiveSecondaryTabId(tabId);
+          if (typeof page === 'number' && page >= 1) {
+            setTimeout(() => {
+              window.dispatchEvent(new CustomEvent('pdf:jump-to-page', { detail: { documentId, page } }));
+            }, 0);
+          }
           return prevTabs;
         }
 
-        const newTab = createDocumentTab(documentId, title);
+        const newTab = createDocumentTab(documentId, title, page);
         setActiveSecondaryTabId(newTab.id);
-        return [...prevTabs, newTab];
+        return insertOrReplaceWelcomeTab(prevTabs, activeSecondaryTabId, newTab);
       });
     } else {
       setTabs(prevTabs => {
@@ -511,16 +329,21 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
         if (existingTab) {
           setActiveTabId(tabId);
           setFocusedPanel('primary');
+          if (typeof page === 'number' && page >= 1) {
+            setTimeout(() => {
+              window.dispatchEvent(new CustomEvent('pdf:jump-to-page', { detail: { documentId, page } }));
+            }, 0);
+          }
           return prevTabs;
         }
 
-        const newTab = createDocumentTab(documentId, title);
+        const newTab = createDocumentTab(documentId, title, page);
         setActiveTabId(newTab.id);
         setFocusedPanel('primary');
-        return [...prevTabs, newTab];
+        return insertOrReplaceWelcomeTab(prevTabs, activeTabId, newTab);
       });
     }
-  }, [splitViewOpen, focusedPanel]);
+  }, [splitViewOpen, focusedPanel, activeTabId, activeSecondaryTabId]);
 
   const openNoteTab = useCallback((noteId: string, title?: string) => {
     const tabId = `note-${noteId}`;
@@ -536,7 +359,7 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
 
         const newTab = createNoteTab(noteId, title || 'Untitled');
         setActiveSecondaryTabId(newTab.id);
-        return [...prevTabs, newTab];
+        return insertOrReplaceWelcomeTab(prevTabs, activeSecondaryTabId, newTab);
       });
     } else {
       setTabs(prevTabs => {
@@ -550,10 +373,10 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
         const newTab = createNoteTab(noteId, title || 'Untitled');
         setActiveTabId(newTab.id);
         setFocusedPanel('primary');
-        return [...prevTabs, newTab];
+        return insertOrReplaceWelcomeTab(prevTabs, activeTabId, newTab);
       });
     }
-  }, [splitViewOpen, focusedPanel]);
+  }, [splitViewOpen, focusedPanel, activeTabId, activeSecondaryTabId]);
 
   const createNewNote = useCallback(async (folderId?: string | null) => {
     try {
@@ -593,7 +416,7 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
       );
 
       const newTab = createNoteTab(newNote.id, newTitle);
-      setTabs(prevTabs => [...prevTabs, newTab]);
+      setTabs(prevTabs => insertOrReplaceWelcomeTab(prevTabs, activeTabId, newTab));
       setActiveTabId(newTab.id);
 
       window.dispatchEvent(new CustomEvent('note-created', {
@@ -608,13 +431,46 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
         toast.error(`Failed to create note: ${errorMessage}`);
       }
     }
-  }, [currentSession, refetch, selectSession, toast]);
+  }, [currentSession, refetch, selectSession, toast, activeTabId]);
+
+  const openSingletonTab = useCallback(
+    (type: 'library' | 'sessions') => {
+      const titles: Record<'library' | 'sessions', string> = {
+        library: 'Library',
+        sessions: 'Sessions',
+      };
+      const tabId = `tab-${type}`;
+
+      // Focus if already open in either panel
+      if (tabs.some((t) => t.id === tabId)) {
+        setActiveTabId(tabId);
+        setFocusedPanel('primary');
+        return;
+      }
+      if (splitViewOpen && secondaryTabs.some((t) => t.id === tabId)) {
+        setActiveSecondaryTabId(tabId);
+        setFocusedPanel('secondary');
+        return;
+      }
+
+      const newTab: Tab = { id: tabId, title: titles[type], type };
+      if (splitViewOpen && focusedPanel === 'secondary') {
+        setSecondaryTabs((prev) => insertOrReplaceWelcomeTab(prev, activeSecondaryTabId, newTab));
+        setActiveSecondaryTabId(tabId);
+      } else {
+        setTabs((prev) => insertOrReplaceWelcomeTab(prev, activeTabId, newTab));
+        setActiveTabId(tabId);
+        setFocusedPanel('primary');
+      }
+    },
+    [tabs, secondaryTabs, splitViewOpen, focusedPanel, activeTabId, activeSecondaryTabId]
+  );
 
   // Expose handlers via window events
   useEffect(() => {
     const handleOpenDocument = (e: CustomEvent) => {
-      const { documentId, title } = e.detail;
-      openDocumentTab(documentId, title);
+      const { documentId, title, page } = e.detail;
+      openDocumentTab(documentId, title, page);
     };
 
     const handleOpenNote = (e: CustomEvent) => {
@@ -627,139 +483,44 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
       createNewNote(folderId);
     };
 
-    const handleCreateEmptyTab = () => {
-      addNewTab();
-    };
-
-    const handleCloseCurrentTab = () => {
-      if (focusedPanel === 'secondary' && activeSecondaryTabId) {
-        closeSecondaryTab(activeSecondaryTabId);
-      } else if (activeTabId) {
-        closeTab(activeTabId);
-      }
-    };
+    const handleOpenLibrary = () => openSingletonTab('library');
+    const handleOpenSessions = () => openSingletonTab('sessions');
 
     window.addEventListener('workspace:open-document', handleOpenDocument as EventListener);
     window.addEventListener('workspace:open-note', handleOpenNote as EventListener);
     window.addEventListener('workspace:create-note', handleCreateNote as EventListener);
-    window.addEventListener('workspace:create-empty-tab', handleCreateEmptyTab);
-    window.addEventListener('workspace:close-current-tab', handleCloseCurrentTab);
+    window.addEventListener('workspace:open-library', handleOpenLibrary);
+    window.addEventListener('workspace:open-sessions', handleOpenSessions);
 
     return () => {
       window.removeEventListener('workspace:open-document', handleOpenDocument as EventListener);
       window.removeEventListener('workspace:open-note', handleOpenNote as EventListener);
       window.removeEventListener('workspace:create-note', handleCreateNote as EventListener);
-      window.removeEventListener('workspace:create-empty-tab', handleCreateEmptyTab);
-      window.removeEventListener('workspace:close-current-tab', handleCloseCurrentTab);
+      window.removeEventListener('workspace:open-library', handleOpenLibrary);
+      window.removeEventListener('workspace:open-sessions', handleOpenSessions);
     };
-  }, [openDocumentTab, openNoteTab, createNewNote, addNewTab, activeTabId, activeSecondaryTabId, focusedPanel]);
+  }, [openDocumentTab, openNoteTab, createNewNote, openSingletonTab]);
 
   // Restore tabs from localStorage on mount
   useEffect(() => {
-    const restoreTabs = async () => {
+    const restore = async () => {
       const saved = tabStateService.loadState();
-      if (!saved || saved.tabs.length === 0) {
-        return;
-      }
-
-      // Get context snapshot to use its page_number for document tabs
-      // This ensures consistency with WelcomeBackBanner
-      let snapshot: ContextSnapshot | null = null;
-      if (saved.sessionId) {
-        try {
-          snapshot = await contextService.getSnapshot(saved.sessionId);
-        } catch (error) {
-          console.warn('[TabRestore] Failed to load context snapshot:', error);
-        }
-      }
+      if (!saved || saved.tabs.length === 0) return;
 
       try {
-        const restoredTabs: Tab[] = [];
-
-        // Restore each tab with position data
-        for (const tabState of saved.tabs) {
-          if (tabState.type === 'document' && tabState.documentId) {
-            try {
-              const doc = await documentService.getById(tabState.documentId);
-              const tab = createDocumentTab(tabState.documentId, doc.title);
-
-              // Use page_number from contextSnapshot if this is the last_document
-              // to ensure consistency with WelcomeBackBanner
-              const isLastDocument = snapshot?.last_document?.document_id === tabState.documentId;
-              if (isLastDocument && snapshot?.last_document?.page_number) {
-                tab.page = snapshot.last_document.page_number;
-                tab.scrollPosition = snapshot.last_document.scroll_position;
-
-                // Populate tracker with snapshot data
-                tabPositionTracker.updatePosition(tab.id, {
-                  currentPage: snapshot.last_document.page_number,
-                  scrollPosition: snapshot.last_document.scroll_position,
-                });
-              } else {
-                // Fallback to localStorage data for non-last documents
-                tab.page = tabState.currentPage;
-                tab.scrollPosition = tabState.scrollPosition;
-
-                // Populate tracker with localStorage data
-                if (tabState.currentPage) {
-                  tabPositionTracker.updatePosition(tab.id, {
-                    currentPage: tabState.currentPage,
-                    scrollPosition: tabState.scrollPosition,
-                  });
-                }
-              }
-
-              restoredTabs.push(tab);
-            } catch (error) {
-              console.error('[TabRestore] Failed to restore document:', tabState.documentId, error);
-            }
-          } else if (tabState.type === 'note' && tabState.noteId) {
-            const tab = createNoteTab(tabState.noteId, tabState.title);
-            restoredTabs.push(tab);
-          } else if (tabState.type === 'welcome') {
-            restoredTabs.push(WELCOME_TAB);
-          }
-        }
-
+        const restoredTabs = await restoreTabs(saved.tabs, { keepWelcome: true });
         if (restoredTabs.length > 0) {
           setTabs(restoredTabs);
           const activeTab = restoredTabs.find(t => t.id === saved.activeTabId);
           setActiveTabId(activeTab ? saved.activeTabId : restoredTabs[0].id);
         }
 
-        // Restore secondary tabs if split view was open
         if (saved.splitViewOpen && saved.secondaryTabs && saved.secondaryTabs.length > 0) {
-          const restoredSecondaryTabs: Tab[] = [];
-
-          for (const tabState of saved.secondaryTabs) {
-            if (tabState.type === 'document' && tabState.documentId) {
-              try {
-                const doc = await documentService.getById(tabState.documentId);
-                const tab = createDocumentTab(tabState.documentId, doc.title);
-                tab.page = tabState.currentPage;
-                tab.scrollPosition = tabState.scrollPosition;
-
-                if (tabState.currentPage) {
-                  tabPositionTracker.updatePosition(tab.id, {
-                    currentPage: tabState.currentPage,
-                    scrollPosition: tabState.scrollPosition,
-                  });
-                }
-
-                restoredSecondaryTabs.push(tab);
-              } catch (error) {
-                console.error('[TabRestore] Failed to restore secondary document:', tabState.documentId, error);
-              }
-            } else if (tabState.type === 'note' && tabState.noteId) {
-              const tab = createNoteTab(tabState.noteId, tabState.title);
-              restoredSecondaryTabs.push(tab);
-            }
-          }
-
-          if (restoredSecondaryTabs.length > 0) {
-            setSecondaryTabs(restoredSecondaryTabs);
-            const activeSecondaryTab = restoredSecondaryTabs.find(t => t.id === saved.activeSecondaryTabId);
-            setActiveSecondaryTabId(activeSecondaryTab ? saved.activeSecondaryTabId! : restoredSecondaryTabs[0].id);
+          const restoredSecondary = await restoreTabs(saved.secondaryTabs, { keepWelcome: false });
+          if (restoredSecondary.length > 0) {
+            setSecondaryTabs(restoredSecondary);
+            const activeSecondary = restoredSecondary.find(t => t.id === saved.activeSecondaryTabId);
+            setActiveSecondaryTabId(activeSecondary ? saved.activeSecondaryTabId! : restoredSecondary[0].id);
             onSplitViewChange(true);
           }
         }
@@ -768,203 +529,16 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
       }
     };
 
-    restoreTabs();
+    restore();
   }, [onSplitViewChange]);
 
   // Expose manual save for debugging
   useEffect(() => {
-    (window as any).__debugSaveTabState = saveNow;
+    window.__debugSaveTabState = saveNow;
   }, [saveNow]);
-
-  // Auto-capture context on app close (Tier 1 - Primary)
-  useEffect(() => {
-    if (!currentSession) return;
-
-    // Cleanup function runs when component unmounts (app closes)
-    return () => {
-      console.log('[AutoCapture] App closing, triggering auto-capture...');
-      // Use void to ignore promise - this is fire-and-forget on unmount
-      void autoContextCapture.captureOnClose(currentSession.id, currentSession.goal);
-    };
-  }, [currentSession]);
-
-  // Initialize Phase Persistence Service for offline-first phase saving
-  useEffect(() => {
-    if (currentSession) {
-      phasePersistenceService.init(currentSession.id);
-    }
-
-    return () => {
-      phasePersistenceService.cleanup();
-    };
-  }, [currentSession?.id]);
-
-  // Load snapshot on mount to show banner with previous activities
-  useEffect(() => {
-    const loadSnapshot = async () => {
-      if (!currentSession) return;
-
-      // Clear dismissed flag to allow banner to show on fresh app start
-      sessionStorage.removeItem('welcomeBannerDismissed');
-
-      const dismissed = sessionStorage.getItem('welcomeBannerDismissed');
-      if (dismissed === 'true') return;
-
-      try {
-        const snapshot = await contextService.getSnapshot(currentSession.id);
-
-        // Reset flag - this is old snapshot from previous session
-        hasNewActivitySinceLoad.current = false;
-
-        // Show banner if there's any meaningful context (document, note, or highlight)
-        if (snapshot && (snapshot.last_document || snapshot.last_note || snapshot.last_highlight)) {
-          // Show banner immediately (even without AI insights)
-          setContextSnapshot(snapshot);
-          setShowWelcomeBanner(true);
-
-          // Build content signature to detect if context changed
-          const buildSignature = (s: typeof snapshot) => {
-            const parts: string[] = [];
-            if (s.last_document) parts.push(`doc:${s.last_document.document_id}:${s.last_document.page_number}`);
-            if (s.last_highlight) parts.push(`hl:${s.last_highlight.id}`);
-            if (s.last_note) parts.push(`note:${s.last_note.id}`);
-            return parts.sort().join('|');
-          };
-
-          const currentSignature = buildSignature(snapshot);
-
-          // Check if we need to regenerate AI (new or context changed)
-          const existingSignature = (snapshot.ai_insights as any)?._context_signature;
-          const needsRegeneration = !snapshot.ai_insights || existingSignature !== currentSignature;
-
-          if (needsRegeneration) {
-            console.log('[WelcomeBanner] ⏳ Generating AI insights (context changed or missing)...');
-            console.log('[WelcomeBanner] Signature:', currentSignature);
-
-            // Import geminiAIService dynamically to avoid circular deps
-            import('@/services').then(async ({ geminiAIService }) => {
-              try {
-                const aiInsights = await geminiAIService.analyzeSession(snapshot);
-                if (aiInsights) {
-                  console.log('[WelcomeBanner] ✅ AI insights generated:', aiInsights.summary);
-
-                  // Store signature for future comparison
-                  (aiInsights as any)._context_signature = currentSignature;
-
-                  // Update snapshot with AI insights
-                  snapshot.ai_insights = aiInsights;
-                  await contextService.saveSnapshot(currentSession.id, snapshot);
-
-                  // Update banner to show AI insights
-                  setContextSnapshot({ ...snapshot });
-                }
-              } catch (error) {
-                console.error('[WelcomeBanner] ⚠️ Failed to generate AI insights:', error);
-              }
-            });
-          } else {
-            console.log('[WelcomeBanner] 📝 AI insights up-to-date, skipping regeneration');
-          }
-        }
-      } catch (error) {
-        console.error('[WelcomeBanner] Failed to load snapshot:', error);
-      }
-    };
-
-    loadSnapshot();
-  }, [currentSession]);
-
-  // Handle continue document - open at last reading position
-  const handleContinueDocument = useCallback(async () => {
-    if (!contextSnapshot?.last_document) return;
-
-    try {
-      const { document_id, document_title, page_number } = contextSnapshot.last_document;
-      openDocumentTab(document_id, document_title);
-
-      // Set the page to last reading position
-      setTabs(prevTabs =>
-        prevTabs.map(tab =>
-          tab.id === `doc-${document_id}`
-            ? { ...tab, page: page_number }
-            : tab
-        )
-      );
-    } catch (error) {
-      console.error('[Continue Document] Failed:', error);
-    }
-
-    setShowWelcomeBanner(false);
-    sessionStorage.setItem('welcomeBannerDismissed', 'true');
-  }, [contextSnapshot, openDocumentTab]);
-
-  // Handle continue highlight - open document at highlight page
-  const handleContinueHighlight = useCallback(async () => {
-    if (!contextSnapshot?.last_highlight || !currentSession) return;
-
-    try {
-      const { id: highlightId, page_number } = contextSnapshot.last_highlight;
-
-      // Fetch recent highlights for this session to find the one with matching ID
-      const recentHighlights = await highlightService.getRecentBySession(currentSession.id, 100);
-      const highlight = recentHighlights.find((h) => h.id === highlightId);
-
-      if (highlight) {
-        const doc = await documentService.getById(highlight.document_id);
-        if (doc) {
-          openDocumentTab(doc.id, doc.title);
-          // Open at highlight page (may be different from last reading page!)
-          setTabs(prevTabs =>
-            prevTabs.map(tab =>
-              tab.id === `doc-${doc.id}`
-                ? { ...tab, page: page_number }
-                : tab
-            )
-          );
-        }
-      }
-    } catch (error) {
-      console.error('[Continue Highlight] Failed:', error);
-    }
-
-    setShowWelcomeBanner(false);
-    sessionStorage.setItem('welcomeBannerDismissed', 'true');
-  }, [contextSnapshot, currentSession, openDocumentTab]);
-
-  // Handle continue note - open last note
-  const handleContinueNote = useCallback(async () => {
-    if (!contextSnapshot?.last_note) return;
-
-    try {
-      const { id, title } = contextSnapshot.last_note;
-      openNoteTab(id, title);
-    } catch (error) {
-      console.error('[Continue Note] Failed:', error);
-    }
-
-    setShowWelcomeBanner(false);
-    sessionStorage.setItem('welcomeBannerDismissed', 'true');
-  }, [contextSnapshot, openNoteTab]);
-
-  // Handle dismiss banner
-  const handleDismissBanner = useCallback(() => {
-    setShowWelcomeBanner(false);
-    sessionStorage.setItem('welcomeBannerDismissed', 'true');
-  }, []);
 
   return (
     <div className="flex-1 min-h-0 flex flex-col" style={{ position: 'relative', minWidth: 0, overflow: 'hidden' }}>
-      {/* Welcome back banner */}
-      {showWelcomeBanner && contextSnapshot && (
-        <WelcomeBackBanner
-          snapshot={contextSnapshot}
-          onContinueDocument={contextSnapshot.last_document ? handleContinueDocument : undefined}
-          onContinueHighlight={contextSnapshot.last_highlight ? handleContinueHighlight : undefined}
-          onContinueNote={contextSnapshot.last_note ? handleContinueNote : undefined}
-          onDismiss={handleDismissBanner}
-        />
-      )}
-
       <div className="flex-1 min-h-0 relative">
         {/* Fixed Toolbar (like VS Code - top right of tabbar area) */}
         <div

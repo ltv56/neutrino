@@ -15,6 +15,8 @@ impl ReadingEventRepository {
         Self { pool }
     }
 
+    // one column per argument
+    #[allow(clippy::too_many_arguments)]
     pub async fn create(
         &self,
         document_id: Uuid,
@@ -24,6 +26,7 @@ impl ReadingEventRepository {
         content: Option<String>,
         note: Option<String>,
         metadata: Option<String>,
+        session_id: Option<Uuid>,
     ) -> DbResult<ReadingEvent> {
         let event_id = Uuid::new_v4();
         let now = Utc::now();
@@ -33,22 +36,24 @@ impl ReadingEventRepository {
         let document_id_str = document_id.to_string();
         let page_number_i64 = page_number as i64;
 
-        sqlx::query!(
+        // Runtime query: the offline macro cache would need regenerating for the new column
+        sqlx::query(
             r#"
-            INSERT INTO reading_events (id, document_id, event_type, page_number, position_data, content, note, metadata, created_at, updated_at)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+            INSERT INTO reading_events (id, document_id, event_type, page_number, position_data, content, note, metadata, session_id, created_at, updated_at)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
             "#,
-            event_id_str,
-            document_id_str,
-            event_type,
-            page_number_i64,
-            position_data,
-            content,
-            note,
-            metadata,
-            now_str,
-            now_str
         )
+        .bind(&event_id_str)
+        .bind(&document_id_str)
+        .bind(&event_type)
+        .bind(page_number_i64)
+        .bind(&position_data)
+        .bind(&content)
+        .bind(&note)
+        .bind(&metadata)
+        .bind(session_id.map(|s| s.to_string()))
+        .bind(&now_str)
+        .bind(&now_str)
         .execute(&*self.pool)
         .await?;
 
@@ -62,6 +67,7 @@ impl ReadingEventRepository {
             note,
             metadata,
             linked_note_id: None,
+            session_id,
             created_at: now,
             updated_at: now,
         })
@@ -75,13 +81,12 @@ impl ReadingEventRepository {
         let document_id_str = document_id.to_string();
         let page_number_i64 = page_number as i64;
 
-        let rows = sqlx::query_as!(
-            ReadingEventRow,
-            "SELECT id, document_id, event_type, page_number, position_data, content, note, metadata, linked_note_id, created_at, updated_at
+        let rows = sqlx::query_as::<_, ReadingEventRow>(
+            "SELECT id, document_id, event_type, page_number, position_data, content, note, metadata, linked_note_id, session_id, created_at, updated_at
              FROM reading_events WHERE document_id = ? AND page_number = ? ORDER BY created_at ASC",
-            document_id_str,
-            page_number_i64
         )
+        .bind(document_id_str)
+        .bind(page_number_i64)
         .fetch_all(&*self.pool)
         .await?;
 
@@ -91,12 +96,11 @@ impl ReadingEventRepository {
     pub async fn find_by_document(&self, document_id: Uuid) -> DbResult<Vec<ReadingEvent>> {
         let document_id_str = document_id.to_string();
 
-        let rows = sqlx::query_as!(
-            ReadingEventRow,
-            "SELECT id, document_id, event_type, page_number, position_data, content, note, metadata, linked_note_id, created_at, updated_at
+        let rows = sqlx::query_as::<_, ReadingEventRow>(
+            "SELECT id, document_id, event_type, page_number, position_data, content, note, metadata, linked_note_id, session_id, created_at, updated_at
              FROM reading_events WHERE document_id = ? ORDER BY page_number ASC, created_at ASC",
-            document_id_str
         )
+        .bind(document_id_str)
         .fetch_all(&*self.pool)
         .await?;
 
@@ -181,16 +185,15 @@ impl ReadingEventRepository {
     pub async fn get_by_linked_note(&self, note_id: Uuid) -> DbResult<Vec<ReadingEvent>> {
         let note_id_str = note_id.to_string();
 
-        let rows = sqlx::query_as!(
-            ReadingEventRow,
+        let rows = sqlx::query_as::<_, ReadingEventRow>(
             r#"
-            SELECT id, document_id, event_type, page_number, position_data, content, note, metadata, linked_note_id, created_at, updated_at
+            SELECT id, document_id, event_type, page_number, position_data, content, note, metadata, linked_note_id, session_id, created_at, updated_at
             FROM reading_events
             WHERE linked_note_id = ? AND event_type = 'highlight'
             ORDER BY created_at DESC
             "#,
-            note_id_str
         )
+        .bind(note_id_str)
         .fetch_all(&*self.pool)
         .await?;
 
@@ -205,11 +208,10 @@ impl ReadingEventRepository {
     ) -> DbResult<Vec<ReadingEvent>> {
         let session_id_str = session_id.to_string();
 
-        let rows = sqlx::query_as!(
-            ReadingEventRow,
+        let rows = sqlx::query_as::<_, ReadingEventRow>(
             r#"
             SELECT DISTINCT re.id, re.document_id, re.event_type, re.page_number,
-                   re.position_data, re.content, re.note, re.metadata, re.linked_note_id,
+                   re.position_data, re.content, re.note, re.metadata, re.linked_note_id, re.session_id,
                    re.created_at, re.updated_at
             FROM reading_events re
             INNER JOIN session_documents sd ON re.document_id = sd.document_id
@@ -217,10 +219,10 @@ impl ReadingEventRepository {
             ORDER BY re.created_at DESC
             LIMIT ?
             "#,
-            session_id_str,
-            event_type,
-            limit
         )
+        .bind(session_id_str)
+        .bind(event_type)
+        .bind(limit)
         .fetch_all(&*self.pool)
         .await?;
 
@@ -291,6 +293,7 @@ impl ReadingEventRepository {
                 note: row.note,
                 metadata: row.metadata,
                 linked_note_id,
+                session_id: row.session_id.as_deref().and_then(|s| Uuid::parse_str(s).ok()),
                 created_at: self.parse_sqlite_datetime(created_at_str)?,
                 updated_at: self.parse_sqlite_datetime(updated_at_str)?,
             };
@@ -302,7 +305,7 @@ impl ReadingEventRepository {
 }
 
 // Row structs so SQLx maps types correctly: all TEXT fields are Option<String>
-#[derive(Debug)]
+#[derive(Debug, sqlx::FromRow)]
 struct ReadingEventRow {
     pub id: Option<String>,
     pub document_id: Option<String>,
@@ -313,6 +316,88 @@ struct ReadingEventRow {
     pub note: Option<String>,
     pub metadata: Option<String>,
     pub linked_note_id: Option<String>,
+    pub session_id: Option<String>,
     pub created_at: Option<String>,
     pub updated_at: Option<String>,
+}
+
+
+#[cfg(test)]
+mod session_tests {
+    use super::*;
+    use crate::database::repositories::{DocumentRepository, SessionRepository};
+    use sqlx::sqlite::SqlitePoolOptions;
+
+    async fn setup() -> (Arc<SqlitePool>, ReadingEventRepository, Uuid, Uuid) {
+        let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+        let pool = Arc::new(pool);
+        let doc = DocumentRepository::new(pool.clone())
+            .create_with_metadata("Paper".into(), "a.pdf".into(), "pdf".into(), None)
+            .await
+            .unwrap();
+        let session = SessionRepository::new(pool.clone()).create("S".into(), None).await.unwrap();
+        (pool.clone(), ReadingEventRepository::new(pool), doc.id, session.id)
+    }
+
+    async fn highlight(repo: &ReadingEventRepository, doc: Uuid, session: Option<Uuid>) -> ReadingEvent {
+        repo.create(doc, "highlight".into(), 1, None, Some("text".into()), None, None, session)
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn create_with_session_reads_back() {
+        let (_pool, repo, doc, session) = setup().await;
+        let created = highlight(&repo, doc, Some(session)).await;
+        assert_eq!(created.session_id, Some(session));
+
+        let by_page = repo.find_by_document_and_page(doc, 1).await.unwrap();
+        assert_eq!(by_page[0].session_id, Some(session));
+        let by_doc = repo.find_by_document(doc).await.unwrap();
+        assert_eq!(by_doc[0].session_id, Some(session));
+    }
+
+    #[tokio::test]
+    async fn create_without_session_is_null() {
+        let (_pool, repo, doc, _session) = setup().await;
+        let created = highlight(&repo, doc, None).await;
+        assert_eq!(created.session_id, None);
+        assert_eq!(repo.find_by_document(doc).await.unwrap()[0].session_id, None);
+    }
+
+    #[tokio::test]
+    async fn deleting_session_keeps_highlight_with_null_session() {
+        let (pool, repo, doc, session) = setup().await;
+        let created = highlight(&repo, doc, Some(session)).await;
+
+        sqlx::query("DELETE FROM research_sessions WHERE id = ?")
+            .bind(session.to_string())
+            .execute(&*pool)
+            .await
+            .unwrap();
+
+        let rows = repo.find_by_document_and_page(doc, 1).await.unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].id, created.id);
+        assert_eq!(rows[0].session_id, None);
+    }
+
+    #[tokio::test]
+    async fn rows_without_session_column_value_read_as_none() {
+        let (pool, repo, doc, _session) = setup().await;
+        sqlx::query(
+            "INSERT INTO reading_events (id, document_id, event_type, page_number, created_at, updated_at)
+             VALUES (?, ?, 'highlight', 1, '2024-01-01 00:00:00', '2024-01-01 00:00:00')",
+        )
+        .bind(Uuid::new_v4().to_string())
+        .bind(doc.to_string())
+        .execute(&*pool)
+        .await
+        .unwrap();
+
+        let rows = repo.find_by_document(doc).await.unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].session_id, None);
+    }
 }

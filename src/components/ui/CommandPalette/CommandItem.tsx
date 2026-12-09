@@ -1,17 +1,34 @@
 import React from 'react';
+import { splitMatchSegments } from '@/lib/commandPalette';
 
 interface CommandItemProps {
   icon: React.ReactNode;
   title: string;
   subtitle?: string;
+  highlightQuery?: string;
   isSelected: boolean;
   onClick: () => void;
 }
+
+const renderHighlighted = (text: string, query?: string): React.ReactNode => {
+  if (!query || !query.trim()) return text;
+  const segments = splitMatchSegments(text, query);
+  return segments.map((seg, i) =>
+    seg.match ? (
+      <strong key={i} className="font-semibold" style={{ color: 'var(--accent-glyph)' }}>
+        {seg.text}
+      </strong>
+    ) : (
+      <React.Fragment key={i}>{seg.text}</React.Fragment>
+    )
+  );
+};
 
 export const CommandItem: React.FC<CommandItemProps> = ({
   icon,
   title,
   subtitle,
+  highlightQuery,
   isSelected,
   onClick,
 }) => {
@@ -21,20 +38,20 @@ export const CommandItem: React.FC<CommandItemProps> = ({
       className="flex items-center gap-3 px-4 cursor-pointer transition-colors"
       style={{
         backgroundColor: isSelected ? 'var(--bg-active)' : 'transparent',
-        paddingTop: subtitle ? '6px' : '15px',
-        paddingBottom: subtitle ? '6px' : '15px',
+        paddingTop: subtitle ? '7px' : '12px',
+        paddingBottom: subtitle ? '7px' : '12px',
       }}
     >
-      <div className="flex-shrink-0" style={{ color: 'var(--accent)' }}>
+      <div className="flex-shrink-0" style={{ color: 'var(--fg-secondary)' }}>
         {icon}
       </div>
       <div className="flex-1 min-w-0">
         <div className="text-sm font-medium truncate" style={{ color: 'var(--fg-primary)' }}>
-          {title}
+          {renderHighlighted(title, highlightQuery)}
         </div>
         {subtitle && (
           <div className="text-xs truncate mt-0.5" style={{ color: 'var(--fg-secondary)' }}>
-            {subtitle}
+            {renderHighlighted(subtitle, highlightQuery)}
           </div>
         )}
       </div>

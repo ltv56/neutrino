@@ -19,6 +19,7 @@ const WindowControls: React.FC<WindowControlsProps> = ({
     <div className="flex items-center h-full" data-no-drag>
       <Tooltip content="Minimize" placement="bottom" fullHeight>
         <button
+          aria-label="Minimize"
           onClick={onMinimize}
           className="h-full px-4 hover:bg-[var(--bg-active)] transition-colors"
         >
@@ -27,6 +28,7 @@ const WindowControls: React.FC<WindowControlsProps> = ({
       </Tooltip>
       <Tooltip content={isMaximized ? "Restore" : "Maximize"} placement="bottom" fullHeight>
         <button
+          aria-label={isMaximized ? "Restore" : "Maximize"}
           onClick={onMaximize}
           className="h-full px-4 hover:bg-[var(--bg-active)] transition-colors"
         >
@@ -39,6 +41,7 @@ const WindowControls: React.FC<WindowControlsProps> = ({
       </Tooltip>
       <Tooltip content="Close" placement="bottom-left" fullHeight>
         <button
+          aria-label="Close"
           onClick={onClose}
           className="group h-full px-4 hover:bg-red-600 transition-colors"
         >

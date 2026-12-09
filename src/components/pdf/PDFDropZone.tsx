@@ -1,9 +1,10 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import { Upload, FileText, AlertCircle } from 'lucide-react';
+import { FileUp, BookOpen, AlertCircle } from 'lucide-react';
 import { open } from '@tauri-apps/plugin-dialog';
 import type { Document } from '@/types';
-import { documentService } from '@/services';
+import { documentService, alreadyInLibraryMessage } from '@/services';
+import { useToast } from '@/contexts/ToastContext';
 
 interface PDFDropZoneProps {
   sessionId?: string;
@@ -16,6 +17,7 @@ export const PDFDropZone: React.FC<PDFDropZoneProps> = ({
   onPDFImported,
   className = '',
 }) => {
+  const toast = useToast();
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,28 +43,18 @@ export const PDFDropZone: React.FC<PDFDropZoneProps> = ({
         const fileName = sourcePath.split(/[\\/]/).pop() || 'document.pdf';
 
         try {
-          // Complete import workflow: file + metadata + database + duplicate check
-          const { document } = await documentService.importPDF(
-            sourcePath,
-            sessionId || null
-          );
+          const outcome = await documentService.importPDF(sourcePath, sessionId || null);
 
-          imported.push(fileName);
+          if (outcome.created) imported.push(fileName);
+          else toast.info(alreadyInLibraryMessage(outcome));
 
           // Callback
           if (onPDFImported) {
-            onPDFImported(document);
+            onPDFImported(outcome.document);
           }
         } catch (err) {
-          const errorMessage = String(err);
           console.error(`Failed to import ${fileName}:`, err);
-
-          // Show user-friendly error for duplicates
-          if (errorMessage.includes('Duplicate document')) {
-            setError(`Duplicate file: ${fileName} already exists in database`);
-          } else {
-            setError(`Failed to import ${fileName}: ${errorMessage}`);
-          }
+          setError(`Failed to import ${fileName}: ${String(err)}`);
         }
       }
 
@@ -78,7 +70,7 @@ export const PDFDropZone: React.FC<PDFDropZoneProps> = ({
     } finally {
       setIsUploading(false);
     }
-  }, [sessionId, onPDFImported]);
+  }, [sessionId, onPDFImported, toast]);
 
   // Tauri drag & drop event listener
   useEffect(() => {
@@ -146,8 +138,8 @@ export const PDFDropZone: React.FC<PDFDropZoneProps> = ({
         className={`
           border-2 border-dashed rounded-lg p-12 transition-all cursor-pointer relative
           ${isDragging
-            ? 'border-[var(--accent)] bg-[var(--accent)]/20 scale-105'
-            : 'border-[var(--border)] hover:border-[var(--accent)]/50'
+            ? 'border-[var(--fg-secondary)] bg-[var(--bg-tertiary)] scale-105'
+            : 'border-[var(--border)] hover:border-[var(--fg-tertiary)]'
           }
           ${isUploading ? 'opacity-50 pointer-events-none' : ''}
         `}
@@ -157,8 +149,8 @@ export const PDFDropZone: React.FC<PDFDropZoneProps> = ({
         {isDragging && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
             <div className="text-center">
-              <FileText size={64} style={{ color: 'var(--accent)' }} className="mx-auto mb-3 animate-pulse" />
-              <p className="text-2xl font-bold" style={{ color: 'var(--accent)' }}>
+              <BookOpen size={64} strokeWidth={1.75} style={{ color: 'var(--fg-primary)' }} className="mx-auto mb-3 animate-pulse" />
+              <p className="text-2xl font-bold" style={{ color: 'var(--fg-primary)' }}>
                 Drop PDF files here
               </p>
             </div>
@@ -168,7 +160,7 @@ export const PDFDropZone: React.FC<PDFDropZoneProps> = ({
         <div className={`flex flex-col items-center justify-center gap-4 ${isDragging ? 'opacity-30' : ''}`}>
           {isUploading ? (
             <>
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[var(--accent)]" />
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[var(--accent-glyph)]" />
               <p className="text-sm" style={{ color: 'var(--fg-secondary)' }}>
                 Importing PDF files...
               </p>
@@ -179,7 +171,7 @@ export const PDFDropZone: React.FC<PDFDropZoneProps> = ({
                 className="p-4 rounded-full"
                 style={{ backgroundColor: 'var(--bg-tertiary)' }}
               >
-                <Upload size={32} style={{ color: 'var(--fg-tertiary)' }} />
+                <FileUp size={32} strokeWidth={1.75} style={{ color: 'var(--fg-tertiary)' }} />
               </div>
 
               <div className="text-center">
@@ -224,10 +216,10 @@ export const PDFDropZone: React.FC<PDFDropZoneProps> = ({
           className="mt-4 p-3 rounded-lg"
           style={{
             backgroundColor: 'var(--bg-tertiary)',
-            border: '1px solid #10b981',
+            border: '1px solid var(--success)',
           }}
         >
-          <p className="text-sm font-medium mb-1" style={{ color: '#10b981' }}>
+          <p className="text-sm font-medium mb-1" style={{ color: 'var(--success)' }}>
             Successfully imported {uploadedFiles.length} file(s):
           </p>
           <ul className="text-xs space-y-1" style={{ color: 'var(--fg-secondary)' }}>

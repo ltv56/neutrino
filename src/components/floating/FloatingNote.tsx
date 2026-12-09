@@ -1,16 +1,16 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { Clipboard, Code2, Folder, Link2, X } from 'lucide-react';
 import { sessionService } from '@/services/sessions';
 import { noteService } from '@/services/notes';
 import { draftStorage, type Draft } from '@/services/draftStorage';
 import { MarkdownEditor } from '@/components/ui/MarkdownEditor';
-import { MarkdownToolbar } from '@/components/ui/MarkdownToolbar';
 import { FloatingNoteTitleBar } from './FloatingNoteTitleBar';
 import { FloatingNoteBottomBar } from './FloatingNoteBottomBar';
 import { RecentDraftsDropdown } from './RecentDraftsDropdown';
 import { useAutoSaveDraft } from '@/hooks/useAutoSaveDraft';
 import { useEditorInsert } from '@/hooks/useEditorInsert';
-import { listen } from '@tauri-apps/api/event';
-import { smartCaptureService, type WindowContext } from '@/services/smartCapture';
+import { listen, emit } from '@tauri-apps/api/event';
+import type { WindowContext } from '@/services/smartCapture';
 
 interface ClipboardContent {
   content: string;
@@ -23,11 +23,11 @@ export const FloatingNote: React.FC = () => {
   const [content, setContent] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [showRecentMenu, setShowRecentMenu] = useState(false);
   const [savedDrafts, setSavedDrafts] = useState<Draft[]>([]);
   const [currentNoteId, setCurrentNoteId] = useState<string | null>(null);
   const [currentDraftId, setCurrentDraftId] = useState<string | null>(null);
-  const [detectedContext, setDetectedContext] = useState<WindowContext | null>(null);
   const [latestClipboard, setLatestClipboard] = useState<ClipboardContent | null>(null);
   const [showClipboardBanner, setShowClipboardBanner] = useState(false);
   const [bannerDismissing, setBannerDismissing] = useState(false);
@@ -36,7 +36,7 @@ export const FloatingNote: React.FC = () => {
   const startNewNoteRef = useRef<(() => void) | null>(null);
 
   // Custom hooks
-  const { editorViewRef, handleInsert } = useEditorInsert();
+  const { editorViewRef } = useEditorInsert();
   useAutoSaveDraft(content, currentNoteId, currentDraftId);
 
   // Dismiss banner with animation
@@ -70,23 +70,6 @@ export const FloatingNote: React.FC = () => {
     };
     window.addEventListener('storage', handleStorageChange);
     return () => window.removeEventListener('storage', handleStorageChange);
-  }, []);
-
-  // Listen for context detection when floating note opens
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-
-    const setupContextListener = async () => {
-      unlisten = await listen<WindowContext>('floating-note-context', (event) => {
-        setDetectedContext(event.payload);
-      });
-    };
-
-    setupContextListener();
-
-    return () => {
-      if (unlisten) unlisten();
-    };
   }, []);
 
   // Listen for clipboard changes (smart capture)
@@ -140,14 +123,6 @@ export const FloatingNote: React.FC = () => {
       formattedContent = `[${clipboardText}](${clipboardText})`;
     }
 
-    // Add context as metadata if available
-    if (latestClipboard.context) {
-      const { app_name, window_title } = latestClipboard.context;
-      const tags = smartCaptureService.generateTags(latestClipboard.context);
-      const contextLine = `\n> Captured from **${app_name}** - ${window_title}${tags.length > 0 ? ' ' + tags.join(' ') : ''}\n\n`;
-      formattedContent = contextLine + formattedContent;
-    }
-
     // Insert at cursor or append
     if (content.trim()) {
       setContent(content + '\n' + formattedContent);
@@ -182,15 +157,26 @@ export const FloatingNote: React.FC = () => {
     try {
       setIsSaving(true);
       setSaveSuccess(false);
+      setSaveError(null);
 
       // Get or create Quick Notes session
       const quickNotesSession = await sessionService.getOrCreateQuickNotesSession();
 
-      // Generate title from content
-      const title = generateTitle(content);
+      // Generate unique title within Quick Notes to avoid UNIQUE(session_id, title) collisions
+      const baseTitle = generateTitle(content);
+      const existingNotes = await noteService.getAll(quickNotesSession.id);
+      const takenTitles = new Set(existingNotes.map((n) => n.title.toLowerCase()));
+      let title = baseTitle;
+      if (takenTitles.has(title.toLowerCase())) {
+        let suffix = 2;
+        while (takenTitles.has(`${baseTitle} (${suffix})`.toLowerCase())) {
+          suffix += 1;
+        }
+        title = `${baseTitle} (${suffix})`;
+      }
 
       // Create note in Quick Notes session
-      await noteService.create(
+      const created = await noteService.create(
         quickNotesSession.id,
         null,
         null, // folder_id - quick capture notes don't use folders
@@ -198,6 +184,12 @@ export const FloatingNote: React.FC = () => {
         content,
         'quick-capture'
       );
+
+      // Notify main window so sidebar & sessions refresh immediately
+      await emit('floating-note-saved', {
+        noteId: created.id,
+        sessionId: quickNotesSession.id,
+      }).catch(() => {});
 
       // Clear draft after successful save
       draftStorage.clearDraft();
@@ -224,6 +216,7 @@ export const FloatingNote: React.FC = () => {
       setTimeout(() => setSaveSuccess(false), 2000);
     } catch (error) {
       console.error('Failed to save note:', error);
+      setSaveError(error instanceof Error ? error.message : 'Failed to save note');
     } finally {
       setIsSaving(false);
     }
@@ -294,10 +287,11 @@ export const FloatingNote: React.FC = () => {
 
   return (
     <div
-      className="h-screen flex flex-col"
+      className="h-screen flex flex-col overflow-hidden"
       style={{
         backgroundColor: 'var(--bg-primary)',
-        color: 'var(--text-primary)',
+        color: 'var(--fg-primary)',
+        border: '1px solid var(--border)',
       }}
     >
       {/* Custom Title Bar */}
@@ -318,26 +312,17 @@ export const FloatingNote: React.FC = () => {
         />
       </FloatingNoteTitleBar>
 
-      {/* Main Content - Editor Only */}
-      <div className="flex-1 flex flex-col p-3 overflow-hidden">
-        <div
-          className="relative flex-1 flex flex-col rounded-lg overflow-hidden"
-          style={{
-            backgroundColor: 'var(--bg-secondary)',
-            boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)',
-          }}
-        >
-          {/* Toolbar */}
-          <MarkdownToolbar onInsert={handleInsert} />
-
-          {/* Editor */}
+      {/* Main Content - Full-bleed clean editor canvas */}
+      <div className="relative flex-1 flex flex-col min-h-0 overflow-hidden">
+        <div className="flex-1 min-h-0 flex flex-col px-2 pt-1 overflow-hidden">
           <MarkdownEditor
             content={content}
             onChange={setContent}
-            placeholder="Capture your thoughts..."
+            placeholder="Write a quick note…"
             autoFocus={true}
             onEditorReady={(view) => { editorViewRef.current = view; }}
           />
+        </div>
 
           {/* Smart Capture Banner - Overlay above footer with gradient blur */}
           {showClipboardBanner && latestClipboard && (
@@ -360,7 +345,7 @@ export const FloatingNote: React.FC = () => {
               <div
                 className="absolute top-0 left-0 right-0 overflow-hidden"
                 style={{
-                  backgroundColor: 'var(--bg-tertiary)',
+                  backgroundColor: 'var(--border-light)',
                   height: '2px',
                 }}
               >
@@ -368,53 +353,64 @@ export const FloatingNote: React.FC = () => {
                   key={latestClipboard?.timestamp}
                   className="h-full"
                   style={{
-                    backgroundColor: 'var(--accent)',
+                    backgroundColor: 'var(--accent-glyph)',
+                    opacity: 0.75,
                     animation: 'shrinkProgress 5s linear forwards',
                     width: '100%',
-                    boxShadow: '0 0 12px var(--accent)',
                   }}
                 />
               </div>
 
-              <div className="flex items-center gap-2 px-3 py-1.5 relative">
-                <span className="shrink-0" style={{ fontSize: '16px' }}>
-                  {latestClipboard.content_type === 'Code' && '💻'}
-                  {latestClipboard.content_type === 'Url' && '🔗'}
-                  {latestClipboard.content_type === 'Text' && '📝'}
-                  {latestClipboard.content_type === 'FilePath' && '📁'}
+              <div className="flex items-center gap-2.5 px-3 py-2 relative">
+                <span
+                  className="w-7 h-7 rounded-md flex items-center justify-center shrink-0"
+                  style={{
+                    backgroundColor: 'var(--bg-tertiary)',
+                    color: 'var(--fg-secondary)',
+                  }}
+                >
+                  {latestClipboard.content_type === 'Code' && <Code2 size={14} strokeWidth={1.75} />}
+                  {latestClipboard.content_type === 'Url' && <Link2 size={14} strokeWidth={1.75} />}
+                  {latestClipboard.content_type === 'FilePath' && <Folder size={14} strokeWidth={1.75} />}
+                  {(latestClipboard.content_type === 'Text' || latestClipboard.content_type === 'Unknown') && (
+                    <Clipboard size={14} strokeWidth={1.75} />
+                  )}
                 </span>
                 <div className="flex-1 min-w-0">
-                  <div className="font-semibold truncate" style={{ color: 'var(--fg-primary)', fontSize: '11px', fontWeight: 400 }}>
+                  <div className="truncate text-[11px]" style={{ color: 'var(--fg-secondary)' }}>
                     {latestClipboard.context ? (
-                      <>Copied from <strong style={{ color: 'var(--accent)' }}>{latestClipboard.context.app_name}</strong></>
+                      <>
+                        Copied from{' '}
+                        <span className="font-medium" style={{ color: 'var(--fg-primary)' }}>
+                          {latestClipboard.context.app_name.replace(/\.exe$/i, '')}
+                        </span>
+                      </>
                     ) : (
                       'New clipboard content'
                     )}
                   </div>
-                  <div className="truncate" style={{ color: 'var(--fg-secondary)', opacity: 0.8, fontSize: '11px', fontWeight: 400 }}>
-                    {latestClipboard.content.substring(0, 50)}
-                    {latestClipboard.content.length > 50 && '...'}
+                  <div className="truncate text-[11px] mt-0.5" style={{ color: 'var(--fg-tertiary)' }}>
+                    {latestClipboard.content.substring(0, 60)}
+                    {latestClipboard.content.length > 60 && '…'}
                   </div>
                 </div>
                 <button
+                  type="button"
                   onClick={handleInsertClipboard}
-                  className="px-3 py-1.5 font-semibold rounded transition-all hover:scale-105 hover:brightness-110 shrink-0"
-                  style={{
-                    backgroundColor: 'var(--accent)',
-                    color: 'white',
-                    boxShadow: '0 1px 3px rgba(0, 0, 0, 0.2)',
-                    fontSize: '11.5px',
-                  }}
+                  className="h-6 px-2.5 rounded-md text-[11px] font-medium transition-colors bg-[var(--bg-tertiary)] border border-[var(--border)] hover:bg-[var(--bg-active)] shrink-0"
+                  style={{ color: 'var(--fg-primary)' }}
                 >
                   Insert
                 </button>
                 <button
+                  type="button"
+                  aria-label="Dismiss"
                   onClick={dismissBanner}
-                  className="p-1 text-sm rounded transition-all hover:bg-[var(--bg-active)] shrink-0"
-                  style={{ color: 'var(--fg-secondary)' }}
+                  className="w-6 h-6 rounded-md flex items-center justify-center transition-colors hover:bg-[var(--bg-active)] shrink-0"
+                  style={{ color: 'var(--fg-tertiary)' }}
                   title="Dismiss"
                 >
-                  ✕
+                  <X size={13} strokeWidth={1.75} />
                 </button>
               </div>
 
@@ -451,15 +447,31 @@ export const FloatingNote: React.FC = () => {
             </div>
           )}
 
+          {saveError && (
+            <div
+              className="px-3.5 py-1.5 text-[11px] flex items-center justify-between"
+              style={{
+                backgroundColor: 'var(--danger-bg)',
+                color: 'var(--danger)',
+                borderTop: '1px solid var(--border-light)',
+              }}
+            >
+              <span className="truncate">{saveError}</span>
+              <button type="button" onClick={() => setSaveError(null)} className="ml-2 underline shrink-0">
+                Dismiss
+              </button>
+            </div>
+          )}
+
           {/* Bottom Bar with Actions */}
           <FloatingNoteBottomBar
             content={content}
+            targetLabel="Quick Notes"
             saveSuccess={saveSuccess}
             isSaving={isSaving}
             onClear={startNewNote}
             onSave={handleSave}
           />
-        </div>
       </div>
     </div>
   );

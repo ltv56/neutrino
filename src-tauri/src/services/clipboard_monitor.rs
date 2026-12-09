@@ -3,9 +3,14 @@ use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter};
 use super::context_detection::{self, WindowContext};
+use crate::core::content_type::{detect_content_type, ContentType};
+use crate::core::listener_state::ListenerState;
 
 #[cfg(target_os = "windows")]
-use clipboard_master::{Master, ClipboardHandler, CallbackResult};
+use clipboard_master::{Master, ClipboardHandler, CallbackResult, Shutdown};
+
+#[cfg(not(target_os = "windows"))]
+type Shutdown = ();
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ClipboardContent {
@@ -15,73 +20,71 @@ pub struct ClipboardContent {
     pub context: Option<WindowContext>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub enum ContentType {
-    Text,
-    Code,
-    Url,
-    FilePath,
-    Unknown,
-}
-
 pub struct ClipboardMonitor {
     last_content: Arc<Mutex<Option<String>>>,
-    enabled: Arc<Mutex<bool>>,
+    listener: Arc<Mutex<ListenerState<Shutdown>>>,
 }
 
 impl ClipboardMonitor {
     pub fn new() -> Self {
         Self {
             last_content: Arc::new(Mutex::new(None)),
-            enabled: Arc::new(Mutex::new(false)),
+            listener: Arc::new(Mutex::new(ListenerState::new())),
         }
     }
 
     #[cfg(target_os = "windows")]
     pub fn start(&self, app: AppHandle, _interval_ms: u64) {
+        let epoch = match self.listener.lock().unwrap().begin() {
+            Some(e) => e,
+            None => {
+                log::debug!("[ClipboardMonitor] Already running, start ignored");
+                return;
+            }
+        };
+
         let last_content = Arc::clone(&self.last_content);
-        let enabled = Arc::clone(&self.enabled);
+        let listener = Arc::clone(&self.listener);
 
         // Initialize with current clipboard to prevent emitting old content
-        if let Ok(mut clipboard) = Clipboard::new() {
-            if let Ok(text) = clipboard.get_text() {
+        if let Ok(mut clipboard) = Clipboard::new()
+            && let Ok(text) = clipboard.get_text() {
                 *last_content.lock().unwrap() = Some(text);
             }
-        }
-
-        *enabled.lock().unwrap() = true;
 
         std::thread::spawn(move || {
-            let handler = ClipboardChangeHandler {
-                app,
-                last_content,
-                enabled,
-            };
+            let handler = ClipboardChangeHandler { app, last_content };
 
             match Master::new(handler) {
                 Ok(mut master) => {
-                    println!("[ClipboardMonitor] Clipboard listener started (real-time)");
+                    // a stopped or replaced listener gets its handle back and shuts down at once
+                    let stale = listener.lock().unwrap().attach(epoch, master.shutdown_channel());
+                    drop(stale);
+                    log::info!("[ClipboardMonitor] Clipboard listener started (real-time)");
                     let _ = master.run();
-                    println!("[ClipboardMonitor] Clipboard listener stopped");
+                    log::info!("[ClipboardMonitor] Clipboard listener stopped");
                 }
                 Err(e) => {
-                    eprintln!("[ClipboardMonitor] Failed to start clipboard listener: {}", e);
+                    log::error!("[ClipboardMonitor] Failed to start clipboard listener: {}", e);
                 }
             }
+            listener.lock().unwrap().finished(epoch);
         });
     }
 
     #[cfg(not(target_os = "windows"))]
     pub fn start(&self, _app: AppHandle, _interval_ms: u64) {
-        eprintln!("[ClipboardMonitor] Not supported on this platform");
+        log::error!("[ClipboardMonitor] Not supported on this platform");
     }
 
     pub fn stop(&self) {
-        *self.enabled.lock().unwrap() = false;
+        // dropping the handle wakes the listener thread and ends its loop
+        let handle = self.listener.lock().unwrap().stop();
+        drop(handle);
     }
 
     pub fn is_enabled(&self) -> bool {
-        *self.enabled.lock().unwrap()
+        self.listener.lock().unwrap().is_running()
     }
 }
 
@@ -89,22 +92,44 @@ impl ClipboardMonitor {
 struct ClipboardChangeHandler {
     app: AppHandle,
     last_content: Arc<Mutex<Option<String>>>,
-    enabled: Arc<Mutex<bool>>,
+}
+
+#[cfg(target_os = "windows")]
+fn is_sensitive_clipboard() -> bool {
+    use windows::core::PCWSTR;
+    use windows::Win32::System::DataExchange::{IsClipboardFormatAvailable, RegisterClipboardFormatW};
+
+    // Standard Windows clipboard exclusion formats set by password managers
+    // (1Password, Bitwarden, KeePass, Chrome/Edge) and Windows Clipboard History.
+    const EXCLUDE_FORMATS: &[&str] = &[
+        "ExcludeClipboardContentFromMonitorProcessing",
+        "Clipboard Viewer Ignore",
+        "CanIncludeInClipboardHistory",
+    ];
+
+    for name in EXCLUDE_FORMATS {
+        let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+        let fmt = unsafe { RegisterClipboardFormatW(PCWSTR(wide.as_ptr())) };
+        if fmt != 0 && unsafe { IsClipboardFormatAvailable(fmt) }.is_ok() {
+            return true;
+        }
+    }
+    false
 }
 
 #[cfg(target_os = "windows")]
 impl ClipboardHandler for ClipboardChangeHandler {
     fn on_clipboard_change(&mut self) -> CallbackResult {
-        // Check if still enabled
-        if !*self.enabled.lock().unwrap() {
-            return CallbackResult::Stop;
-        }
-
         // Read clipboard in separate thread to prevent blocking
         let app = self.app.clone();
         let last_content = Arc::clone(&self.last_content);
 
         std::thread::spawn(move || {
+            if is_sensitive_clipboard() {
+                log::debug!("[ClipboardMonitor] Skipping sensitive/excluded clipboard content");
+                return;
+            }
+
             // Create new Clipboard instance for each read
             let clipboard_result = Clipboard::new();
             if clipboard_result.is_err() {
@@ -124,7 +149,7 @@ impl ClipboardHandler for ClipboardChangeHandler {
                         let context = context_detection::get_active_window_context().ok();
 
                         if let Some(ref ctx) = context {
-                            println!("[Clipboard] Detected copy from: {} - {}", ctx.app_name, ctx.window_title);
+                            log::debug!("[Clipboard] Detected copy from: {} - {}", ctx.app_name, ctx.window_title);
                         }
 
                         let clipboard_content = ClipboardContent {
@@ -148,31 +173,36 @@ impl ClipboardHandler for ClipboardChangeHandler {
     }
 
     fn on_clipboard_error(&mut self, error: std::io::Error) -> CallbackResult {
-        eprintln!("[ClipboardMonitor] Error: {}", error);
+        log::error!("[ClipboardMonitor] Error: {}", error);
         CallbackResult::Next
     }
 }
 
-fn detect_content_type(text: &str) -> ContentType {
-    let trimmed = text.trim();
+#[cfg(all(test, target_os = "windows"))]
+mod tests {
+    use clipboard_master::{CallbackResult, ClipboardHandler, Master};
+    use std::sync::mpsc;
+    use std::time::Duration;
 
-    if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
-        return ContentType::Url;
+    struct Noop;
+    impl ClipboardHandler for Noop {
+        fn on_clipboard_change(&mut self) -> CallbackResult {
+            CallbackResult::Next
+        }
     }
 
-    if trimmed.contains(":\\") || trimmed.starts_with("/") || trimmed.starts_with("~/") {
-        return ContentType::FilePath;
+    #[test]
+    fn dropping_shutdown_handle_ends_listener_without_a_clipboard_change() {
+        let (tx, rx) = mpsc::channel();
+        let (done_tx, done_rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut master = Master::new(Noop).unwrap();
+            tx.send(master.shutdown_channel()).unwrap();
+            let _ = master.run();
+            done_tx.send(()).unwrap();
+        });
+        let handle = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        drop(handle);
+        assert!(done_rx.recv_timeout(Duration::from_secs(5)).is_ok());
     }
-
-    let code_indicators = [
-        "function ", "const ", "let ", "var ", "import ", "export ",
-        "class ", "def ", "fn ", "=>", "{", "}", "[]", "()",
-        "if (", "for (", "while (", "return ", "public ", "private "
-    ];
-
-    if code_indicators.iter().any(|&indicator| trimmed.contains(indicator)) {
-        return ContentType::Code;
-    }
-
-    ContentType::Text
 }
