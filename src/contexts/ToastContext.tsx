@@ -53,7 +53,8 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         <div
           style={{
             position: 'fixed',
-            top: 'calc(var(--titlebar-height) + 16px)',
+            // Above the reader's bottom toolbar, clear of panel headers at the top
+            bottom: '72px',
             right: '16px',
             zIndex: 10000,
             display: 'flex',
