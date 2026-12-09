@@ -60,8 +60,11 @@ const TabBar: React.FC<TabBarProps> = ({
     if (container) {
       container.addEventListener('scroll', checkScroll);
       window.addEventListener('resize', checkScroll);
+      const observer = new ResizeObserver(checkScroll);
+      observer.observe(container);
       return () => {
         clearTimeout(timer);
+        observer.disconnect();
         container.removeEventListener('scroll', checkScroll);
         window.removeEventListener('resize', checkScroll);
       };
@@ -92,7 +95,7 @@ const TabBar: React.FC<TabBarProps> = ({
 
   return (
     <nav
-      className={`flex items-center relative ${isFocused ? 'tabbar-focused' : ''}`}
+      className={`flex items-center relative min-w-0 w-full overflow-x-clip ${isFocused ? 'tabbar-focused' : ''}`}
       style={{
         height: 'var(--tabbar-height)',
         paddingLeft: '8px',
@@ -106,7 +109,7 @@ const TabBar: React.FC<TabBarProps> = ({
         <button
           onClick={() => scroll('left')}
           className="flex-shrink-0 p-1 mb-1 rounded text-secondary hover:bg-tertiary transition-smooth-fast"
-          style={{ position: 'relative', zIndex: 1 }}
+          style={{ position: 'relative', zIndex: 20 }}
           title="Scroll Left"
           aria-label="Scroll tabs left"
         >
@@ -117,7 +120,7 @@ const TabBar: React.FC<TabBarProps> = ({
       {/* Tabs container as ul for semantic HTML */}
       <ul
         ref={scrollContainerRef}
-        className="flex items-end overflow-x-auto h-full flex-1 relative"
+        className="flex items-end overflow-x-auto h-full flex-1 min-w-0 relative"
         style={{
           gap: '2px',
           zIndex: 10,
@@ -198,7 +201,7 @@ const TabBar: React.FC<TabBarProps> = ({
         <button
           onClick={() => scroll('right')}
           className="flex-shrink-0 p-1 mb-1 rounded text-secondary hover:bg-tertiary transition-smooth-fast"
-          style={{ position: 'relative', zIndex: 1 }}
+          style={{ position: 'relative', zIndex: 20 }}
           title="Scroll Right"
           aria-label="Scroll tabs right"
         >
