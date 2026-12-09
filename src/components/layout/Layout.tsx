@@ -134,6 +134,9 @@ const Layout: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [splitViewOpen, commandPaletteOpen, sidebarMode, sidebarVisible, setSidebarVisible, handleTogglePin, importPdf]);
 
+  const refetchSessionsRef = useRef(refetchSessions);
+  refetchSessionsRef.current = refetchSessions;
+
   useEffect(() => {
     const handleCommandPaletteToggle = () => {
       setCommandPaletteOpen(prev => !prev);
@@ -144,21 +147,27 @@ const Layout: React.FC = () => {
     window.addEventListener('command-palette:toggle', handleCommandPaletteToggle);
     window.addEventListener('workspace:open-settings', handleOpenSettings);
 
+    let cancelled = false;
     let unlistenFloating: (() => void) | undefined;
     void listen<{ noteId: string; sessionId: string }>('floating-note-saved', (event) => {
       window.dispatchEvent(new CustomEvent('note-created', { detail: { noteId: event.payload.noteId } }));
       window.dispatchEvent(new Event('session:documents-changed'));
-      void refetchSessions();
+      void refetchSessionsRef.current();
     }).then((fn) => {
-      unlistenFloating = fn;
+      if (cancelled) {
+        fn();
+      } else {
+        unlistenFloating = fn;
+      }
     }).catch(() => {});
 
     return () => {
+      cancelled = true;
       window.removeEventListener('command-palette:toggle', handleCommandPaletteToggle);
       window.removeEventListener('workspace:open-settings', handleOpenSettings);
       if (unlistenFloating) unlistenFloating();
     };
-  }, [refetchSessions]);
+  }, []);
 
 
   // Global Tauri drag & drop listener (handles file import; the sidebar opens the Library while dragging)
