@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { StatusIcon } from './StatusIcon';
 
@@ -13,39 +13,82 @@ interface ToastProps {
   message: string;
   type?: ToastType;
   duration?: number;
+  paused?: boolean;
   action?: ToastAction;
   onClose: () => void;
 }
+
+const SWIPE_DISMISS_PX = 80;
 
 export const Toast: React.FC<ToastProps> = ({
   message,
   type = 'info',
   duration = 4000,
+  paused = false,
   action,
   onClose,
 }) => {
+  const [dragX, setDragX] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const startXRef = useRef<number | null>(null);
+
   useEffect(() => {
-    if (duration > 0) {
-      const timer = setTimeout(onClose, duration);
-      return () => clearTimeout(timer);
+    if (duration <= 0 || paused || dragging) return;
+    const timer = setTimeout(onClose, duration);
+    return () => clearTimeout(timer);
+  }, [duration, paused, dragging, onClose]);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('button')) return;
+    startXRef.current = e.clientX;
+    setDragging(true);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (startXRef.current === null) return;
+    const delta = e.clientX - startXRef.current;
+    // Allow right-swipe freely, slight resistance on left pull
+    setDragX(delta > 0 ? delta : delta * 0.2);
+  };
+
+  const handlePointerEnd = () => {
+    if (startXRef.current === null) return;
+    startXRef.current = null;
+    setDragging(false);
+    if (dragX >= SWIPE_DISMISS_PX) {
+      onClose();
+    } else {
+      setDragX(0);
     }
-  }, [duration, onClose]);
+  };
+
+  const swipeOpacity = dragX > 0 ? Math.max(0.25, 1 - dragX / 180) : 1;
 
   return (
     <div
-      className="flex items-center gap-3 px-3 py-2.5 rounded-lg shadow-lg motion-toast"
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerEnd}
+      onPointerCancel={handlePointerEnd}
+      className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg shadow-lg motion-toast select-none"
       style={{
         backgroundColor: 'var(--bg-secondary)',
         border: '1px solid var(--border)',
-        minWidth: '300px',
-        maxWidth: '400px',
+        width: '100%',
+        cursor: dragging ? 'grabbing' : 'grab',
+        transform: `translateX(${dragX}px)`,
+        opacity: swipeOpacity,
+        transition: dragging
+          ? 'none'
+          : 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease',
       }}
     >
       <StatusIcon kind={type} />
 
       <div className="flex-1 min-w-0">
         <p
-          className="text-sm"
+          className="text-[13px] leading-snug"
           style={{
             color: 'var(--fg-primary)',
             wordBreak: 'break-word',
@@ -76,7 +119,7 @@ export const Toast: React.FC<ToastProps> = ({
         className="p-0.5 rounded hover:bg-[var(--bg-active)] transition-colors flex-shrink-0"
         style={{ color: 'var(--fg-secondary)' }}
       >
-        <X size={16} />
+        <X size={15} strokeWidth={1.75} />
       </button>
     </div>
   );

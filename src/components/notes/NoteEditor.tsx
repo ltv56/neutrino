@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { StatusIcon } from '@/components/ui/StatusIcon';
 import { listen } from '@tauri-apps/api/event';
 import { noteService, documentService, noteLinkService, type Note } from '@/services';
-import { smartCaptureService } from '@/services/smartCapture';
 import { useToast } from '@/contexts/ToastContext';
 import { MarkdownEditor } from '@/components/ui/MarkdownEditor';
 import { MarkdownToolbar } from '@/components/ui/MarkdownToolbar';
@@ -398,13 +397,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       formattedContent = `[${formattedContent}](${formattedContent})`;
     }
 
-    if (latestClipboard.context) {
-      const { app_name, window_title } = latestClipboard.context;
-      const tags = smartCaptureService.generateTags(latestClipboard.context);
-      const contextLine = `\n> Captured from **${app_name}** - ${window_title}${tags.length > 0 ? ' ' + tags.join(' ') : ''}\n\n`;
-      formattedContent = contextLine + formattedContent;
-    }
-
     setContent(content.trim() ? content + '\n' + formattedContent : formattedContent);
     setReadingMode(false); // Switch to edit mode
     dismissSmartCapture();
@@ -429,12 +421,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     }
   }, []);
 
-  // Restart dismiss timer (for collapse)
+  // Restart dismiss timer (for collapse / mouse leave)
   const restartDismissTimer = useCallback(() => {
     if (dismissTimerRef.current) {
       clearTimeout(dismissTimerRef.current);
     }
-    dismissTimerRef.current = setTimeout(() => dismissSmartCapture(), 10000);
+    dismissTimerRef.current = setTimeout(() => dismissSmartCapture(), 6000);
   }, [dismissSmartCapture]);
 
   // Listen for clipboard changes
@@ -451,7 +443,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         setShowSmartCapture(true);
         setCaptureCardDismissing(false);
 
-        dismissTimerRef.current = setTimeout(() => dismissSmartCapture(), 10000);
+        dismissTimerRef.current = setTimeout(() => dismissSmartCapture(), 6000);
       });
     };
 
