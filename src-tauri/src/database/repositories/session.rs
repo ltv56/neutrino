@@ -9,6 +9,17 @@ use uuid::Uuid;
 const QUICK_NOTES_TITLE: &str = "Quick Notes";
 const QUICK_NOTES_GOAL: &str = "Default session for quick notes and standalone notes";
 
+/// `name`, or `name (2)`, `name (3)`... when it is already taken.
+fn unique_name(name: &str, taken: &std::collections::HashSet<String>) -> String {
+    if !taken.contains(name) {
+        return name.to_string();
+    }
+    (2u64..)
+        .map(|n| format!("{} ({})", name, n))
+        .find(|c| !taken.contains(c))
+        .expect("unbounded range always yields a free name")
+}
+
 #[derive(Clone)]
 pub struct SessionRepository {
     pool: Arc<SqlitePool>,
@@ -187,7 +198,14 @@ impl SessionRepository {
         .fetch_all(&mut **tx)
         .await?;
 
-        if orphans.is_empty() {
+        // folders.session_id is ON DELETE SET NULL too; a note keeps its folder_id, so the folder must follow.
+        let orphan_folders: Vec<(String, String)> = sqlx::query_as(
+            "SELECT id, name FROM folders WHERE session_id IS NULL ORDER BY created_at ASC, id ASC",
+        )
+        .fetch_all(&mut **tx)
+        .await?;
+
+        if orphans.is_empty() && orphan_folders.is_empty() {
             return Ok(0);
         }
 
@@ -212,6 +230,23 @@ impl SessionRepository {
         .fetch_one(&mut **tx)
         .await?;
 
+        let folder_names: Vec<String> =
+            sqlx::query_scalar("SELECT name FROM folders WHERE session_id = ?")
+                .bind(&quick_id)
+                .fetch_all(&mut **tx)
+                .await?;
+        let mut taken_folders: std::collections::HashSet<String> = folder_names.into_iter().collect();
+        for (folder_id, name) in orphan_folders {
+            let final_name = unique_name(&name, &taken_folders);
+            taken_folders.insert(final_name.clone());
+            sqlx::query("UPDATE folders SET session_id = ?, name = ? WHERE id = ?")
+                .bind(&quick_id)
+                .bind(&final_name)
+                .bind(&folder_id)
+                .execute(&mut **tx)
+                .await?;
+        }
+
         let existing_titles: Vec<String> =
             sqlx::query_scalar("SELECT title FROM notes WHERE session_id = ?")
                 .bind(&quick_id)
@@ -221,18 +256,7 @@ impl SessionRepository {
 
         let mut moved: u64 = 0;
         for (note_id, orig_title) in orphans {
-            let final_title = if !taken.contains(&orig_title) {
-                orig_title
-            } else {
-                let mut n: u64 = 2;
-                loop {
-                    let candidate = format!("{} ({})", orig_title, n);
-                    if !taken.contains(&candidate) {
-                        break candidate;
-                    }
-                    n += 1;
-                }
-            };
+            let final_title = unique_name(&orig_title, &taken);
             taken.insert(final_title.clone());
 
             moved += sqlx::query("UPDATE notes SET session_id = ?, title = ? WHERE id = ?")
@@ -243,6 +267,16 @@ impl SessionRepository {
                 .await?
                 .rows_affected();
         }
+
+        // A note whose folder lives in another session would be listed nowhere.
+        sqlx::query(
+            "UPDATE notes SET folder_id = NULL
+             WHERE session_id = ?1 AND folder_id IS NOT NULL
+               AND folder_id NOT IN (SELECT id FROM folders WHERE session_id = ?1)",
+        )
+        .bind(&quick_id)
+        .execute(&mut **tx)
+        .await?;
 
         Ok(moved)
     }
