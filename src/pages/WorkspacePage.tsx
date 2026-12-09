@@ -371,7 +371,13 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
 
       setTabs(prevTabs => {
         const tabToClose = prevTabs.find(tab => tab.noteId === noteId);
-        if (!tabToClose || prevTabs.length === 1) return prevTabs;
+        if (!tabToClose) return prevTabs;
+
+        if (prevTabs.length === 1) {
+          const empty = createEmptyTab();
+          setActiveTabId(empty.id);
+          return [empty];
+        }
 
         const newTabs = prevTabs.filter(tab => tab.id !== tabToClose.id);
         setActiveTabId(prevActiveId =>
@@ -715,8 +721,14 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
               console.error('[TabRestore] Failed to restore document:', tabState.documentId, error);
             }
           } else if (tabState.type === 'note' && tabState.noteId) {
-            const tab = createNoteTab(tabState.noteId, tabState.title);
-            restoredTabs.push(tab);
+            try {
+              const note = await noteService.getById(tabState.noteId);
+              if (note) {
+                restoredTabs.push(createNoteTab(note.id, note.title));
+              }
+            } catch (error) {
+              console.error('[TabRestore] Failed to restore note:', tabState.noteId, error);
+            }
           } else if (tabState.type === 'welcome') {
             // older saved states can repeat an id
             const taken = restoredTabs.some(t => t.id === tabState.id);
@@ -746,8 +758,14 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
                 console.error('[TabRestore] Failed to restore secondary document:', tabState.documentId, error);
               }
             } else if (tabState.type === 'note' && tabState.noteId) {
-              const tab = createNoteTab(tabState.noteId, tabState.title);
-              restoredSecondaryTabs.push(tab);
+              try {
+                const note = await noteService.getById(tabState.noteId);
+                if (note) {
+                  restoredSecondaryTabs.push(createNoteTab(note.id, note.title));
+                }
+              } catch (error) {
+                console.error('[TabRestore] Failed to restore secondary note:', tabState.noteId, error);
+              }
             } else if (tabState.type === 'library' || tabState.type === 'sessions') {
               restoredSecondaryTabs.push({ id: `tab-${tabState.type}`, title: tabState.title, type: tabState.type });
             }

@@ -110,18 +110,19 @@ const Layout: React.FC = () => {
         else void importPdf();
       }
 
-      // ESC key - close what's open (priority order)
+      // ESC key - close what's open (priority order: modal owns Esc, then palette, then split, then floating sidebar)
       if (e.key === 'Escape' && !e.defaultPrevented) {
-        if (splitViewOpen) {
-          setSplitViewOpen(false);
-        } else if (commandPaletteOpen) {
+        if (document.querySelector('[aria-modal="true"]') !== null) {
+          return;
+        }
+        if (commandPaletteOpen) {
           setCommandPaletteOpen(false);
+        } else if (splitViewOpen) {
+          setSplitViewOpen(false);
         } else if (
           sidebarMode === 'floating' &&
           sidebarVisible &&
-          !isSidebarInputFocused() &&
-          // A modal dialog owns Escape.
-          document.querySelector('[aria-modal="true"]') === null
+          !isSidebarInputFocused()
         ) {
           setSidebarVisible(false);
         }
