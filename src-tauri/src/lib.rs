@@ -550,7 +550,12 @@ pub fn run() {
                             }
                         }
                         "quit" => {
-                            app.exit(0);
+                            let _ = app.emit("app-before-quit", ());
+                            let handle = app.clone();
+                            tauri::async_runtime::spawn(async move {
+                                tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+                                handle.exit(0);
+                            });
                         }
                         _ => {}
                     }
