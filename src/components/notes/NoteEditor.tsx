@@ -183,30 +183,42 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     return () => window.removeEventListener('note-updated', handleNoteUpdate);
   }, [currentNoteId]);
 
+  const pendingSaveRef = useRef<{ noteId: string; title: string; content: string } | null>(null);
+
   // Auto-save with debounce
   const autoSave = useCallback(async (newTitle: string, newContent: string, titleChanged: boolean) => {
     // Check for invalid characters in title directly (don't rely on state)
     const invalidCharsPattern = /[/\\:*?"<>|]/;
     const hasInvalidChars = invalidCharsPattern.test(newTitle);
 
-    // Don't save if there's a title error or invalid characters
+    // Don't save a title change if there's an invalid character; still allow saving body under lastSavedTitle.
     if ((titleError || hasInvalidChars) && titleChanged) {
       return;
     }
+
+    const titleToSave =
+      currentNoteId && (titleError || hasInvalidChars) && lastSavedTitle
+        ? lastSavedTitle
+        : newTitle;
 
     // Clear previous timeout
     if (saveTimeoutRef.current) {
       clearTimeout(saveTimeoutRef.current);
     }
 
+    if (currentNoteId) {
+      pendingSaveRef.current = { noteId: currentNoteId, title: titleToSave, content: newContent };
+    }
+
     // Debounce 300ms for both title and content
     const debounceTime = 300;
     saveTimeoutRef.current = setTimeout(async () => {
+      pendingSaveRef.current = null;
       try {
         if (currentNoteId) {
           // Update existing note
-          await noteService.update(currentNoteId, newTitle, newContent);
-          log.debug('[NoteEditor] ✅ Note saved:', { noteId: currentNoteId, title: newTitle });
+          await noteService.update(currentNoteId, titleToSave, newContent);
+          log.debug('[NoteEditor] ✅ Note saved:', { noteId: currentNoteId, title: titleToSave });
 
           // Sync links after save
           try {
@@ -397,19 +409,32 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       formattedContent = `[${formattedContent}](${formattedContent})`;
     }
 
-    setContent(content.trim() ? content + '\n' + formattedContent : formattedContent);
+    const nextContent = content.trim() ? content + '\n' + formattedContent : formattedContent;
+    setContent(nextContent);
     setReadingMode(false); // Switch to edit mode
+    void autoSave(title, nextContent, false);
     dismissSmartCapture();
-  }, [latestClipboard, content, dismissSmartCapture]);
+  }, [latestClipboard, content, title, autoSave, dismissSmartCapture]);
 
 
 
-  // Cleanup timeout on unmount
+  // Flush any pending debounced save on unmount or window close so edits are never dropped.
   useEffect(() => {
-    return () => {
+    const flushPending = () => {
       if (saveTimeoutRef.current) {
         clearTimeout(saveTimeoutRef.current);
+        saveTimeoutRef.current = undefined;
       }
+      const pending = pendingSaveRef.current;
+      if (pending) {
+        pendingSaveRef.current = null;
+        void noteService.update(pending.noteId, pending.title, pending.content).catch(() => {});
+      }
+    };
+    window.addEventListener('beforeunload', flushPending);
+    return () => {
+      window.removeEventListener('beforeunload', flushPending);
+      flushPending();
     };
   }, []);
 

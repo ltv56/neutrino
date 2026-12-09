@@ -94,9 +94,8 @@ async function handleWikiLinkClick(linkText: string): Promise<void> {
             targetTitle = targetTitle.slice(0, -3);
         }
 
-        if (isDocument) {
+        const openMatchingDocument = async (): Promise<boolean> => {
             const documents = await documentService.getAll();
-
             let match = documents.find((d) => d.title.toLowerCase() === targetTitle.toLowerCase());
 
             if (!match) {
@@ -118,23 +117,26 @@ async function handleWikiLinkClick(linkText: string): Promise<void> {
                         },
                     })
                 );
+                return true;
             }
+            return false;
+        };
+
+        if (isDocument) {
+            await openMatchingDocument();
         } else {
             const notes = await noteService.search(targetTitle);
-            const exactMatch = notes.find((n) => n.title.toLowerCase() === targetTitle.toLowerCase());
+            const exactNote = notes.find((n) => n.title.toLowerCase() === targetTitle.toLowerCase());
 
-            if (exactMatch) {
+            if (exactNote) {
                 window.dispatchEvent(
                     new CustomEvent('open-note-split-view', {
-                        detail: { noteId: exactMatch.id, title: exactMatch.title },
+                        detail: { noteId: exactNote.id, title: exactNote.title },
                     })
                 );
-            } else if (notes.length > 0) {
-                window.dispatchEvent(
-                    new CustomEvent('open-note-split-view', {
-                        detail: { noteId: notes[0].id, title: notes[0].title },
-                    })
-                );
+            } else {
+                // Fall back to exact document match (e.g. [[Attention Is All You Need]] without doc: prefix).
+                await openMatchingDocument();
             }
         }
     } catch (error) {
