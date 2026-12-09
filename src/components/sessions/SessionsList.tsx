@@ -3,6 +3,7 @@ import { Check, Ellipsis, Pencil, Trash, Layers } from 'lucide-react';
 import AnchoredMenu from '@/components/layout/sidebar/AnchoredMenu';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 import { useSessionsContext } from '@/hooks';
+import { useToast } from '@/contexts/ToastContext';
 import { documentService, noteService } from '@/services';
 import { matchesFilter } from '@/lib/sidebarFilter';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -31,7 +32,8 @@ export const SessionsList: React.FC<SessionsListProps> = ({
   onDeleteSession,
   showActions = true,
 }) => {
-  const { sessions: contextSessions, currentSession, selectSession, deleteSession } = useSessionsContext();
+  const { sessions: contextSessions, currentSession, selectSession, deleteSession, refetch } = useSessionsContext();
+  const toast = useToast();
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [menuState, setMenuState] = useState<{ anchor: HTMLElement; session: ResearchSession } | null>(null);
   const [counts, setCounts] = useState<Record<string, { papers: number; notes: number }>>({});
@@ -85,11 +87,19 @@ export const SessionsList: React.FC<SessionsListProps> = ({
     const sessionId = pendingDeleteId;
     setPendingDeleteId(null);
     if (!sessionId) return;
-    if (currentSession?.id === sessionId) {
-      const otherSession = sessions.find((s) => s.id !== sessionId);
-      selectSession(otherSession ?? null);
+    try {
+      await deleteSession(sessionId);
+      if (currentSession?.id === sessionId) {
+        const otherSession = sessions.find((s) => s.id !== sessionId);
+        selectSession(otherSession ?? null);
+      }
+      window.dispatchEvent(new Event('session:documents-changed'));
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      toast.error(`Failed to delete session: ${msg}`);
+    } finally {
+      await refetch();
     }
-    await deleteSession(sessionId);
   };
 
   if (sessions.length === 0) {

@@ -141,26 +141,40 @@ impl SessionRepository {
     }
 
     pub async fn delete(&self, id: Uuid) -> DbResult<bool> {
+        let mut tx = self.pool.begin().await?;
         let id_str = id.to_string();
-        let result = sqlx::query!("DELETE FROM research_sessions WHERE id = ?", id_str)
-            .execute(&*self.pool)
+        let result = sqlx::query("DELETE FROM research_sessions WHERE id = ?")
+            .bind(&id_str)
+            .execute(&mut *tx)
             .await?;
 
-        // notes.session_id is ON DELETE SET NULL, and the UI only lists notes by session.
-        // If this step fails, the startup run picks the notes up.
-        self.adopt_orphan_notes().await?;
+        // notes.session_id is ON DELETE SET NULL; adopt orphans in the same transaction
+        // so a failure rolls back the session delete rather than stranding NULL-session notes.
+        Self::adopt_orphan_notes_in_tx(&mut tx).await?;
 
+        tx.commit().await?;
         Ok(result.rows_affected() > 0)
     }
 
-    /// Moves notes without a session into "Quick Notes" (created if missing). Returns how many moved.
+    /// Moves notes without a session into "Quick Notes" (created if missing), renaming
+    /// any titles that collide with existing notes in Quick Notes. Returns how many moved.
     pub async fn adopt_orphan_notes(&self) -> DbResult<u64> {
         let mut tx = self.pool.begin().await?;
+        let moved = Self::adopt_orphan_notes_in_tx(&mut tx).await?;
+        tx.commit().await?;
+        Ok(moved)
+    }
 
-        let orphans: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM notes WHERE session_id IS NULL")
-            .fetch_one(&mut *tx)
-            .await?;
-        if orphans == 0 {
+    async fn adopt_orphan_notes_in_tx(
+        tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    ) -> DbResult<u64> {
+        let orphans: Vec<(String, String)> = sqlx::query_as(
+            "SELECT id, title FROM notes WHERE session_id IS NULL ORDER BY created_at ASC, id ASC",
+        )
+        .fetch_all(&mut **tx)
+        .await?;
+
+        if orphans.is_empty() {
             return Ok(0);
         }
 
@@ -175,23 +189,48 @@ impl SessionRepository {
         .bind(QUICK_NOTES_TITLE)
         .bind(QUICK_NOTES_GOAL)
         .bind(&now)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
 
         let quick_id: String = sqlx::query_scalar(
             "SELECT id FROM research_sessions WHERE title = ? ORDER BY created_at LIMIT 1",
         )
         .bind(QUICK_NOTES_TITLE)
-        .fetch_one(&mut *tx)
+        .fetch_one(&mut **tx)
         .await?;
 
-        let moved = sqlx::query("UPDATE notes SET session_id = ? WHERE session_id IS NULL")
-            .bind(&quick_id)
-            .execute(&mut *tx)
-            .await?
-            .rows_affected();
+        let existing_titles: Vec<String> =
+            sqlx::query_scalar("SELECT title FROM notes WHERE session_id = ?")
+                .bind(&quick_id)
+                .fetch_all(&mut **tx)
+                .await?;
+        let mut taken: std::collections::HashSet<String> = existing_titles.into_iter().collect();
 
-        tx.commit().await?;
+        let mut moved: u64 = 0;
+        for (note_id, orig_title) in orphans {
+            let final_title = if !taken.contains(&orig_title) {
+                orig_title
+            } else {
+                let mut n: u64 = 2;
+                loop {
+                    let candidate = format!("{} ({})", orig_title, n);
+                    if !taken.contains(&candidate) {
+                        break candidate;
+                    }
+                    n += 1;
+                }
+            };
+            taken.insert(final_title.clone());
+
+            moved += sqlx::query("UPDATE notes SET session_id = ?, title = ? WHERE id = ?")
+                .bind(&quick_id)
+                .bind(&final_title)
+                .bind(&note_id)
+                .execute(&mut **tx)
+                .await?
+                .rows_affected();
+        }
+
         Ok(moved)
     }
 
