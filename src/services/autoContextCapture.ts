@@ -5,7 +5,6 @@ import { noteService } from './notes';
 import { readingBehaviorTracker } from './readingBehaviorTracker';
 import { phaseDetectionService } from './phaseDetection';
 import { researchQuestionsService } from './researchQuestions';
-import type { ContextSnapshot } from '@/types';
 import { log } from '../lib/logger';
 
 // DISABLE AI auto-capture (set to false to stop Gemini from running on every hot reload)

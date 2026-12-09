@@ -348,7 +348,7 @@ const Layout: React.FC = () => {
   };
 
   // Sidebar mouse leave handler (floating mode only)
-  const handleSidebarLeave = (e: React.MouseEvent) => {
+  const handleSidebarLeave = () => {
     if (sidebarMode === 'floating') {
       scheduleSidebarHide();
     }
@@ -375,7 +375,6 @@ const Layout: React.FC = () => {
         <Sidebar
           mode={sidebarMode}
           isVisible={sidebarVisible}
-          onTogglePin={handleTogglePin}
           onMouseEnter={handleSidebarEnter}
           onMouseLeave={handleSidebarLeave}
           onIndicatorClick={handleIndicatorClick}

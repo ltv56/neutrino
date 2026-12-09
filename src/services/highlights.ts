@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { Highlight, HighlightPosition, HighlightMetadata } from '@/types';
+import type { Highlight, HighlightPosition } from '@/types';
 
 export const highlightService = {
   /**

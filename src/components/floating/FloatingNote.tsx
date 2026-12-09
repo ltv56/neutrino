@@ -28,7 +28,6 @@ export const FloatingNote: React.FC = () => {
   const [savedDrafts, setSavedDrafts] = useState<Draft[]>([]);
   const [currentNoteId, setCurrentNoteId] = useState<string | null>(null);
   const [currentDraftId, setCurrentDraftId] = useState<string | null>(null);
-  const [detectedContext, setDetectedContext] = useState<WindowContext | null>(null);
   const [latestClipboard, setLatestClipboard] = useState<ClipboardContent | null>(null);
   const [showClipboardBanner, setShowClipboardBanner] = useState(false);
   const [bannerDismissing, setBannerDismissing] = useState(false);
@@ -71,23 +70,6 @@ export const FloatingNote: React.FC = () => {
     };
     window.addEventListener('storage', handleStorageChange);
     return () => window.removeEventListener('storage', handleStorageChange);
-  }, []);
-
-  // Listen for context detection when floating note opens
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-
-    const setupContextListener = async () => {
-      unlisten = await listen<WindowContext>('floating-note-context', (event) => {
-        setDetectedContext(event.payload);
-      });
-    };
-
-    setupContextListener();
-
-    return () => {
-      if (unlisten) unlisten();
-    };
   }, []);
 
   // Listen for clipboard changes (smart capture)

@@ -9,9 +9,6 @@ import {
   applyLinePrefix,
 } from './markdown-editor/config/formatKeymap';
 import {
-  Bold,
-  Italic,
-  Strikethrough,
   Link as LinkIcon,
   List,
   ListOrdered,

@@ -51,7 +51,7 @@ export function parseSearchQuery(query: string): ParsedQuery {
 
   // 2. Extract quoted strings (preserve them as-is) - support both " and '
   const quotedStrings: string[] = [];
-  remaining = remaining.replace(/"([^"]*)"|'([^']*)'/g, (match, doubleQuoted, singleQuoted) => {
+  remaining = remaining.replace(/"([^"]*)"|'([^']*)'/g, (_match, doubleQuoted, singleQuoted) => {
     const placeholder = `__QUOTED_${quotedStrings.length}__`;
     quotedStrings.push(doubleQuoted !== undefined ? doubleQuoted : singleQuoted);
     return placeholder;
@@ -75,7 +75,7 @@ export function parseSearchQuery(query: string): ParsedQuery {
   let match;
 
   while ((match = committedFilterPattern.exec(remaining)) !== null) {
-    const [fullMatch, negatePrefix, key, value] = match;
+    const [, negatePrefix, key, value] = match;
     const negate = negatePrefix === '-';
 
     // Skip if value has incomplete quotes (starts with quote but not a placeholder)
@@ -105,7 +105,7 @@ export function parseSearchQuery(query: string): ParsedQuery {
   let uncommittedMatch;
 
   while ((uncommittedMatch = uncommittedFilterPattern.exec(remaining)) !== null) {
-    const [fullMatch, negatePrefix, key, value] = uncommittedMatch;
+    const [, negatePrefix, key, value] = uncommittedMatch;
     const negate = negatePrefix === '-';
     const filterKey = key as keyof SearchFilter;
 
@@ -139,61 +139,4 @@ export function parseSearchQuery(query: string): ParsedQuery {
   result.searchText = remaining.trim();
 
   return result;
-}
-
-/**
- * Check if query has any active filters
- */
-export function hasActiveFilters(parsed: ParsedQuery): boolean {
-  return (
-    parsed.mode === 'command' ||
-    !!parsed.typeFilter ||
-    Object.keys(parsed.filters).length > 0
-  );
-}
-
-/**
- * Get human-readable filter descriptions
- */
-export function getFilterDescriptions(parsed: ParsedQuery): string[] {
-  const descriptions: string[] = [];
-
-  if (parsed.mode === 'command') {
-    descriptions.push('Commands only');
-  }
-
-  if (parsed.typeFilter === 'doc') {
-    descriptions.push('Documents only');
-  } else if (parsed.typeFilter === 'note') {
-    descriptions.push('Notes only');
-  } else if (parsed.typeFilter === 'session') {
-    descriptions.push('Sessions only');
-  }
-
-  if (parsed.filters.path) {
-    const prefix = parsed.filters.path.negate ? 'NOT ' : '';
-    descriptions.push(`${prefix}Path: ${parsed.filters.path.value}`);
-  }
-
-  if (parsed.filters.type) {
-    const prefix = parsed.filters.type.negate ? 'NOT ' : '';
-    descriptions.push(`${prefix}Type: ${parsed.filters.type.value}`);
-  }
-
-  if (parsed.filters.in) {
-    const prefix = parsed.filters.in.negate ? 'NOT in ' : 'In ';
-    if (parsed.filters.in.value === 'current') {
-      descriptions.push(`${prefix}current session`);
-    } else if (parsed.filters.in.value === 'vault') {
-      descriptions.push(`${prefix}vault`);
-    } else if (parsed.filters.in.value === 'sessions') {
-      descriptions.push(`${prefix}sessions`);
-    } else if (parsed.filters.in.value === 'other') {
-      descriptions.push(`${prefix}other sessions`);
-    } else {
-      descriptions.push(`${prefix}${parsed.filters.in.value}`);
-    }
-  }
-
-  return descriptions;
 }

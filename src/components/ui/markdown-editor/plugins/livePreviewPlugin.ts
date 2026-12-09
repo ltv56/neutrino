@@ -1,11 +1,10 @@
-import { ViewPlugin, Decoration, WidgetType, EditorView as EditorViewBase } from '@codemirror/view';
+import { ViewPlugin, Decoration, WidgetType } from '@codemirror/view';
 import type { EditorView, DecorationSet } from '@codemirror/view';
 import type { ViewUpdate } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
 import { CheckboxWidget } from '../widgets/CheckboxWidget';
 import { CodeBlockCopyWidget } from '../widgets/CodeBlockCopyWidget';
 import { ImageWidget } from '../widgets/ImageWidget';
-import { RangeSet } from '@codemirror/state';
 
 function formatWikiLinkDisplay(rawInner: string): string {
   const pipeIdx = rawInner.indexOf('|');
@@ -319,8 +318,6 @@ export const livePreviewPlugin = ViewPlugin.fromClass(
 
               const doc = view.state.doc;
               const firstLineEnd = node.from + lines[0].length;
-              const firstLine = doc.lineAt(node.from);
-              const lastLine = doc.lineAt(node.to);
 
               // Check if cursor is in code block
               const inEditMode = cursorInNode && !isReadingMode;

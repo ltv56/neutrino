@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AVAILABLE_COMMANDS } from '@/constants/commands';
 import { ROUTES } from '@/constants/routes';
-import type { CommandItem, CommandPaletteActions } from './types';
+import type { CommandPaletteActions } from './types';
 import { log } from '../../../lib/logger';
 
 export const useStaticCommands = (

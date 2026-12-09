@@ -336,7 +336,6 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
     const gen = ++loadGenRef.current;
 
     try {
-      const startTime = performance.now();
       setLoading(true);
       setError(null);
 
@@ -699,7 +698,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
   // Listen for jump-to-highlight events from LinksPanel
   useEffect(() => {
     const handleJumpToHighlight = (e: CustomEvent) => {
-      const { documentId: targetDocId, pageNumber, highlightId } = e.detail;
+      const { documentId: targetDocId, pageNumber } = e.detail;
 
       // Only handle if this is the target document
       if (targetDocId === documentId) {
