@@ -10,6 +10,7 @@ const MIN_CONTENT_WIDTH = 360;
 interface BacklinksSlidePanelProps {
   isOpen: boolean;
   onClose: () => void;
+  noteId?: string;
   documentId?: string;
   // Takes its own column beside the content instead of covering it.
   docked?: boolean;
@@ -20,6 +21,7 @@ interface BacklinksSlidePanelProps {
 const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
   isOpen,
   onClose,
+  noteId,
   documentId,
   docked = false,
   onNoteSelect,
@@ -32,8 +34,17 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
   const [shouldAnimate, setShouldAnimate] = React.useState(false);
   const [activeEntityType, setActiveEntityType] = React.useState<'note' | 'document' | null>(null);
 
-  // Track active entity type
+  // Track active entity type (prefer explicit pane props so split view never shows the other pane's links)
   useEffect(() => {
+    if (noteId) {
+      setActiveEntityType('note');
+      return;
+    }
+    if (documentId) {
+      setActiveEntityType('document');
+      return;
+    }
+
     const handleNoteActivated = () => {
       setActiveEntityType('note');
     };
@@ -58,7 +69,7 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
       window.removeEventListener('note-activated', handleNoteActivated);
       window.removeEventListener('document-activated', handleDocumentActivated);
     };
-  }, []);
+  }, [noteId, documentId]);
 
   // Track open/close transitions for animation
   useEffect(() => {
@@ -160,6 +171,8 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
             onNavigateToNote={onNoteSelect}
           />
           <LinksPanel
+            noteId={noteId}
+            documentId={documentId}
             onNoteSelect={onNoteSelect}
             onDocumentSelect={onDocumentSelect}
           />

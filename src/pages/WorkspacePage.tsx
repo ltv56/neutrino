@@ -473,6 +473,11 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
     const handleOpenDocumentSplitView = (e: CustomEvent) => {
       const { documentId, title, page } = e.detail;
       openInSplitView(createDocumentTab(documentId, title, page));
+      if (typeof page === 'number' && page >= 1) {
+        setTimeout(() => {
+          window.dispatchEvent(new CustomEvent('pdf:jump-to-page', { detail: { documentId, page } }));
+        }, 0);
+      }
     };
 
     window.addEventListener('open-note-split-view', handleOpenNoteSplitView as EventListener);
@@ -510,7 +515,7 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
     }
   };
 
-  const openDocumentTab = useCallback((documentId: string, title: string) => {
+  const openDocumentTab = useCallback((documentId: string, title: string, page?: number) => {
     const tabId = `doc-${documentId}`;
 
     // Open in focused panel when split view is active
@@ -519,10 +524,15 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
         const existingTab = prevTabs.find(tab => tab.id === tabId);
         if (existingTab) {
           setActiveSecondaryTabId(tabId);
+          if (typeof page === 'number' && page >= 1) {
+            setTimeout(() => {
+              window.dispatchEvent(new CustomEvent('pdf:jump-to-page', { detail: { documentId, page } }));
+            }, 0);
+          }
           return prevTabs;
         }
 
-        const newTab = createDocumentTab(documentId, title);
+        const newTab = createDocumentTab(documentId, title, page);
         setActiveSecondaryTabId(newTab.id);
         return [...prevTabs, newTab];
       });
@@ -532,10 +542,15 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
         if (existingTab) {
           setActiveTabId(tabId);
           setFocusedPanel('primary');
+          if (typeof page === 'number' && page >= 1) {
+            setTimeout(() => {
+              window.dispatchEvent(new CustomEvent('pdf:jump-to-page', { detail: { documentId, page } }));
+            }, 0);
+          }
           return prevTabs;
         }
 
-        const newTab = createDocumentTab(documentId, title);
+        const newTab = createDocumentTab(documentId, title, page);
         setActiveTabId(newTab.id);
         setFocusedPanel('primary');
         return [...prevTabs, newTab];
@@ -667,8 +682,8 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
   // Expose handlers via window events
   useEffect(() => {
     const handleOpenDocument = (e: CustomEvent) => {
-      const { documentId, title } = e.detail;
-      openDocumentTab(documentId, title);
+      const { documentId, title, page } = e.detail;
+      openDocumentTab(documentId, title, page);
     };
 
     const handleOpenNote = (e: CustomEvent) => {

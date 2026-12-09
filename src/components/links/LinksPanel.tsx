@@ -7,6 +7,8 @@ import PanelSection from './PanelSection';
 import PanelItem from './PanelItem';
 
 interface LinksPanelProps {
+  noteId?: string;
+  documentId?: string;
   onNoteSelect?: (noteId: string, title: string) => void;
   onDocumentSelect?: (documentId: string, title: string) => void;
 }
@@ -17,16 +19,31 @@ const stripMdExtension = (title: string): string => {
 };
 
 export const LinksPanel: React.FC<LinksPanelProps> = ({
+  noteId,
+  documentId,
   onNoteSelect,
   onDocumentSelect,
 }) => {
-  const [activeEntity, setActiveEntity] = useState<{ id: string; type: 'note' | 'document' } | null>(null);
+  const [activeEntity, setActiveEntity] = useState<{ id: string; type: 'note' | 'document' } | null>(() => {
+    if (noteId) return { id: noteId, type: 'note' };
+    if (documentId) return { id: documentId, type: 'document' };
+    return null;
+  });
   const [backlinks, setBacklinks] = useState<BacklinksResult | null>(null);
   const [linkedHighlights, setLinkedHighlights] = useState<Array<Highlight & { documentTitle?: string }>>([]);
   const [loading, setLoading] = useState(false);
 
-  // Check for already-active note/document on mount
+  // Bind directly to explicit noteId/documentId props when provided (split-view safe)
   useEffect(() => {
+    if (noteId) {
+      setActiveEntity({ id: noteId, type: 'note' });
+      return;
+    }
+    if (documentId) {
+      setActiveEntity({ id: documentId, type: 'document' });
+      return;
+    }
+
     const lastNoteEvent = window.__lastNoteActivated;
     const lastDocEvent = window.__lastDocumentActivated;
 
@@ -35,26 +52,30 @@ export const LinksPanel: React.FC<LinksPanelProps> = ({
     } else if (lastDocEvent) {
       setActiveEntity({ id: lastDocEvent.documentId, type: 'document' });
     }
-  }, []);
+  }, [noteId, documentId]);
 
-  // Listen for active note and document changes
+  // Listen for active note/document changes only when unbound; always refresh on links-updated
   useEffect(() => {
+    const isBound = Boolean(noteId || documentId);
+
     const handleNoteActivated = (e: CustomEvent) => {
       window.__lastNoteActivated = e.detail;
       window.__lastDocumentActivated = null;
-      setActiveEntity({ id: e.detail.noteId, type: 'note' });
+      if (!isBound) {
+        setActiveEntity({ id: e.detail.noteId, type: 'note' });
+      }
     };
 
     const handleDocumentActivated = (e: CustomEvent) => {
       window.__lastDocumentActivated = e.detail;
       window.__lastNoteActivated = null;
-      setActiveEntity({ id: e.detail.documentId, type: 'document' });
+      if (!isBound) {
+        setActiveEntity({ id: e.detail.documentId, type: 'document' });
+      }
     };
 
-    const handleLinksUpdated = (e: CustomEvent) => {
-      if (activeEntity && activeEntity.type === 'note' && activeEntity.id === e.detail.noteId) {
-        setActiveEntity({ ...activeEntity }); // Trigger re-fetch
-      }
+    const handleLinksUpdated = () => {
+      setActiveEntity((prev) => (prev ? { ...prev } : prev));
     };
 
     window.addEventListener('note-activated', handleNoteActivated as EventListener);
@@ -66,7 +87,7 @@ export const LinksPanel: React.FC<LinksPanelProps> = ({
       window.removeEventListener('document-activated', handleDocumentActivated as EventListener);
       window.removeEventListener('links-updated', handleLinksUpdated as EventListener);
     };
-  }, [activeEntity]);
+  }, [noteId, documentId]);
 
   // Load backlinks when active entity changes
   useEffect(() => {

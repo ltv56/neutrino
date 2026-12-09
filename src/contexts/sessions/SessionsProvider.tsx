@@ -4,7 +4,7 @@ import { SessionsContext } from './SessionsContext';
 
 export const SessionsProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const { sessions, loading, error, createSession, deleteSession, updateSession, refetch } = useSessions();
-  const { currentSession, selectSession } = useCurrentSession(sessions);
+  const { currentSession, selectSession } = useCurrentSession(sessions, loading);
 
   return (
     <SessionsContext.Provider

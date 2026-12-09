@@ -50,7 +50,23 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
   onGoToPage,
 }) => {
   const [isZoomDropdownOpen, setIsZoomDropdownOpen] = useState(false);
+  const [pageDraft, setPageDraft] = useState(String(currentPage));
   const zoomDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setPageDraft(String(currentPage));
+  }, [currentPage]);
+
+  const commitPageDraft = () => {
+    const parsed = parseInt(pageDraft.trim(), 10);
+    if (!isNaN(parsed) && totalPages > 0) {
+      const clamped = Math.max(1, Math.min(totalPages, parsed));
+      setPageDraft(String(clamped));
+      if (clamped !== currentPage) onGoToPage(clamped);
+    } else {
+      setPageDraft(String(currentPage));
+    }
+  };
 
   useEffect(() => {
     if (!isZoomDropdownOpen) return;
@@ -100,14 +116,22 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
 
         <div className="flex items-center gap-1 px-0.5">
           <input
-            type="number"
+            type="text"
+            inputMode="numeric"
             aria-label="Current page"
-            min={1}
-            max={totalPages}
-            value={currentPage}
-            onChange={(e) => {
-              const page = parseInt(e.target.value, 10);
-              if (!isNaN(page)) onGoToPage(page);
+            value={pageDraft}
+            onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => setPageDraft(e.target.value.replace(/[^\d]/g, ''))}
+            onBlur={commitPageDraft}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                commitPageDraft();
+                e.currentTarget.blur();
+              } else if (e.key === 'Escape') {
+                setPageDraft(String(currentPage));
+                e.currentTarget.blur();
+              }
             }}
             className="w-8 h-5 text-center text-[11px] leading-none tabular-nums rounded border border-transparent bg-transparent text-[var(--fg-primary)] hover:bg-[var(--bg-tertiary)] focus:bg-[var(--bg-primary)] focus:border-[var(--border)] focus:outline-none transition-colors"
           />
