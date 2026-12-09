@@ -43,22 +43,45 @@ export function useHighlights({
   const viewRef = useRef({ documentId, currentPage });
   viewRef.current = { documentId, currentPage };
   const [highlights, setHighlights] = useState<Highlight[]>([]);
+  const highlightsRef = useRef<Highlight[]>([]);
+  highlightsRef.current = highlights;
   const [activeId, setActiveId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const editingIdRef = useRef<string | null>(null);
+  editingIdRef.current = editingId;
   // Bumped on every activation so the other side (card or anchor) can flash to show where the pair is
   const [cardPulse, setCardPulse] = useState<Pulse>({ id: null, n: 0 });
   const [anchorPulse, setAnchorPulse] = useState<Pulse>({ id: null, n: 0 });
 
   const loadHighlights = useCallback(async (clear = true) => {
     if (!documentId || currentPage < 1) return;
+    const reqDocId = documentId;
+    const reqPage = currentPage;
 
     if (clear) setHighlights([]);
 
     try {
-      setHighlights(await highlightService.getByPage(documentId, currentPage));
+      const fetched = await highlightService.getByPage(reqDocId, reqPage);
+      if (viewRef.current.documentId === reqDocId && viewRef.current.currentPage === reqPage) {
+        setHighlights(fetched);
+      }
     } catch (err) {
       console.error('Failed to load highlights:', err);
     }
+  }, [documentId, currentPage]);
+
+  // Clean up any abandoned empty comment-only draft and clear editing state when leaving a page/document.
+  useEffect(() => {
+    return () => {
+      const abandonedId = editingIdRef.current;
+      if (!abandonedId) return;
+      const draft = highlightsRef.current.find((h) => h.id === abandonedId);
+      if (draft && draft.metadata?.kind === 'comment' && !draft.note?.trim()) {
+        void highlightService.delete(abandonedId).catch(() => {});
+      }
+      setEditingId(null);
+      setActiveId(null);
+    };
   }, [documentId, currentPage]);
 
   useEffect(() => {

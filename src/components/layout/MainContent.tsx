@@ -30,6 +30,7 @@ const MainContent: React.FC<MainContentProps> = ({ activeTab, isFocused = true, 
           </div>
         }>
           <PDFViewer
+            key={activeTab.documentId}
             documentId={activeTab.documentId}
             tabId={activeTab.id}
             initialPage={activeTab.page}
