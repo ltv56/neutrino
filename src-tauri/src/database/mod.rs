@@ -9,6 +9,8 @@ pub mod repositories;
 pub mod transactions;
 
 #[cfg(test)]
+mod folder_session_tests;
+#[cfg(test)]
 mod fts_tests;
 #[cfg(test)]
 mod note_title_migration_tests;
