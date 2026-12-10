@@ -43,6 +43,44 @@ pub async fn get_document_hash(
 }
 
 #[tauri::command]
+pub async fn get_document_identifiers(
+    database: tauri::State<'_, Database>,
+    document_id: String,
+) -> Result<crate::core::identifiers::DocumentIdentifiers, String> {
+    let id = uuid::Uuid::parse_str(&document_id).map_err(|e| e.to_string())?;
+    database.documents().get_identifiers(id).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn find_document_by_identifier(
+    database: tauri::State<'_, Database>,
+    doi: Option<String>,
+    arxiv_id: Option<String>,
+) -> Result<Option<models::Document>, String> {
+    if let Some(raw_doi) = doi.as_deref().and_then(crate::core::identifiers::extract_doi) {
+        if let Some(doc) = database
+            .documents()
+            .find_by_doi(&raw_doi)
+            .await
+            .map_err(|e| e.to_string())?
+        {
+            return Ok(Some(doc));
+        }
+    }
+    if let Some(raw_arxiv) = arxiv_id
+        .as_deref()
+        .and_then(crate::core::identifiers::normalize_arxiv_id)
+    {
+        return database
+            .documents()
+            .find_by_arxiv_id(&raw_arxiv)
+            .await
+            .map_err(|e| e.to_string());
+    }
+    Ok(None)
+}
+
+#[tauri::command]
 pub async fn import_document(
     app: tauri::AppHandle,
     database: tauri::State<'_, Database>,
