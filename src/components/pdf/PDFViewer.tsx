@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import { TextLayer } from 'pdfjs-dist';
-import { documentService, documentPositionTracker, pdfService } from '@/services';
+import { documentService, documentPositionTracker, indexDocumentPages, pdfService } from '@/services';
 import { tabPositionTracker } from '@/services/tabPositionTracker';
 import type { Document } from '@/types';
 import { usePDFCache } from '@/contexts';
@@ -392,6 +392,9 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
         window.dispatchEvent(new CustomEvent('pdf:page-change', {
           detail: { documentId, pageNumber: startPage, documentTitle: doc.title }
         }));
+
+        // Backfill page text for PDFs imported before page indexing existed
+        void indexDocumentPages(documentId, pdf);
       };
 
       // 2. Check cache

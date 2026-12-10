@@ -14,6 +14,7 @@ pub struct PageText {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PageHit {
     pub document_id: String,
+    pub document_title: String,
     pub page_number: u32,
     pub snippet: String,
 }
@@ -80,11 +81,12 @@ impl DocumentPageRepository {
             return Ok(vec![]);
         }
 
-        // join on document_pages hides index rows left behind by deleted documents
-        let rows: Vec<(String, i64, String)> = sqlx::query_as(
-            "SELECT f.document_id, f.page_number, snippet(document_pages_fts, 2, '', '', '...', 12)
+        // join on document_pages and documents hides index rows left behind by deleted documents
+        let rows: Vec<(String, String, i64, String)> = sqlx::query_as(
+            "SELECT f.document_id, d.title, f.page_number, snippet(document_pages_fts, 2, '', '', '...', 12)
              FROM document_pages_fts f
              JOIN document_pages p ON p.document_id = f.document_id AND p.page_number = f.page_number
+             JOIN documents d ON d.id = p.document_id
              WHERE document_pages_fts MATCH ?
              ORDER BY rank
              LIMIT ?",
@@ -96,7 +98,12 @@ impl DocumentPageRepository {
 
         Ok(rows
             .into_iter()
-            .map(|(document_id, n, snippet)| PageHit { document_id, page_number: n as u32, snippet })
+            .map(|(document_id, document_title, n, snippet)| PageHit {
+                document_id,
+                document_title,
+                page_number: n as u32,
+                snippet,
+            })
             .collect())
     }
 }
@@ -156,8 +163,33 @@ mod tests {
         let hits = repo.search("transf", 10).await.unwrap();
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].document_id, doc.to_string());
+        assert_eq!(hits[0].document_title, "Paper");
         assert_eq!(hits[0].page_number, 2);
         assert!(hits[0].snippet.contains("transformers"));
+    }
+
+    #[tokio::test]
+    async fn search_handles_hyphens_and_unaccented_vietnamese() {
+        let (pool, repo) = setup().await;
+        let doc = add_document(&pool, "Attention & Toán").await;
+        repo.replace_pages(
+            doc,
+            vec![
+                page(1, "We use self-attention layers"),
+                page(2, "Định lý Pythagore về đường chéo"),
+            ],
+        )
+        .await
+        .unwrap();
+
+        let hyphen_hits = repo.search("self-attention", 10).await.unwrap();
+        assert_eq!(hyphen_hits.len(), 1);
+        assert_eq!(hyphen_hits[0].page_number, 1);
+        assert_eq!(hyphen_hits[0].document_title, "Attention & Toán");
+
+        let vn_hits = repo.search("dinh ly", 10).await.unwrap();
+        assert_eq!(vn_hits.len(), 1);
+        assert_eq!(vn_hits[0].page_number, 2);
     }
 
     #[tokio::test]

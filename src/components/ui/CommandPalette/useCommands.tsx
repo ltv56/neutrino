@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Search, Layers } from 'lucide-react';
 import { parseSearchQuery } from '@/utils/searchParser';
 import type { DocumentSearchResult } from '@/services/documents';
+import type { PageHit } from '@/services/documentPages';
 import type { NoteSearchResult } from '@/services/notes';
 import type { ResearchSession } from '@/types';
 import type { RecentPaletteItem } from '@/lib/commandPalette';
@@ -10,7 +11,7 @@ import type { ParsedQuery } from '@/utils/searchParser';
 
 export const useCommands = (
   query: string,
-  searchResults: { documents: DocumentSearchResult[]; notes: NoteSearchResult[]; sessions: ResearchSession[] },
+  searchResults: { documents: DocumentSearchResult[]; pages: PageHit[]; notes: NoteSearchResult[]; sessions: ResearchSession[] },
   recentItems: RecentPaletteItem[],
   currentSessionId: string | null | undefined,
   staticCommands: CommandItem[],
@@ -60,6 +61,20 @@ export const useCommands = (
       });
     });
 
+    searchResults.pages.forEach(hit => {
+      commands.push({
+        id: `page-${hit.document_id}-${hit.page_number}`,
+        title: `${hit.document_title} · p.${hit.page_number}`,
+        subtitle: hit.snippet,
+        icon: <Search size={18} />,
+        category: 'page',
+        action: () => {
+          actions.onOpenDocument(hit.document_id, hit.document_title, hit.page_number);
+          onClose();
+        },
+      });
+    });
+
     searchResults.notes.forEach(note => {
       commands.push({
         id: `note-${note.id}`,
@@ -99,7 +114,7 @@ export const useCommands = (
     });
 
     return commands;
-  }, [groupedDocuments, searchResults.notes, searchResults.sessions, actions, onClose, currentSessionId]);
+  }, [groupedDocuments, searchResults.pages, searchResults.notes, searchResults.sessions, actions, onClose, currentSessionId]);
 
   const filteredStaticCommands = useMemo(() => {
     const searchText = parsed.searchText.toLowerCase();

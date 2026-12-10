@@ -65,9 +65,9 @@ const Layout: React.FC = () => {
   });
 
   // Handlers that dispatch events to WorkspacePage
-  const openDocumentTab = (documentId: string, title: string) => {
+  const openDocumentTab = (documentId: string, title: string, page?: number) => {
     window.dispatchEvent(new CustomEvent('workspace:open-document', {
-      detail: { documentId, title }
+      detail: { documentId, title, page }
     }));
   };
 

@@ -2,7 +2,7 @@ export interface CommandPaletteActions {
   onCreateSession: () => void;
   onCreateNote: () => void;
   onOpenSettings: () => void;
-  onOpenDocument: (documentId: string, title: string) => void;
+  onOpenDocument: (documentId: string, title: string, page?: number) => void;
   onOpenNote: (noteId: string, title: string) => void;
   onNavigateToSessions: () => void;
   onNavigate?: (path: string) => void;
@@ -21,7 +21,7 @@ export interface CommandItem {
   title: string;
   subtitle?: string;
   icon: React.ReactNode;
-  category: 'action' | 'document' | 'note' | 'navigate' | 'session';
+  category: 'action' | 'document' | 'page' | 'note' | 'navigate' | 'session';
   action: () => void;
 }
 

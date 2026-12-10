@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { Document, SessionDocument } from '@/types';
+import { indexDocumentPages } from './pdfIndexing';
 
 export interface DocumentSearchResult {
   id: string;
@@ -100,7 +101,13 @@ export const documentService = {
    * Import a PDF, deduplicated by content hash (backend does copy, metadata and linking).
    */
   async importPDF(sourcePath: string, sessionId?: string | null): Promise<ImportOutcome> {
-    return await invoke('import_document', { sourcePath, sessionId: sessionId ?? null });
+    const outcome = await invoke<ImportOutcome>('import_document', {
+      sourcePath,
+      sessionId: sessionId ?? null,
+    });
+    // Index page text in the background so library FTS covers PDF contents
+    void indexDocumentPages(outcome.document.id);
+    return outcome;
   },
 
   /**
