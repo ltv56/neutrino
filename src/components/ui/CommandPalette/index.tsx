@@ -159,13 +159,14 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
             recentItems={recentItems}
             suggestions={suggestions}
             documents={groupedDocuments}
+            pages={searchResults.pages}
             notes={searchResults.notes}
             sessions={searchResults.sessions || []}
             staticCommands={filteredStaticCommands}
             selectedIndex={selectedIndex}
             filteredCommands={filteredCommands}
-            onDocumentClick={(id, title) => {
-              actions.onOpenDocument(id, title);
+            onDocumentClick={(id, title, page) => {
+              actions.onOpenDocument(id, title, page);
               onClose();
             }}
             onNoteClick={(id, title) => {

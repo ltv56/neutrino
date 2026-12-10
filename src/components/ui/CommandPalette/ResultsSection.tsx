@@ -1,10 +1,11 @@
 import React from 'react';
-import { BookOpen, FilePenLine, Layers } from 'lucide-react';
+import { BookOpen, FilePenLine, FileText, Layers } from 'lucide-react';
 import { CommandItem } from './CommandItem';
 import { stripMarkdown } from '@/lib/stripMarkdown';
 import type { RecentPaletteItem } from '@/lib/commandPalette';
 import type { CommandItem as CommandItemType } from './types';
 import type { DocumentSearchResult } from '@/services/documents';
+import type { PageHit } from '@/services/documentPages';
 import type { NoteSearchResult } from '@/services/notes';
 import type { ResearchSession } from '@/types';
 
@@ -18,12 +19,13 @@ interface ResultsSectionProps {
     otherSessions: DocumentSearchResult[];
     vault: DocumentSearchResult[];
   };
+  pages: PageHit[];
   notes: NoteSearchResult[];
   sessions: ResearchSession[];
   staticCommands: CommandItemType[];
   selectedIndex: number;
   filteredCommands: CommandItemType[];
-  onDocumentClick: (id: string, title: string) => void;
+  onDocumentClick: (id: string, title: string, page?: number) => void;
   onNoteClick: (id: string, title: string) => void;
   isSearching: boolean;
 }
@@ -34,6 +36,7 @@ export const ResultsSection: React.FC<ResultsSectionProps> = ({
   recentItems,
   suggestions,
   documents,
+  pages,
   notes,
   sessions,
   staticCommands,
@@ -170,6 +173,32 @@ export const ResultsSection: React.FC<ResultsSectionProps> = ({
                   highlightQuery={searchText}
                   isSelected={globalIndex === selectedIndex}
                   onClick={() => onDocumentClick(doc.id, doc.title)}
+                />
+              </div>
+            );
+          })}
+        </>
+      )}
+
+      {query.trim().length >= 1 && pages.length > 0 && (
+        <>
+          <div className="mb-1 mt-2">
+            <div className="px-4 py-1 text-xs font-semibold" style={{ color: 'var(--fg-secondary)' }}>
+              In PDFs ({pages.length})
+            </div>
+          </div>
+          {pages.map((hit) => {
+            const cmdId = `page-${hit.document_id}-${hit.page_number}`;
+            const globalIndex = filteredCommands.findIndex(c => c.id === cmdId);
+            return (
+              <div key={cmdId} data-command-index={globalIndex}>
+                <CommandItem
+                  icon={<FileText size={18} strokeWidth={1.75} />}
+                  title={`${hit.document_title} · p.${hit.page_number}`}
+                  subtitle={hit.snippet}
+                  highlightQuery={searchText}
+                  isSelected={globalIndex === selectedIndex}
+                  onClick={() => onDocumentClick(hit.document_id, hit.document_title, hit.page_number)}
                 />
               </div>
             );
