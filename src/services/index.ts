@@ -1,5 +1,7 @@
 export * from './sessions';
 export * from './documents';
+export * from './documentPages';
+export * from './pdfIndexing';
 export * from './debug';
 export * from './pdf';
 export * from './window';
@@ -20,6 +22,8 @@ export * from './concepts';
 // Re-export for convenience
 export { sessionService } from './sessions';
 export { documentService } from './documents';
+export { documentPageService } from './documentPages';
+export { indexDocumentPages } from './pdfIndexing';
 export { debugService } from './debug';
 export { pdfService } from './pdf';
 export { highlightService } from './highlights';
