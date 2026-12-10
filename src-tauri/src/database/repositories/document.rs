@@ -58,6 +58,68 @@ impl DocumentRepository {
             .collect()
     }
 
+    pub async fn set_identifiers(
+        &self,
+        id: Uuid,
+        doi: Option<&str>,
+        arxiv_id: Option<&str>,
+    ) -> DbResult<()> {
+        if doi.is_none() && arxiv_id.is_none() {
+            return Ok(());
+        }
+        // COALESCE keeps any previously stored identifier when a re-save omits it
+        sqlx::query(
+            "UPDATE documents SET doi = COALESCE(?, doi), arxiv_id = COALESCE(?, arxiv_id) WHERE id = ?",
+        )
+        .bind(doi)
+        .bind(arxiv_id)
+        .bind(id.to_string())
+        .execute(&*self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn get_identifiers(
+        &self,
+        id: Uuid,
+    ) -> DbResult<crate::core::identifiers::DocumentIdentifiers> {
+        let row: Option<(Option<String>, Option<String>)> =
+            sqlx::query_as("SELECT doi, arxiv_id FROM documents WHERE id = ?")
+                .bind(id.to_string())
+                .fetch_optional(&*self.pool)
+                .await?;
+        Ok(match row {
+            Some((doi, arxiv_id)) => crate::core::identifiers::DocumentIdentifiers { doi, arxiv_id },
+            None => crate::core::identifiers::DocumentIdentifiers::default(),
+        })
+    }
+
+    pub async fn find_by_doi(&self, doi: &str) -> DbResult<Option<Document>> {
+        let row: Option<(String,)> =
+            sqlx::query_as("SELECT id FROM documents WHERE doi = ? LIMIT 1")
+                .bind(doi)
+                .fetch_optional(&*self.pool)
+                .await?;
+        let Some((id,)) = row else {
+            return Ok(None);
+        };
+        let id = Uuid::parse_str(&id).map_err(|_| DatabaseError::InvalidUuid { value: id.clone() })?;
+        self.find_by_id(id).await
+    }
+
+    pub async fn find_by_arxiv_id(&self, arxiv_id: &str) -> DbResult<Option<Document>> {
+        let row: Option<(String,)> =
+            sqlx::query_as("SELECT id FROM documents WHERE arxiv_id = ? LIMIT 1")
+                .bind(arxiv_id)
+                .fetch_optional(&*self.pool)
+                .await?;
+        let Some((id,)) = row else {
+            return Ok(None);
+        };
+        let id = Uuid::parse_str(&id).map_err(|_| DatabaseError::InvalidUuid { value: id.clone() })?;
+        self.find_by_id(id).await
+    }
+
     pub async fn create_with_metadata(
         &self,
         title: String,
@@ -587,5 +649,39 @@ mod hash_tests {
         assert_eq!(repo.find_by_hash("h1").await.unwrap().map(|d| d.id), Some(hashed.id));
         assert!(repo.find_by_hash("missing").await.unwrap().is_none());
         assert_eq!(repo.ids_without_hash().await.unwrap(), vec![(legacy.id, "b.pdf".to_string())]);
+    }
+
+    #[tokio::test]
+    async fn identifiers_roundtrip_preserve_existing_and_lookup() {
+        let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+        let repo = DocumentRepository::new(Arc::new(pool));
+
+        let doc = repo.create_with_metadata("Attention".into(), "a.pdf".into(), "pdf".into(), None).await.unwrap();
+        assert_eq!(
+            repo.get_identifiers(doc.id).await.unwrap(),
+            crate::core::identifiers::DocumentIdentifiers::default()
+        );
+
+        repo.set_identifiers(doc.id, Some("10.1145/3292500.3330701"), None).await.unwrap();
+        repo.set_identifiers(doc.id, None, Some("1706.03762")).await.unwrap();
+        assert_eq!(
+            repo.get_identifiers(doc.id).await.unwrap(),
+            crate::core::identifiers::DocumentIdentifiers {
+                doi: Some("10.1145/3292500.3330701".into()),
+                arxiv_id: Some("1706.03762".into()),
+            }
+        );
+
+        assert_eq!(
+            repo.find_by_doi("10.1145/3292500.3330701").await.unwrap().map(|d| d.id),
+            Some(doc.id)
+        );
+        assert_eq!(
+            repo.find_by_arxiv_id("1706.03762").await.unwrap().map(|d| d.id),
+            Some(doc.id)
+        );
+        assert!(repo.find_by_doi("10.1000/missing").await.unwrap().is_none());
+        assert!(repo.find_by_arxiv_id("9999.99999").await.unwrap().is_none());
     }
 }

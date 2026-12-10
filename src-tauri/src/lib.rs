@@ -438,6 +438,8 @@ pub fn run() {
 
             // ========== Folder Management ==========
             commands::get_document_hash,
+            commands::get_document_identifiers,
+            commands::find_document_by_identifier,
             commands::get_http_server_port,
             commands::save_document_pages,
             commands::get_document_page,

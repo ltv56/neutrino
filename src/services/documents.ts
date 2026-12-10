@@ -11,6 +11,12 @@ export interface DocumentSearchResult {
   created_at: string;
 }
 
+// Field names match Rust DocumentIdentifiers (snake_case)
+export interface DocumentIdentifiers {
+  doi: string | null;
+  arxiv_id: string | null;
+}
+
 // Field names match the Rust ImportOutcome (snake_case)
 export interface ImportOutcome {
   document: Document;
@@ -95,6 +101,17 @@ export const documentService = {
    */
   async getBySession(sessionId: string): Promise<Document[]> {
     return await invoke('get_documents_by_session', { sessionId });
+  },
+
+  async getIdentifiers(documentId: string): Promise<DocumentIdentifiers> {
+    return await invoke('get_document_identifiers', { documentId });
+  },
+
+  async findByIdentifier(params: { doi?: string; arxivId?: string }): Promise<Document | null> {
+    return await invoke('find_document_by_identifier', {
+      doi: params.doi ?? null,
+      arxivId: params.arxivId ?? null,
+    });
   },
 
   /**

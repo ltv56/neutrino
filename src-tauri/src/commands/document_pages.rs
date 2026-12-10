@@ -8,10 +8,29 @@ pub async fn save_document_pages(
     pages: Vec<PageText>,
 ) -> Result<(), String> {
     let id = uuid::Uuid::parse_str(&document_id).map_err(|e| e.to_string())?;
-    database.document_pages()
+    let page_refs: Vec<(u32, &str)> = pages
+        .iter()
+        .map(|p| (p.page_number, p.text.as_str()))
+        .collect();
+    let identifiers = crate::core::identifiers::extract_from_pages(&page_refs);
+
+    database
+        .document_pages()
         .replace_pages(id, pages)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+
+    if identifiers.doi.is_some() || identifiers.arxiv_id.is_some() {
+        if let Err(e) = database
+            .documents()
+            .set_identifiers(id, identifiers.doi.as_deref(), identifiers.arxiv_id.as_deref())
+            .await
+        {
+            log::warn!("[DocumentPages] could not store identifiers: {}", e);
+        }
+    }
+
+    Ok(())
 }
 
 #[tauri::command]
