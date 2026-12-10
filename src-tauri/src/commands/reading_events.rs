@@ -1,4 +1,14 @@
+use crate::core::anchor::{Anchor, ResolvedAnchor};
 use crate::database::{Database, models};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HighlightAnchorResolution {
+    pub highlight_id: String,
+    pub doc_hash: Option<String>,
+    pub anchor: Anchor,
+    pub resolution: ResolvedAnchor,
+}
 
 #[tauri::command]
 // IPC arguments are named after the JS call
@@ -21,19 +31,80 @@ pub async fn create_highlight(
 
     let metadata = crate::core::highlight_meta::build_highlight_metadata(color.as_deref(), kind.as_deref());
 
-    database.reading_events()
+    let event = database.reading_events()
         .create(
             document_uuid,
             "highlight".to_string(),
             page_number,
             Some(position_data),
-            content,
+            content.clone(),
             None, // note starts as None
             metadata,
             session_uuid,
         )
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+
+    // Best-effort text anchor: failure or unindexed page never blocks highlight creation
+    if let (Some(quote), Ok(page_u32)) = (content.as_deref(), u32::try_from(page_number)) {
+        if page_u32 >= 1 {
+            if let Ok(Some(page)) = database.document_pages().get_page(document_uuid, page_u32).await {
+                if let Some(anchor) = crate::core::anchor::make_anchor_from_quote(page_u32, &page.text, quote) {
+                    let doc_hash = database.documents().get_doc_hash(document_uuid).await.ok().flatten();
+                    if let Err(e) = database.reading_events().set_anchor(event.id, &anchor, doc_hash.as_deref()).await {
+                        log::warn!("[Highlights] could not store anchor: {}", e);
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(event)
+}
+
+#[tauri::command]
+pub async fn get_highlight_anchor(
+    database: tauri::State<'_, Database>,
+    highlight_id: String,
+) -> Result<Option<Anchor>, String> {
+    let id = uuid::Uuid::parse_str(&highlight_id).map_err(|e| e.to_string())?;
+    database.reading_events().get_anchor(id).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn resolve_document_anchors(
+    database: tauri::State<'_, Database>,
+    document_id: String,
+) -> Result<Vec<HighlightAnchorResolution>, String> {
+    let doc_uuid = uuid::Uuid::parse_str(&document_id).map_err(|e| e.to_string())?;
+    let pages = database
+        .document_pages()
+        .get_all_pages(doc_uuid)
+        .await
+        .map_err(|e| e.to_string())?;
+    let page_refs: Vec<(u32, &str)> = pages
+        .iter()
+        .map(|p| (p.page_number, p.text.as_str()))
+        .collect();
+
+    let anchored = database
+        .reading_events()
+        .list_anchored_by_document(doc_uuid)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    Ok(anchored
+        .into_iter()
+        .map(|(highlight_id, anchor, doc_hash)| {
+            let resolution = crate::core::anchor::resolve_across_pages(&page_refs, &anchor);
+            HighlightAnchorResolution {
+                highlight_id: highlight_id.to_string(),
+                doc_hash,
+                anchor,
+                resolution,
+            }
+        })
+        .collect())
 }
 
 #[tauri::command]

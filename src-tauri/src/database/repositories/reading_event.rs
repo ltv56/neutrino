@@ -73,6 +73,87 @@ impl ReadingEventRepository {
         })
     }
 
+    pub async fn set_anchor(
+        &self,
+        id: Uuid,
+        anchor: &crate::core::anchor::Anchor,
+        doc_hash: Option<&str>,
+    ) -> DbResult<()> {
+        let json = serde_json::to_string(anchor)
+            .map_err(|e| DatabaseError::validation_error("anchor_json", e.to_string()))?;
+        sqlx::query("UPDATE reading_events SET anchor_json = ?, doc_hash = COALESCE(?, doc_hash) WHERE id = ?")
+            .bind(json)
+            .bind(doc_hash)
+            .bind(id.to_string())
+            .execute(&*self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn get_anchor(
+        &self,
+        id: Uuid,
+    ) -> DbResult<Option<crate::core::anchor::Anchor>> {
+        let row: Option<(Option<String>,)> =
+            sqlx::query_as("SELECT anchor_json FROM reading_events WHERE id = ?")
+                .bind(id.to_string())
+                .fetch_optional(&*self.pool)
+                .await?;
+        let Some((Some(json),)) = row else {
+            return Ok(None);
+        };
+        let anchor = serde_json::from_str(&json)
+            .map_err(|e| DatabaseError::validation_error("anchor_json", e.to_string()))?;
+        Ok(Some(anchor))
+    }
+
+    pub async fn list_anchored_by_document(
+        &self,
+        document_id: Uuid,
+    ) -> DbResult<Vec<(Uuid, crate::core::anchor::Anchor, Option<String>)>> {
+        let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(
+            "SELECT id, anchor_json, doc_hash FROM reading_events
+             WHERE document_id = ? AND event_type = 'highlight' AND anchor_json IS NOT NULL
+             ORDER BY page_number ASC, created_at ASC",
+        )
+        .bind(document_id.to_string())
+        .fetch_all(&*self.pool)
+        .await?;
+
+        let mut out = Vec::with_capacity(rows.len());
+        for (id_str, json, doc_hash) in rows {
+            let id = Uuid::parse_str(&id_str)
+                .map_err(|_| DatabaseError::InvalidUuid { value: id_str })?;
+            let anchor: crate::core::anchor::Anchor = serde_json::from_str(&json)
+                .map_err(|e| DatabaseError::validation_error("anchor_json", e.to_string()))?;
+            out.push((id, anchor, doc_hash));
+        }
+        Ok(out)
+    }
+
+    // Highlights created before page text was indexed: (id, page_number, content)
+    pub async fn list_unanchored_highlights(
+        &self,
+        document_id: Uuid,
+    ) -> DbResult<Vec<(Uuid, u32, String)>> {
+        let rows: Vec<(String, i64, String)> = sqlx::query_as(
+            "SELECT id, page_number, content FROM reading_events
+             WHERE document_id = ? AND event_type = 'highlight'
+               AND anchor_json IS NULL AND content IS NOT NULL AND TRIM(content) != '' AND page_number >= 1",
+        )
+        .bind(document_id.to_string())
+        .fetch_all(&*self.pool)
+        .await?;
+
+        let mut out = Vec::with_capacity(rows.len());
+        for (id_str, page, content) in rows {
+            let id = Uuid::parse_str(&id_str)
+                .map_err(|_| DatabaseError::InvalidUuid { value: id_str })?;
+            out.push((id, page as u32, content));
+        }
+        Ok(out)
+    }
+
     pub async fn find_by_document_and_page(
         &self,
         document_id: Uuid,
@@ -399,5 +480,22 @@ mod session_tests {
         let rows = repo.find_by_document(doc).await.unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].session_id, None);
+    }
+
+    #[tokio::test]
+    async fn anchor_roundtrip_and_unanchored_list() {
+        let (_pool, repo, doc, _session) = setup().await;
+        let created = highlight(&repo, doc, None).await;
+        assert_eq!(repo.get_anchor(created.id).await.unwrap(), None);
+        assert_eq!(repo.list_unanchored_highlights(doc).await.unwrap().len(), 1);
+
+        let anchor = crate::core::anchor::make_anchor(1, "some text here", 5, 9).unwrap();
+        repo.set_anchor(created.id, &anchor, Some("hash123")).await.unwrap();
+
+        assert_eq!(repo.get_anchor(created.id).await.unwrap(), Some(anchor.clone()));
+        assert!(repo.list_unanchored_highlights(doc).await.unwrap().is_empty());
+
+        let anchored = repo.list_anchored_by_document(doc).await.unwrap();
+        assert_eq!(anchored, vec![(created.id, anchor, Some("hash123".to_string()))]);
     }
 }
