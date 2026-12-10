@@ -75,6 +75,22 @@ impl DocumentPageRepository {
         Ok(row.map(|(n, text, items_json)| PageText { page_number: n as u32, text, items_json }))
     }
 
+    pub async fn get_all_pages(&self, document_id: Uuid) -> DbResult<Vec<PageText>> {
+        let rows: Vec<(i64, String, Option<String>)> = sqlx::query_as(
+            "SELECT page_number, text, items_json FROM document_pages
+             WHERE document_id = ?
+             ORDER BY page_number ASC",
+        )
+        .bind(document_id.to_string())
+        .fetch_all(&*self.pool)
+        .await?;
+
+        Ok(rows
+            .into_iter()
+            .map(|(n, text, items_json)| PageText { page_number: n as u32, text, items_json })
+            .collect())
+    }
+
     pub async fn search(&self, query: &str, limit: u32) -> DbResult<Vec<PageHit>> {
         let fts_query = crate::core::fts::to_prefix_query(query);
         if fts_query.is_empty() {

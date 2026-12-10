@@ -1,6 +1,32 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { Highlight, HighlightPosition } from '@/types';
 
+export interface TextAnchor {
+  page: number;
+  exact: string;
+  prefix: string;
+  suffix: string;
+  start: number;
+  end: number;
+}
+
+export type AnchorMatchKind = 'exact' | 'normalized' | 'page_shifted' | 'fuzzy_drift' | 'orphaned';
+
+export interface ResolvedAnchor {
+  status: AnchorMatchKind;
+  page: number | null;
+  start: number | null;
+  end: number | null;
+  matched_text: string | null;
+}
+
+export interface HighlightAnchorResolution {
+  highlight_id: string;
+  doc_hash: string | null;
+  anchor: TextAnchor;
+  resolution: ResolvedAnchor;
+}
+
 export const highlightService = {
   /**
    * Create a new highlight
@@ -129,5 +155,13 @@ export const highlightService = {
       position_data: typeof h.position_data === 'string' ? JSON.parse(h.position_data) : h.position_data,
       metadata: h.metadata && typeof h.metadata === 'string' ? JSON.parse(h.metadata) : h.metadata,
     }));
+  },
+
+  async getAnchor(highlightId: string): Promise<TextAnchor | null> {
+    return await invoke<TextAnchor | null>('get_highlight_anchor', { highlightId });
+  },
+
+  async resolveDocumentAnchors(documentId: string): Promise<HighlightAnchorResolution[]> {
+    return await invoke<HighlightAnchorResolution[]>('resolve_document_anchors', { documentId });
   },
 };
