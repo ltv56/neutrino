@@ -375,6 +375,32 @@ impl NoteRepository {
     /// Returns NoteSearchResult with content_preview and session_name for UI rendering
     /// Supports filtering by: type_filter (note_type), in_filter (location filter)
     /// Supports negation for all filters via negate flags
+    /// Prefix match on titles only, best rank first: a link picker should not list notes that only mention the word.
+    pub async fn search_titles(&self, query: &str, limit: i64) -> DbResult<Vec<NoteTitleHit>> {
+        let fts_q = crate::core::fts::to_prefix_query(query);
+        if fts_q.is_empty() {
+            return Ok(Vec::new());
+        }
+        let rows = sqlx::query(
+            "SELECT n.id, n.title FROM notes_fts f JOIN notes n ON n.id = f.id
+             WHERE notes_fts MATCH ? ORDER BY bm25(notes_fts), n.updated_at DESC LIMIT ?",
+        )
+        .bind(format!("title : ({})", fts_q))
+        .bind(limit)
+        .fetch_all(&*self.pool)
+        .await?;
+
+        rows.iter()
+            .map(|row| {
+                let id: String = row.try_get("id")?;
+                Ok(NoteTitleHit {
+                    id: Uuid::parse_str(&id).map_err(|_| DatabaseError::InvalidUuid { value: id.clone() })?,
+                    title: row.try_get("title")?,
+                })
+            })
+            .collect()
+    }
+
     pub async fn search(
         &self,
         query: &str,

@@ -21,6 +21,11 @@ export interface Folder {
   updated_at: string;
 }
 
+export interface NoteTitleHit {
+  id: string;
+  title: string;
+}
+
 export interface NoteSearchResult {
   id: string;
   title: string;
@@ -120,6 +125,11 @@ export const noteService = {
    */
   async checkIntegrity(): Promise<DatabaseIntegrityCheck> {
     return await invoke('check_database_integrity');
+  },
+
+  /** Prefix search on note titles only (notes_fts), best match first. */
+  async searchTitles(query: string, limit = 10): Promise<NoteTitleHit[]> {
+    return await invoke('search_note_titles', { query, limit });
   },
 
   /**

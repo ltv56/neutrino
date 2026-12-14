@@ -140,3 +140,30 @@ async fn page_text_matches_partial_words() {
         .unwrap();
     assert_eq!(hits(&pool, "document_pages_fts", &crate::core::fts::to_prefix_query("experimen")).await, 1);
 }
+
+#[tokio::test]
+async fn note_title_search_matches_titles_only_with_a_limit() {
+    use super::repositories::NoteRepository;
+    use std::sync::Arc;
+
+    let repo = NoteRepository::new(Arc::new(migrated_pool().await));
+    for (title, content) in [
+        ("Attention notes", "plain body"),
+        ("Diffusion", "attention appears only in this body"),
+        ("Định lý Pythagore", ""),
+        ("Paper one", ""),
+        ("Paper two", ""),
+        ("Paper three", ""),
+    ] {
+        repo.create(None, None, None, title.into(), content.into(), "concept".into())
+            .await
+            .unwrap();
+    }
+
+    let titles = |hits: Vec<crate::database::models::NoteTitleHit>| hits.into_iter().map(|h| h.title).collect::<Vec<_>>();
+    assert_eq!(titles(repo.search_titles("atten", 10).await.unwrap()), ["Attention notes"]);
+    assert_eq!(titles(repo.search_titles("dinh ly", 10).await.unwrap()), ["Định lý Pythagore"]);
+    assert_eq!(repo.search_titles("paper", 2).await.unwrap().len(), 2);
+    assert!(repo.search_titles("  ", 10).await.unwrap().is_empty());
+    assert!(repo.search_titles("OR NOT", 10).await.unwrap().is_empty());
+}

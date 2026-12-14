@@ -113,6 +113,13 @@ pub struct Folder {
     pub updated_at: DateTime<Utc>,
 }
 
+/// Note title match for link pickers
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct NoteTitleHit {
+    pub id: Uuid,
+    pub title: String,
+}
+
 /// Note search result with content preview and session context
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct NoteSearchResult {

@@ -437,6 +437,7 @@ pub fn run() {
             commands::update_note,
             commands::delete_note,
             commands::search_notes,
+            commands::search_note_titles,
 
             // ========== Folder Management ==========
             commands::get_document_hash,

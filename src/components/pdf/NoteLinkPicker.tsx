@@ -30,26 +30,25 @@ const NoteLinkPicker: React.FC<NoteLinkPickerProps> = ({ linkedNoteId, onChange 
   }, [linkedNoteId]);
 
   useEffect(() => {
-    const query = search.trim().toLowerCase();
+    const query = search.trim();
     if (!query) {
       setOptions([]);
       return;
     }
+    let stale = false;
     const timer = setTimeout(async () => {
       try {
-        const notes = await noteService.getAll();
-        setOptions(
-          notes
-            .filter((n) => n.title.toLowerCase().includes(query))
-            .slice(0, 10)
-            .map((n) => ({ id: n.id, title: n.title }))
-        );
+        const hits = await noteService.searchTitles(query, 10);
+        if (!stale) setOptions(hits);
       } catch (err) {
         console.error('Failed to search notes:', err);
-        setOptions([]);
+        if (!stale) setOptions([]);
       }
     }, 200);
-    return () => clearTimeout(timer);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
   }, [search]);
 
   return (
