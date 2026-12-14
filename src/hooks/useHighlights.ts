@@ -132,12 +132,12 @@ export function useHighlights({
     [documentId, currentPage, sessionId]
   );
 
-  const createFromSelection = useCallback(async (kind?: 'comment') => {
+  const createFromSelection = useCallback(async (kind?: 'comment'): Promise<Highlight | null> => {
     const canvas = canvasRef.current;
-    if (!textSelection?.range || !documentId || !canvas) return;
+    if (!textSelection?.range || !documentId || !canvas) return null;
 
     const rects = textNodeRects(textSelection.range);
-    if (rects.length === 0) return;
+    if (rects.length === 0) return null;
 
     const canvasRect = canvas.getBoundingClientRect();
     // One rect per visual line, in PDF coordinates (scale 1.0)
@@ -158,8 +158,10 @@ export function useHighlights({
       }
       window.getSelection()?.removeAllRanges();
       clearTextSelection();
+      return created;
     } catch (err) {
       console.error('Failed to create highlight from selection:', err);
+      return null;
     }
   }, [textSelection, documentId, canvasRef, currentScale, addHighlight, clearTextSelection]);
 
@@ -265,6 +267,26 @@ export function useHighlights({
     if (id) setAnchorPulse((p) => ({ id, n: p.n + 1 }));
   }, []);
 
+  const pendingPulseIdRef = useRef<string | null>(null);
+
+  const pulseHighlight = useCallback((id: string) => {
+    if (highlightsRef.current.some((h) => h.id === id)) {
+      pendingPulseIdRef.current = null;
+      setAnchorPulse((p) => ({ id, n: p.n + 1 }));
+    } else {
+      // Wait for the target page's highlights to finish loading before pulsing
+      pendingPulseIdRef.current = id;
+    }
+  }, []);
+
+  useEffect(() => {
+    const pending = pendingPulseIdRef.current;
+    if (pending && highlights.some((h) => h.id === pending)) {
+      pendingPulseIdRef.current = null;
+      setAnchorPulse((p) => ({ id: pending, n: p.n + 1 }));
+    }
+  }, [highlights]);
+
   const startEdit = useCallback((id: string) => {
     setActiveId(id);
     setEditingId(id);
@@ -277,6 +299,7 @@ export function useHighlights({
     anchorPulse,
     activateFromAnchor,
     activateFromCard,
+    pulseHighlight,
     editingId,
     startEdit,
     cancelEdit,

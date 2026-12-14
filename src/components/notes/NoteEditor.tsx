@@ -4,7 +4,7 @@ import { listen } from '@tauri-apps/api/event';
 import { useNoteRenameLinks } from '@/hooks/useNoteRenameLinks';
 import { useClipboardCapture } from '@/hooks/useClipboardCapture';
 import { formatClipboardForNote, appendToNote } from '@/lib/clipboardInsert';
-import { noteService, noteLinkService } from '@/services';
+import { highlightService, noteService, noteLinkService } from '@/services';
 import { useToast } from '@/contexts/ToastContext';
 import { MarkdownEditor } from '@/components/ui/MarkdownEditor';
 import { MarkdownToolbar } from '@/components/ui/MarkdownToolbar';
@@ -430,6 +430,59 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     void autoSave(title, nextContent, false);
     dismissSmartCapture();
   }, [latestClipboard, content, title, autoSave, dismissSmartCapture]);
+
+  // Receive 1-click Quote-to-Note blocks from an open PDF pane
+  useEffect(() => {
+    const handleInsertQuote = (
+      e: CustomEvent<{ markdown: string; highlightId: string; handled: boolean }>
+    ) => {
+      if (e.detail.handled || !currentNoteId) return;
+      e.detail.handled = true;
+
+      const view = editorViewRef.current;
+      if (view && !readingMode) {
+        const doc = view.state.doc;
+        const rawPos = view.state.selection.main.to;
+        // Untouched cursor at offset 0 of a non-empty note appends at the end instead of prepending above content
+        const pos = rawPos === 0 && doc.length > 0 ? doc.length : rawPos;
+        const line = doc.lineAt(pos);
+        const prefix =
+          pos === 0
+            ? ''
+            : line.text.trim().length > 0
+              ? '\n\n'
+              : doc.sliceString(pos - 1, pos) !== '\n'
+                ? '\n'
+                : '';
+        const insertText = `${prefix}${e.detail.markdown}\n`;
+        view.dispatch({
+          changes: { from: pos, to: pos, insert: insertText },
+          selection: { anchor: pos + insertText.length },
+        });
+      } else {
+        const nextContent = appendToNote(content, e.detail.markdown);
+        setContent(nextContent);
+        setReadingMode(false);
+        void autoSave(title, nextContent, false);
+      }
+
+      if (e.detail.highlightId) {
+        void highlightService
+          .linkToNote(e.detail.highlightId, currentNoteId)
+          .then(() => {
+            window.dispatchEvent(
+              new CustomEvent('links-updated', { detail: { noteId: currentNoteId } })
+            );
+          })
+          .catch(() => {});
+      }
+    };
+
+    window.addEventListener('note:insert-quote', handleInsertQuote as EventListener);
+    return () => {
+      window.removeEventListener('note:insert-quote', handleInsertQuote as EventListener);
+    };
+  }, [currentNoteId, content, title, readingMode, autoSave, editorViewRef]);
 
 
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Highlighter, MessageSquarePlus } from 'lucide-react';
+import { Highlighter, MessageSquarePlus, Quote } from 'lucide-react';
 import { placeSelectionToolbar } from '@/lib/selectionToolbarPosition';
 
 interface SelectionToolbarProps {
@@ -7,10 +7,11 @@ interface SelectionToolbarProps {
   pageWidth: number;
   onHighlight: () => void;
   onComment: () => void;
+  onQuoteToNote?: () => void;
 }
 
 const CANVAS_OFFSET = 16;
-const TOOLBAR_WIDTH = 66;
+const TOOLBAR_WIDTH = 96;
 const TOOLBAR_HEIGHT = 36;
 
 const buttonStyle: React.CSSProperties = {
@@ -29,8 +30,14 @@ const hover = (on: boolean) => (e: React.MouseEvent<HTMLButtonElement>) => {
   e.currentTarget.style.background = on ? 'var(--bg-active)' : 'transparent';
 };
 
-/** Small icon pill shown above the selected text: Highlight (filled) or Comment (note only). */
-const SelectionToolbar: React.FC<SelectionToolbarProps> = ({ position, pageWidth, onHighlight, onComment }) => {
+/** Small icon pill shown above the selected text: Highlight, Comment, or Quote to Note. */
+const SelectionToolbar: React.FC<SelectionToolbarProps> = ({
+  position,
+  pageWidth,
+  onHighlight,
+  onComment,
+  onQuoteToNote,
+}) => {
   const { left, top } = placeSelectionToolbar({
     x: position.x,
     top: position.top,
@@ -83,6 +90,19 @@ const SelectionToolbar: React.FC<SelectionToolbarProps> = ({ position, pageWidth
       >
         <MessageSquarePlus size={15} strokeWidth={1.75} />
       </button>
+      {onQuoteToNote && (
+        <button
+          type="button"
+          onClick={onQuoteToNote}
+          title="Quote to Note"
+          aria-label="Quote to Note"
+          style={buttonStyle}
+          onMouseEnter={hover(true)}
+          onMouseLeave={hover(false)}
+        >
+          <Quote size={15} strokeWidth={1.75} />
+        </button>
+      )}
     </div>
   );
 };

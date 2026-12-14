@@ -201,6 +201,8 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
           height: canvasHeight,
           pointerEvents: 'none',
           zIndex: 3,
+          // Blend with the page canvas, not just inside the svg, so a full-opacity flash never hides the text
+          mixBlendMode: 'multiply',
         }}
         viewBox={`0 0 ${canvasWidth} ${canvasHeight}`}
         xmlns="http://www.w3.org/2000/svg"
@@ -217,7 +219,7 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
               {/* Opacity on the group: one highlight never darkens against itself */}
               <g
                 opacity={flashing ? 1 : highlight.id === activeId ? ACTIVE_HIGHLIGHT_OPACITY : HIGHLIGHT_OPACITY}
-                style={{ mixBlendMode: 'multiply', transition: 'opacity 150ms' }}
+                style={{ transition: 'opacity 150ms' }}
               >
                 {canvasRects.map((rect, idx) => (
                   <rect

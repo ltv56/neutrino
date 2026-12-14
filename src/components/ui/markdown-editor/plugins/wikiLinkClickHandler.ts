@@ -83,10 +83,11 @@ async function handleWikiLinkClick(linkText: string): Promise<void> {
             targetTitle = targetTitle.substring(5);
         }
 
-        // Parse page number (e.g., "Title#5")
+        // Parse page number and optional @highlightId (e.g., "Title#p5@hl_id")
         const split = splitPageSuffix(targetTitle);
         targetTitle = split.title;
         if (split.page !== null) pageNumber = split.page;
+        const highlightId = split.highlightId;
 
         // Auto-detect document by file extension
         if (!isDocument && (targetTitle.endsWith('.pdf') || targetTitle.endsWith('.docx') || targetTitle.endsWith('.txt'))) {
@@ -117,7 +118,8 @@ async function handleWikiLinkClick(linkText: string): Promise<void> {
                         detail: {
                             documentId: match.id,
                             title: match.title,
-                            page: pageNumber
+                            page: pageNumber,
+                            highlightId,
                         },
                     })
                 );

@@ -245,11 +245,13 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
     };
 
     const handleOpenDocumentSplitView = (e: CustomEvent) => {
-      const { documentId, title, page } = e.detail;
+      const { documentId, title, page, highlightId } = e.detail;
       openInSplitView(createDocumentTab(documentId, title, page));
       if (typeof page === 'number' && page >= 1) {
         setTimeout(() => {
-          window.dispatchEvent(new CustomEvent('pdf:jump-to-page', { detail: { documentId, page } }));
+          window.dispatchEvent(
+            new CustomEvent('pdf:jump-to-page', { detail: { documentId, page, highlightId } })
+          );
         }, 0);
       }
     };
