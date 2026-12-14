@@ -427,6 +427,7 @@ pub fn run() {
             commands::link_highlight_to_note,
             commands::unlink_highlight_from_note,
             commands::get_highlights_by_linked_note,
+            commands::get_highlight,
             commands::get_highlight_anchor,
             commands::resolve_document_anchors,
 

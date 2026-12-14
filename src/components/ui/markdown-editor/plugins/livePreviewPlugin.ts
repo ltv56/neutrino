@@ -5,7 +5,9 @@ import { syntaxTree } from '@codemirror/language';
 import { CheckboxWidget } from '../widgets/CheckboxWidget';
 import { CodeBlockCopyWidget } from '../widgets/CodeBlockCopyWidget';
 import { ImageWidget } from '../widgets/ImageWidget';
-import { splitPageSuffix } from '../../../../lib/wikilink';
+import { parseQuoteLine } from '../../../../lib/quoteToNote';
+import { QuoteEmbedWidget } from '../widgets/QuoteEmbedWidget';
+import { parseQuoteEmbed, splitPageSuffix } from '../../../../lib/wikilink';
 
 function formatWikiLinkDisplay(rawInner: string): string {
   const pipeIdx = rawInner.indexOf('|');
@@ -54,13 +56,14 @@ export const livePreviewPlugin = ViewPlugin.fromClass(
     }
 
     update(update: ViewUpdate) {
-      if (update.docChanged || update.viewportChanged || update.selectionSet) {
+      if (update.docChanged || update.viewportChanged || update.selectionSet || update.focusChanged) {
         this.decorations = this.buildDecorations(update.view);
       }
     }
 
     buildDecorations(view: EditorView): DecorationSet {
       const decorations = [];
+      const cards: { from: number; to: number }[] = [];
       const sel = view.state.selection.main;
       const cursorPos = sel.head;
       const isRangeSelection = sel.from !== sel.to;
@@ -74,6 +77,15 @@ export const livePreviewPlugin = ViewPlugin.fromClass(
         const line = doc.lineAt(pos);
         const text = line.text;
         const cursorInLine = cursorPos >= line.from && cursorPos <= line.to;
+
+        // A new editor's cursor sits at 0 without focus, which is not editing that line
+        const editingQuote = cursorInLine && view.hasFocus && !isReadingMode && parseQuoteLine(text) !== null;
+        const quoteLine = editingQuote ? null : parseQuoteLine(text);
+        if (quoteLine) {
+          cards.push({ from: line.from, to: line.to });
+          pos = line.to + 1;
+          continue;
+        }
 
         // Task lists: - [ ] or - [x]
         const taskMatch = text.match(/^(\s*)-\s+\[([ xX])\]\s+/);
@@ -138,6 +150,18 @@ export const livePreviewPlugin = ViewPlugin.fromClass(
           const matchStart = line.from + wikiMatch.index;
           const matchEnd = matchStart + fullMatch.length;
           const cursorInWikiLink = cursorPos >= matchStart && cursorPos < matchEnd;
+
+          const embed = text[wikiMatch.index - 1] === '!' ? parseQuoteEmbed(linkText) : null;
+          if (embed) {
+            const embedStart = matchStart - 1;
+            const editing = cursorPos > embedStart && cursorPos < matchEnd;
+            if ((!editing && !editingQuote) || isReadingMode) {
+              decorations.push(
+                Decoration.replace({ widget: new QuoteEmbedWidget(embed) }).range(embedStart, matchEnd)
+              );
+              continue;
+            }
+          }
 
           if (!cursorInWikiLink || isReadingMode) {
             const displayLabel = formatWikiLinkDisplay(linkText);
@@ -416,7 +440,16 @@ export const livePreviewPlugin = ViewPlugin.fromClass(
         }
       });
 
-      return Decoration.set(decorations.sort((a, b) => a.from - b.from), true);
+      // A card replaces its whole line, so drop whatever the syntax pass decorated inside it
+      const kept = decorations.filter((d) => !cards.some((c) => d.from >= c.from && d.from <= c.to));
+      for (const card of cards) {
+        const quoteLine = parseQuoteLine(doc.sliceString(card.from, card.to));
+        if (!quoteLine) continue;
+        kept.push(
+          Decoration.replace({ widget: new QuoteEmbedWidget(quoteLine.embed, quoteLine.text) }).range(card.from, card.to)
+        );
+      }
+      return Decoration.set(kept.sort((a, b) => a.from - b.from), true);
     }
   },
   {

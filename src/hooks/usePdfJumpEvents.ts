@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { takePendingPulse } from '@/lib/pendingPulse';
 
 /** Jumps to a page (and optionally flashes a highlight) when a link targets this document. */
 export function usePdfJumpEvents(
@@ -6,6 +7,13 @@ export function usePdfJumpEvents(
   goToPage: (page: number) => void,
   onPulseHighlight?: (highlightId: string) => void
 ): void {
+  // A viewer mounted by the link itself missed the jump event
+  useEffect(() => {
+    if (!documentId) return;
+    const pending = takePendingPulse(documentId);
+    if (pending) onPulseHighlight?.(pending);
+  }, [documentId, onPulseHighlight]);
+
   // Listen for direct page jumps (e.g. [[doc#p12@hl_id]] when this PDF tab is already open)
   useEffect(() => {
     const handleJumpToPage = (
@@ -14,6 +22,7 @@ export function usePdfJumpEvents(
       if (e.detail.documentId === documentId && e.detail.page >= 1) {
         goToPage(e.detail.page);
         if (e.detail.highlightId) {
+          takePendingPulse(e.detail.documentId);
           onPulseHighlight?.(e.detail.highlightId);
         }
       }

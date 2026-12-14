@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useId, useEffect, useRef, useState, useCallback } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import { TextLayer } from 'pdfjs-dist';
 import { documentService, documentPositionTracker, indexDocumentPages, pdfService } from '@/services';
@@ -21,6 +21,7 @@ import { usePdfReadingProgress } from '@/hooks/usePdfReadingProgress';
 import { usePdfJumpEvents } from '@/hooks/usePdfJumpEvents';
 import { chooseStartPage } from '@/lib/pdfStartPage';
 import { formatQuoteBlock } from '@/lib/quoteToNote';
+import { setVisiblePage } from '@/lib/visiblePages';
 import { log } from '../../lib/logger';
 
 // Configure PDF.js worker - use local worker from node_modules
@@ -93,6 +94,13 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
   // narrow viewer: the comments button shrinks the page so the column fits beside it
   const [fitColumn, setFitColumn] = useState(false);
   const linkCount = useLinkCount(documentId, 'document');
+
+  const viewerId = useId();
+  useEffect(() => {
+    if (loading || !documentId) return;
+    setVisiblePage(viewerId, { documentId, page: currentPage });
+  }, [viewerId, documentId, currentPage, loading]);
+  useEffect(() => () => setVisiblePage(viewerId, null), [viewerId]);
 
   useEffect(() => {
     setFloatAll(false);

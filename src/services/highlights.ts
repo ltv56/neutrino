@@ -157,6 +157,12 @@ export const highlightService = {
     }));
   },
 
+  async getById(highlightId: string): Promise<Highlight | null> {
+    const h = await invoke<Highlight | null>('get_highlight', { highlightId });
+    if (h && typeof h.position_data === 'string') h.position_data = JSON.parse(h.position_data);
+    return h;
+  },
+
   async getAnchor(highlightId: string): Promise<TextAnchor | null> {
     return await invoke<TextAnchor | null>('get_highlight_anchor', { highlightId });
   },
