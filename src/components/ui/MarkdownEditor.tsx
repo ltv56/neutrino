@@ -1,9 +1,10 @@
 import React, { useEffect, useRef } from 'react';
-import { EditorState, Compartment, Transaction } from '@codemirror/state';
+import { Compartment, Transaction } from '@codemirror/state';
 import { EditorView, keymap, placeholder as placeholderExt } from '@codemirror/view';
 import type { ViewUpdate } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
+import { keepHistory, restoreState } from '@/lib/editorHistory';
 import { getLanguageSupport } from './markdown-editor/config/languageSupport';
 import { listKeymap } from './markdown-editor/config/listKeymap';
 import { blockKeymap } from './markdown-editor/config/blockKeymap';
@@ -23,6 +24,7 @@ interface MarkdownEditorProps {
   onEditorReady?: (view: EditorView) => void;
   sessionId?: string; // For wiki link autocomplete
   noteId?: string; // Current note ID to exclude from suggestions
+  historyKey?: string; // Undo history and cursor survive a remount under the same key
 }
 
 export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
@@ -34,9 +36,12 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
   onEditorReady,
   sessionId,
   noteId,
+  historyKey,
 }) => {
   const editorRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const historyKeyRef = useRef(historyKey);
+  historyKeyRef.current = historyKey;
   const editableCompartment = useRef(new Compartment());
   const isInternalUpdate = useRef(false);
   const onChangeRef = useRef(onChange);
@@ -87,10 +92,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
       ...(readOnly || !placeholder ? [] : [placeholderExt(placeholder)]),
     ];
 
-    const startState = EditorState.create({
-      doc: content,
-      extensions,
-    });
+    const startState = restoreState(historyKeyRef.current, content, extensions);
 
     const view = new EditorView({
       state: startState,
@@ -109,6 +111,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
     }
 
     return () => {
+      if (historyKeyRef.current) keepHistory(historyKeyRef.current, view.state);
       view.destroy();
       viewRef.current = null;
     };
