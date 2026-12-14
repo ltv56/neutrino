@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { EditorState, Compartment } from '@codemirror/state';
+import { EditorState, Compartment, Transaction } from '@codemirror/state';
 import { EditorView, keymap, placeholder as placeholderExt } from '@codemirror/view';
 import type { ViewUpdate } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
@@ -75,7 +75,9 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
       editableCompartment.current.of(EditorView.editable.of(!readOnly)),
       EditorView.contentAttributes.of(readOnly ? { tabindex: '-1' } : {}),
       EditorView.updateListener.of((update: ViewUpdate) => {
-        if (update.docChanged && !isInternalUpdate.current) {
+        // text from another editor of this note is saved already
+        const remote = update.transactions.some((tr) => tr.annotation(Transaction.remote));
+        if (update.docChanged && !remote && !isInternalUpdate.current) {
           const newContent = update.state.doc.toString();
           pendingContent.current = newContent;
           onChangeRef.current(newContent);
