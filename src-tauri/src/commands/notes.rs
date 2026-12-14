@@ -92,6 +92,18 @@ pub async fn delete_note(
 }
 
 #[tauri::command]
+pub async fn search_note_titles(
+    database: tauri::State<'_, Database>,
+    query: String,
+    limit: Option<i64>,
+) -> Result<Vec<models::NoteTitleHit>, String> {
+    database.notes()
+        .search_titles(&query, limit.unwrap_or(10).clamp(1, 50))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn search_notes(
     database: tauri::State<'_, Database>,
     query: String,
