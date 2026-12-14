@@ -603,7 +603,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
   }, []);
 
   usePdfKeyboardShortcuts({ isFocused, containerRef, goToPreviousPage, goToNextPage, zoomIn, zoomOut, fitToPage });
-  usePdfReadingProgress(documentId, currentPage);
+  // page 1 before the document has loaded is not a position: saving it would wipe the real one
+  usePdfReadingProgress(!loading && !error && document?.id === documentId ? documentId : undefined, currentPage);
   usePdfJumpEvents(documentId, goToPage, pulseHighlight);
 
   const [pendingQuote, setPendingQuote] = useState<Quote | null>(null);
