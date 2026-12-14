@@ -413,7 +413,7 @@ interface ToolbarButtonProps {
 const ToolbarButton: React.FC<ToolbarButtonProps> = ({ label, hasPopup, expanded, onClick, children }) => (
   <button
     type="button"
-    title={label}
+    data-tooltip={label}
     aria-label={label}
     aria-haspopup={hasPopup ? 'menu' : undefined}
     aria-expanded={hasPopup ? expanded : undefined}

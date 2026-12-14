@@ -308,7 +308,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                             color: isRecording ? 'var(--accent)' : 'var(--fg-primary)',
                             border: `1px solid ${isRecording ? 'var(--accent)' : 'var(--border)'}`,
                           }}
-                          title="Click and press a new key combination (Esc to cancel)"
+                          data-tooltip="Click and press a new key combination (Esc to cancel)"
                         >
                           {isRecording ? 'Press keys…' : entry.accelerator}
                         </button>
@@ -316,7 +316,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                           <button
                             type="button"
                             aria-label={`Reset ${item.title} shortcut`}
-                            title={`Reset to ${item.fallback}`}
+                            data-tooltip={`Reset to ${item.fallback}`}
                             onClick={() =>
                               void saveShortcuts({
                                 ...shortcuts,

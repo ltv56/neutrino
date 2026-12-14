@@ -71,7 +71,9 @@ const SidebarPanel: React.FC<SidebarPanelProps> = ({ onNoteSelect, onDocumentSel
       <div
         className="shrink-0 truncate text-sm font-semibold"
         style={{ color: 'var(--fg-primary)', padding: '10px 14px 6px' }}
-        title={currentSession?.title}
+        data-tooltip={currentSession?.title}
+        data-tooltip-truncated
+        data-tooltip-placement="bottom"
       >
         {currentSession?.title ?? 'No session'}
       </div>

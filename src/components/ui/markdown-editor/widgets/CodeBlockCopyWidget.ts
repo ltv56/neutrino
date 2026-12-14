@@ -40,7 +40,8 @@ export class CodeBlockCopyWidget extends WidgetType {
     // Copy button
     const button = document.createElement('button');
     button.className = 'cm-codeblock-copy-button';
-    button.title = 'Copy code';
+    button.dataset.tooltip = 'Copy code';
+    button.setAttribute('aria-label', 'Copy code');
     button.innerHTML = COPY_ICON;
 
     button.onclick = async (e) => {

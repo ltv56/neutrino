@@ -1,15 +1,5 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { createPortal } from 'react-dom';
-
-type TooltipPlacement =
-  | 'top'
-  | 'bottom'
-  | 'left'
-  | 'right'
-  | 'top-left'
-  | 'top-right'
-  | 'bottom-left'
-  | 'bottom-right';
+import React from 'react';
+import type { TooltipPlacement } from '@/lib/tooltipPosition';
 
 interface TooltipProps {
   content: string;
@@ -20,161 +10,21 @@ interface TooltipProps {
   fullWidth?: boolean;
 }
 
-const Tooltip: React.FC<TooltipProps> = ({
-  content,
-  children,
-  delay = 450,
-  placement = 'top',
-  fullHeight = false,
-  fullWidth = false
-}) => {
-  const [isVisible, setIsVisible] = useState(false);
-  const [position, setPosition] = useState({ top: 0, left: 0 });
-  const timeoutRef = useRef<number | null>(null);
-  const triggerRef = useRef<HTMLDivElement>(null);
-  const tooltipRef = useRef<HTMLDivElement>(null);
-
-  const calculatePosition = useCallback(() => {
-    if (!triggerRef.current || !tooltipRef.current) return;
-
-    const rect = triggerRef.current.getBoundingClientRect();
-    const tooltipRect = tooltipRef.current.getBoundingClientRect();
-    const gap = 4;
-
-    let top = 0;
-    let left = 0;
-
-    switch (placement) {
-      case 'top':
-        top = rect.top - tooltipRect.height - gap;
-        left = rect.left + rect.width / 2 - tooltipRect.width / 2;
-        break;
-      case 'bottom':
-        top = rect.bottom + gap;
-        left = rect.left + rect.width / 2 - tooltipRect.width / 2;
-        break;
-      case 'left':
-        top = rect.top + rect.height / 2 - tooltipRect.height / 2;
-        left = rect.left - tooltipRect.width - gap;
-        break;
-      case 'right':
-        top = rect.top + rect.height / 2 - tooltipRect.height / 2;
-        left = rect.right + gap;
-        break;
-      case 'top-left':
-        top = rect.top - tooltipRect.height - gap;
-        left = rect.left;
-        break;
-      case 'top-right':
-        top = rect.top - tooltipRect.height - gap;
-        left = rect.right - tooltipRect.width;
-        break;
-      case 'bottom-left':
-        top = rect.bottom + gap;
-        left = rect.left;
-        break;
-      case 'bottom-right':
-        top = rect.bottom + gap;
-        left = rect.right - tooltipRect.width;
-        break;
-    }
-
-    setPosition({ top, left });
-  }, [placement]);
-
-  const showTooltip = () => {
-    if (timeoutRef.current) clearTimeout(timeoutRef.current);
-
-    timeoutRef.current = window.setTimeout(() => {
-      setIsVisible(true);
-    }, delay);
-  };
-
-  const hideTooltip = () => {
-    if (timeoutRef.current) {
-      clearTimeout(timeoutRef.current);
-      timeoutRef.current = null;
-    }
-    setIsVisible(false);
-  };
-
-  useEffect(() => {
-    if (isVisible) {
-      calculatePosition();
-    }
-  }, [isVisible, calculatePosition]);
-
-  useEffect(() => {
-    return () => {
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
-    };
-  }, []);
-
-  const getTransformOrigin = () => {
-    switch (placement) {
-      case 'top':
-      case 'top-left':
-      case 'top-right':
-        return 'bottom';
-      case 'bottom':
-      case 'bottom-left':
-      case 'bottom-right':
-        return 'top';
-      case 'left':
-        return 'right';
-      case 'right':
-        return 'left';
-      default:
-        return 'bottom';
-    }
-  };
-
-  return (
-    <>
-      <span
-        ref={triggerRef}
-        onMouseEnter={showTooltip}
-        onMouseLeave={hideTooltip}
-        onFocus={showTooltip}
-        onBlur={hideTooltip}
-        style={{
-          display: fullWidth ? 'flex' : 'inline-flex',
-          width: fullWidth ? '100%' : 'auto',
-          height: fullHeight ? '100%' : 'auto',
-          verticalAlign: 'middle',
-        }}
-      >
-        {children}
-      </span>
-
-      {isVisible && createPortal(
-        <div
-          ref={tooltipRef}
-          className="tooltip motion-tooltip"
-          style={{
-            position: 'fixed',
-            top: `${position.top}px`,
-            left: `${position.left}px`,
-            backgroundColor: 'var(--bg-tertiary)',
-            color: 'var(--fg-primary)',
-            padding: '4px 8px',
-            borderRadius: '4px',
-            fontSize: '12px',
-            fontWeight: 400,
-            whiteSpace: 'nowrap',
-            pointerEvents: 'none',
-            zIndex: 99999, // Portal renders outside sidebar stacking context
-                        border: '1px solid var(--border)',
-            transformOrigin: getTransformOrigin(),
-          }}
-        >
-          {content}
-        </div>,
-        document.body
-      )}
-
-    </>
-  );
-};
+/** Wraps a child that cannot take data-tooltip itself; see tooltipLayer. */
+const Tooltip: React.FC<TooltipProps> = ({ content, children, delay, placement, fullHeight = false, fullWidth = false }) => (
+  <span
+    data-tooltip={content}
+    data-tooltip-delay={delay}
+    data-tooltip-placement={placement}
+    style={{
+      display: fullWidth ? 'flex' : 'inline-flex',
+      width: fullWidth ? '100%' : 'auto',
+      height: fullHeight ? '100%' : 'auto',
+      verticalAlign: 'middle',
+    }}
+  >
+    {children}
+  </span>
+);
 
 export default Tooltip;

@@ -77,7 +77,7 @@ const NoteLinkPicker: React.FC<NoteLinkPickerProps> = ({ linkedNoteId, onChange 
             aria-label="Unlink note"
             type="button"
             onClick={() => onChange(undefined)}
-            title="Unlink note"
+            data-tooltip="Unlink note"
             style={{ padding: 2, background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--fg-tertiary)', display: 'flex' }}
           >
             <X size={14} />
