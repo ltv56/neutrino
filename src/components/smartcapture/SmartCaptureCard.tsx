@@ -125,7 +125,7 @@ const SmartCaptureCard: React.FC<SmartCaptureCardProps> = ({
                 onClick={handleToggleExpand}
                 className="w-6 h-6 rounded-md flex items-center justify-center transition-colors hover:bg-[var(--bg-active)]"
                 style={{ color: 'var(--fg-tertiary)' }}
-                title={isExpanded ? 'Collapse' : 'Preview'}
+                data-tooltip={isExpanded ? 'Collapse' : 'Preview'}
               >
                 {isExpanded ? <ChevronUp size={13} strokeWidth={1.75} /> : <ChevronDown size={13} strokeWidth={1.75} />}
               </button>
@@ -144,7 +144,7 @@ const SmartCaptureCard: React.FC<SmartCaptureCardProps> = ({
               onClick={onDismiss}
               className="w-6 h-6 rounded-md flex items-center justify-center transition-colors hover:bg-[var(--bg-active)]"
               style={{ color: 'var(--fg-tertiary)' }}
-              title="Dismiss"
+              data-tooltip="Dismiss"
             >
               <X size={13} strokeWidth={1.75} />
             </button>

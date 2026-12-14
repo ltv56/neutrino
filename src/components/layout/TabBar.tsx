@@ -128,15 +128,16 @@ const TabBar: React.FC<TabBarProps> = ({
     >
       {/* Left scroll button */}
       {canScrollLeft && (
-        <button
-          onClick={() => scroll('left')}
-          className="flex-shrink-0 p-1 mb-1 rounded text-secondary hover:bg-tertiary transition-smooth-fast"
-          style={{ position: 'relative', zIndex: 20 }}
-          title="Scroll Left"
-          aria-label="Scroll tabs left"
-        >
-          <ChevronLeft size={16} />
-        </button>
+        <Tooltip content="Scroll left" placement="bottom">
+          <button
+            onClick={() => scroll('left')}
+            className="flex-shrink-0 p-1 mb-1 rounded text-secondary hover:bg-tertiary transition-smooth-fast"
+            style={{ position: 'relative', zIndex: 20 }}
+            aria-label="Scroll tabs left"
+          >
+            <ChevronLeft size={16} />
+          </button>
+        </Tooltip>
       )}
 
       {/* Tabs container as ul for semantic HTML */}
@@ -220,15 +221,16 @@ const TabBar: React.FC<TabBarProps> = ({
 
       {/* Right scroll button */}
       {canScrollRight && (
-        <button
-          onClick={() => scroll('right')}
-          className="flex-shrink-0 p-1 mb-1 rounded text-secondary hover:bg-tertiary transition-smooth-fast"
-          style={{ position: 'relative', zIndex: 20 }}
-          title="Scroll Right"
-          aria-label="Scroll tabs right"
-        >
-          <ChevronRight size={16} />
-        </button>
+        <Tooltip content="Scroll right" placement="bottom">
+          <button
+            onClick={() => scroll('right')}
+            className="flex-shrink-0 p-1 mb-1 rounded text-secondary hover:bg-tertiary transition-smooth-fast"
+            style={{ position: 'relative', zIndex: 20 }}
+            aria-label="Scroll tabs right"
+          >
+            <ChevronRight size={16} />
+          </button>
+        </Tooltip>
       )}
     </nav>
   );

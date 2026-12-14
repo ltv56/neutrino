@@ -75,28 +75,30 @@ const SelectionToolbar: React.FC<SelectionToolbarProps> = ({
         boxShadow: '0 2px 8px rgba(0, 0, 0, 0.3)',
       }}
     >
-      <button
-        type="button"
-        onClick={onHighlight}
-        title="Highlight"
-        aria-label="Highlight"
-        style={buttonStyle}
-        onMouseEnter={hover(true)}
-        onMouseLeave={hover(false)}
-      >
-        <Highlighter size={15} strokeWidth={1.75} />
-      </button>
-      <button
-        type="button"
-        onClick={onComment}
-        title="Comment"
-        aria-label="Comment"
-        style={buttonStyle}
-        onMouseEnter={hover(true)}
-        onMouseLeave={hover(false)}
-      >
-        <MessageSquarePlus size={15} strokeWidth={1.75} />
-      </button>
+      <Tooltip content="Highlight">
+        <button
+          type="button"
+          onClick={onHighlight}
+          aria-label="Highlight"
+          style={buttonStyle}
+          onMouseEnter={hover(true)}
+          onMouseLeave={hover(false)}
+        >
+          <Highlighter size={15} strokeWidth={1.75} />
+        </button>
+      </Tooltip>
+      <Tooltip content="Comment">
+        <button
+          type="button"
+          onClick={onComment}
+          aria-label="Comment"
+          style={buttonStyle}
+          onMouseEnter={hover(true)}
+          onMouseLeave={hover(false)}
+        >
+          <MessageSquarePlus size={15} strokeWidth={1.75} />
+        </button>
+      </Tooltip>
       {onQuoteToNote && (
         <Tooltip content={quoteHint()}>
         <button

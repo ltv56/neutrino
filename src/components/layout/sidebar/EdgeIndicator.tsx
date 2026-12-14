@@ -12,7 +12,8 @@ const EdgeIndicator: React.FC<EdgeIndicatorProps> = ({ onIndicatorClick }) => {
       type="button"
       data-edge-indicator="true"
       aria-label="Show sidebar"
-      title="Show sidebar"
+      data-tooltip="Show sidebar"
+      data-tooltip-placement="right"
       className={`group fixed left-0 z-[101] flex cursor-pointer items-center justify-start pl-0.5 pointer-events-auto ${FOCUS_RING_CLASS}`}
       style={{
         top: 'calc(var(--titlebar-height) + var(--tabbar-height))',

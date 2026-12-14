@@ -36,7 +36,7 @@ const BubbleButton: React.FC<BubbleProps & { action: BubbleAction }> = ({ view, 
   return (
     <button
       type="button"
-      title={action.label}
+      data-tooltip={action.label}
       aria-label={action.label}
       aria-pressed={pressed}
       onClick={() => {

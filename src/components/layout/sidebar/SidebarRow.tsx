@@ -30,7 +30,7 @@ interface SidebarRowActionProps {
 export const SidebarRowAction: React.FC<SidebarRowActionProps> = ({ label, onClick, danger, menuOpen, children }) => (
   <button
     type="button"
-    title={label}
+    data-tooltip={label}
     aria-label={label}
     aria-haspopup={menuOpen === undefined ? undefined : 'menu'}
     aria-expanded={menuOpen}
@@ -91,7 +91,7 @@ const SidebarRow: React.FC<SidebarRowProps> = ({
         style={{ color: selected ? 'var(--accent-glyph)' : 'var(--fg-tertiary)' }}
       />
     )}
-    <span title={title} className="min-w-0 flex-1 truncate">
+    <span data-tooltip={title} data-tooltip-truncated data-tooltip-placement="right" className="min-w-0 flex-1 truncate">
       {title}
     </span>
     <span className="grid h-5 min-w-8 shrink-0 items-center justify-items-end">

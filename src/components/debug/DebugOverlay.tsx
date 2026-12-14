@@ -103,7 +103,7 @@ const DebugOverlay = () => {
                 key={option.id}
                 onClick={() => setActiveOption(option.id)}
                 className="flex flex-col items-center justify-center p-3 rounded border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-                title={option.description}
+                data-tooltip={option.description}
               >
                 <div className="text-2xl mb-1">
                   {option.label.split(' ')[0]}

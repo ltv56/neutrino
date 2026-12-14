@@ -34,7 +34,7 @@ export class QuoteEmbedWidget extends WidgetType {
     const card = document.createElement('span');
     card.className = 'cm-quote-embed';
     card.setAttribute('role', 'button');
-    card.title = 'Open in split view';
+    card.dataset.tooltip = 'Open in split view';
 
     const text = card.appendChild(document.createElement('span'));
     text.className = 'cm-quote-embed-body';
@@ -77,6 +77,7 @@ export class QuoteEmbedWidget extends WidgetType {
       const locator = card.appendChild(document.createElement('span'));
       locator.className = 'cm-quote-locator';
       locator.tabIndex = 0;
+      locator.dataset.tooltip = '';
       locator.setAttribute('aria-label', `Preview page ${pageNumber}`);
       const mark = locator.appendChild(document.createElement('i'));
       const y = anchorRects(position)[0]?.y ?? 0;

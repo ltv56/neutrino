@@ -243,7 +243,7 @@ const CardButton: React.FC<CardButtonProps> = ({
 }) => (
   <button
     type="button"
-    title={title}
+    data-tooltip={title}
     aria-label={icon ? title : undefined}
     aria-haspopup={hasPopup ? 'menu' : undefined}
     aria-expanded={hasPopup ? expanded : undefined}

@@ -712,6 +712,23 @@
   animation: fadeIn 150ms ease-out 400ms both;
 }
 
+.tooltip {
+  position: fixed;
+  z-index: 99999;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  width: max-content;
+  max-width: min(360px, calc(100vw - 8px));
+  overflow-wrap: anywhere;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--fg-primary);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
 .motion-tooltip {
   animation: tooltipIn 150ms ease-out both;
 }

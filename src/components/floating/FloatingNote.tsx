@@ -408,7 +408,7 @@ export const FloatingNote: React.FC = () => {
                   onClick={dismissBanner}
                   className="w-6 h-6 rounded-md flex items-center justify-center transition-colors hover:bg-[var(--bg-active)] shrink-0"
                   style={{ color: 'var(--fg-tertiary)' }}
-                  title="Dismiss"
+                  data-tooltip="Dismiss"
                 >
                   <X size={13} strokeWidth={1.75} />
                 </button>
