@@ -6,14 +6,16 @@ import { join, resolve } from 'node:path';
 
 export const outDir = resolve('e2e/out');
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const base = 'http://127.0.0.1:4444';
+// Windows can reserve 4444 (Hyper-V excluded port range); E2E_DRIVER_PORT picks another
+const port = Number(process.env.E2E_DRIVER_PORT) || 4444;
+const base = `http://127.0.0.1:${port}`;
 
 export async function startApp() {
   mkdirSync(outDir, { recursive: true });
   const app = resolve('src-tauri/target/debug/neutrino.exe');
   const dataDir = mkdtempSync(join(tmpdir(), 'neutrino-e2e-'));
   process.env.NEUTRINO_DATA_DIR = dataDir;
-  const driver = spawn('tauri-driver', [], { stdio: 'inherit', env: process.env });
+  const driver = spawn('tauri-driver', ['--port', String(port), '--native-port', String(port + 1)], { stdio: 'inherit', env: process.env });
 
   const wd = async (method, path, body) => {
     const res = await fetch(base + path, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });

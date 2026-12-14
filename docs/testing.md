@@ -20,6 +20,7 @@ Run:
 ```bash
 npm run build:e2e   # debug build with the frontend embedded
 npm run e2e         # starts the app on a scratch data dir, screenshot in e2e/out/smoke.png
+E2E_DRIVER_PORT=4600 npm run e2e  # when Windows reserves 4444 (netsh int ipv4 show excludedportrange protocol=tcp)
 ```
 
 `NEUTRINO_DATA_DIR` points the app at a scratch directory (never the real app data) and skips the single-instance check, so it runs next to a normal app.
