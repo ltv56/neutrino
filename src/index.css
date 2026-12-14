@@ -19,6 +19,7 @@
   --bg-active: #323232;
   /* floating layers: a step above the cards they may cover */
   --bg-popup: #2f2f2f;
+  --bg-panel: var(--bg-background);
   --bg-card: var(--bg-tertiary);
   --bg-card-hover: var(--bg-active);
   --bg-popup-hover: #404040;
@@ -89,6 +90,7 @@
   --bg-tertiary: #e6e6e6;
   --bg-active: #e8e8e8;
   --bg-popup: #ffffff;
+  --bg-panel: var(--bg-primary);
   --bg-card: #f2f2f2;
   --bg-card-hover: #ececec;
   --bg-popup-hover: #ececec;

@@ -23,7 +23,7 @@ interface TooltipProps {
 const Tooltip: React.FC<TooltipProps> = ({
   content,
   children,
-  delay = 200,
+  delay = 450,
   placement = 'top',
   fullHeight = false,
   fullWidth = false
@@ -160,12 +160,11 @@ const Tooltip: React.FC<TooltipProps> = ({
             padding: '4px 8px',
             borderRadius: '4px',
             fontSize: '12px',
-            fontWeight: 500,
+            fontWeight: 400,
             whiteSpace: 'nowrap',
             pointerEvents: 'none',
             zIndex: 99999, // Portal renders outside sidebar stacking context
-            boxShadow: '0 4px 12px rgba(0, 0, 0, 0.5)',
-            border: '1px solid var(--border)',
+                        border: '1px solid var(--border)',
             transformOrigin: getTransformOrigin(),
           }}
         >
