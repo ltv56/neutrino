@@ -117,7 +117,8 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
 
     const onMove = (e: MouseEvent) => {
       if (e.buttons !== 0 || menuAnchorRef.current) return;
-      if ((e.target as Element).closest('[role="toolbar"],[role="menu"]')) return;
+      // the margin marker is outside every highlight rect; treating it as empty page would hide its toolbar
+      if ((e.target as Element).closest('[role="toolbar"],[role="menu"],[data-marker]')) return;
       const ids = hitsAt(pointOf(e), shapes, HOVER_PAD);
       const hit = ids.length ? byId.get(ids[0]) : undefined;
       if (textLayer) textLayer.style.cursor = ids.some((id) => hasComment(byId.get(id)!)) ? 'pointer' : '';
@@ -262,6 +263,7 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
           return (
             <g key={ids.join('-')} opacity={isActive ? 1 : 0.85}>
               <rect
+                data-marker
                 x={cx - MARKER_W / 2}
                 y={cy - MARKER_H / 2}
                 width={MARKER_W}
