@@ -70,7 +70,7 @@ export const SplitView: React.FC<SplitViewProps> = ({
       {/* Primary Panel */}
       <div
         style={{
-          width: `${ratio}%`,
+          width: secondaryContent ? `${ratio}%` : '100%',
           height: '100%',
           overflow: 'hidden',
           minWidth: 0, // Allow content to shrink
@@ -81,6 +81,7 @@ export const SplitView: React.FC<SplitViewProps> = ({
       </div>
 
       {/* Resize Handle */}
+      {secondaryContent && (
       <div
         style={{
           width: '4px',
@@ -122,8 +123,12 @@ export const SplitView: React.FC<SplitViewProps> = ({
         </div>
       </div>
 
+      )}
+
       {/* Secondary Panel */}
+      {secondaryContent && (
       <div
+        className="split-pane-enter"
         style={{
           width: `${100 - ratio}%`,
           height: '100%',
@@ -134,6 +139,7 @@ export const SplitView: React.FC<SplitViewProps> = ({
       >
         {secondaryContent}
       </div>
+      )}
     </div>
   );
 };

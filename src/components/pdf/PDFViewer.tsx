@@ -231,17 +231,15 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
     const viewport = page.getViewport({ scale: finalScale });
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
 
-    canvas.width = Math.floor(viewport.width * dpr);
-    canvas.height = Math.floor(viewport.height * dpr);
-    canvas.style.width = `${viewport.width}px`;
-    canvas.style.height = `${viewport.height}px`;
-
-    // Store CSS canvas dimensions and current scale for highlight overlay
-    setCanvasDimensions({ width: viewport.width, height: viewport.height });
-    setCurrentScale(finalScale);
+    // Draw off screen and swap when done: resizing the visible canvas first would flash it white
+    const buffer = window.document.createElement('canvas');
+    buffer.width = Math.floor(viewport.width * dpr);
+    buffer.height = Math.floor(viewport.height * dpr);
+    const bufferContext = buffer.getContext('2d');
+    if (!bufferContext) return;
 
     const renderContext = {
-      canvasContext: context,
+      canvasContext: bufferContext,
       viewport: viewport,
       transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined,
     };
@@ -252,6 +250,16 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
       await renderTaskRef.current.promise;
       if (gen !== renderGenRef.current) return;
       renderTaskRef.current = null;
+
+      canvas.width = buffer.width;
+      canvas.height = buffer.height;
+      canvas.style.width = `${viewport.width}px`;
+      canvas.style.height = `${viewport.height}px`;
+      context.drawImage(buffer, 0, 0);
+      canvas.classList.add('pdf-page-shown');
+      // Store CSS canvas dimensions and current scale for highlight overlay
+      setCanvasDimensions({ width: viewport.width, height: viewport.height });
+      setCurrentScale(finalScale);
 
       // Render text layer using PDF.js built-in TextLayer class
       if (textLayer) {
@@ -594,7 +602,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
   if (loading) {
     return (
       <div className="flex items-center justify-center h-full">
-        <div className="text-secondary">Loading PDF...</div>
+        <div className="text-secondary loading-late">Loading PDF...</div>
       </div>
     );
   }
