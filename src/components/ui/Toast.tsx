@@ -6,7 +6,8 @@ export type ToastType = 'success' | 'error' | 'info';
 
 export interface ToastAction {
   label: string;
-  onClick: () => void;
+  onClick: (toast: DOMRect) => void; // its box, so a follow-up popup can grow out of it
+  inline?: boolean; // a link after the message instead of a button
 }
 
 interface ToastProps {
@@ -14,7 +15,7 @@ interface ToastProps {
   type?: ToastType;
   duration?: number;
   paused?: boolean;
-  action?: ToastAction;
+  action?: ToastAction | ToastAction[];
   onClose: () => void;
 }
 
@@ -63,6 +64,7 @@ export const Toast: React.FC<ToastProps> = ({
     }
   };
 
+  const actions = [action ?? []].flat();
   const swipeOpacity = dragX > 0 ? Math.max(0.25, 1 - dragX / 180) : 1;
 
   return (
@@ -71,10 +73,11 @@ export const Toast: React.FC<ToastProps> = ({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerEnd}
       onPointerCancel={handlePointerEnd}
-      className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg shadow-lg motion-toast select-none"
+      className="flex min-h-12 items-center gap-2.5 px-3 py-2.5 rounded-lg motion-toast select-none"
       style={{
-        backgroundColor: 'var(--bg-secondary)',
-        border: '1px solid var(--border)',
+        backgroundColor: 'var(--bg-popup)',
+        border: '1px solid var(--pane-focus)',
+        boxShadow: 'var(--shadow-popup)',
         width: '100%',
         cursor: dragging ? 'grabbing' : 'grab',
         transform: `translateX(${dragX}px)`,
@@ -95,22 +98,36 @@ export const Toast: React.FC<ToastProps> = ({
           }}
         >
           {message}
+          {actions.filter((a) => a.inline).map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              onClick={(e) => {
+                item.onClick((e.currentTarget.closest('.motion-toast') ?? e.currentTarget).getBoundingClientRect());
+                onClose();
+              }}
+              className="ml-1 underline underline-offset-2 cursor-pointer text-[var(--link-text)]"
+            >
+              {item.label}
+            </button>
+          ))}
         </p>
       </div>
 
-      {action && (
+      {actions.filter((a) => !a.inline).map((item) => (
         <button
+          key={item.label}
           type="button"
-          onClick={() => {
-            action.onClick();
+          onClick={(e) => {
+            item.onClick((e.currentTarget.closest('.motion-toast') ?? e.currentTarget).getBoundingClientRect());
             onClose();
           }}
-          className="px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--bg-tertiary)] border border-[var(--border)] hover:bg-[var(--bg-active)] transition-colors flex-shrink-0"
+          className="px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--bg-popup-hover)] border border-[var(--pane-focus)] hover:brightness-110 transition-colors flex-shrink-0"
           style={{ color: 'var(--fg-primary)' }}
         >
-          {action.label}
+          {item.label}
         </button>
-      )}
+      ))}
 
       <button
         type="button"

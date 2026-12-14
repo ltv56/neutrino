@@ -124,7 +124,7 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
           width: `${width}px`,
           height: 'calc(100% - 0.75rem)',
           ...(docked ? {} : { right: 0, top: 0 }),
-          backgroundColor: 'var(--bg-primary)',
+          backgroundColor: 'var(--bg-panel)',
           border: '1px solid var(--border)',
           boxShadow: docked ? undefined : '0 8px 28px rgba(0, 0, 0, 0.3)',
           animation: shouldAnimate && !docked ? 'slideInRight 0.3s ease-out' : undefined,

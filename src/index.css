@@ -17,6 +17,13 @@
   --bg-secondary: #202020;
   --bg-tertiary: #262626;
   --bg-active: #323232;
+  /* floating layers: a step above the cards they may cover */
+  --bg-popup: #2f2f2f;
+  --bg-panel: var(--bg-background);
+  --bg-card: var(--bg-tertiary);
+  --bg-card-hover: var(--bg-active);
+  --bg-popup-hover: #404040;
+  --shadow-popup: 0 8px 24px rgba(0, 0, 0, 0.5);
 
   --border: #2c2c2c;
   --border-light: #252525;
@@ -82,6 +89,12 @@
   --bg-secondary: #fafafa;
   --bg-tertiary: #e6e6e6;
   --bg-active: #e8e8e8;
+  --bg-popup: #ffffff;
+  --bg-panel: var(--bg-primary);
+  --bg-card: #f2f2f2;
+  --bg-card-hover: #ececec;
+  --bg-popup-hover: #ececec;
+  --shadow-popup: 0 8px 24px rgba(0, 0, 0, 0.16);
 
   --border: #d4d4d4;
   --border-light: #dbdbdb;
@@ -573,6 +586,132 @@
   animation: toastIn 150ms ease-out both;
 }
 
+/* the toast grows into the note picker; the negative inset keeps its shadow */
+.toast-expand {
+  animation: toastExpand 180ms ease-out;
+}
+
+@keyframes toastExpand {
+  from {
+    clip-path: inset(calc(100% - 48px) 0 0 0 round 8px);
+  }
+  to {
+    clip-path: inset(-32px -32px -32px -32px round 8px);
+  }
+}
+
+/* transform and opacity only: animating width would re-render the PDF on every frame */
+.split-pane-enter {
+  animation: splitPaneIn 340ms cubic-bezier(0.32, 0.72, 0, 1) backwards;
+}
+
+/* Drawer out of the note: the clip follows the shift, so nothing paints over the left pane */
+@keyframes splitPaneIn {
+  from {
+    transform: translateX(-100%);
+    clip-path: inset(0 0 0 100%);
+  }
+  to {
+    transform: translateX(0);
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+.cm-quote-embed {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--bg-card);
+  cursor: pointer;
+  transition: background-color 150ms;
+}
+
+.cm-quote-embed:hover {
+  background: var(--bg-card-hover);
+}
+
+.cm-quote-embed-text,
+.cm-quote-embed-source {
+  display: block;
+}
+
+.cm-quote-embed-source {
+  margin-top: 2px;
+  font-size: 0.8em;
+  color: var(--fg-tertiary);
+}
+
+.cm-quote-embed.is-orphaned .cm-quote-embed-text {
+  color: var(--fg-tertiary);
+}
+
+.cm-quote-embed-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.cm-quote-locator {
+  position: relative;
+  flex: none;
+  width: 18px;
+  height: 24px;
+  border-radius: 2px;
+  background: repeating-linear-gradient(#cfcfcf 0 1px, transparent 1px 3px) 3px 4px / 12px 16px no-repeat #fff;
+}
+
+.cm-quote-locator i {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  height: 3px;
+  border-radius: 1px;
+  background: #f5c542;
+}
+
+.cm-quote-locator.is-shown::after {
+  content: '';
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--success);
+}
+
+.quote-peek {
+  position: fixed;
+  z-index: 1000;
+  box-sizing: border-box;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-tertiary);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+  color: var(--fg-secondary);
+}
+
+.quote-peek-page {
+  margin-top: 6px;
+}
+
+.quote-peek-page canvas {
+  display: block;
+  width: 100%;
+  border-radius: 3px;
+}
+
+.pdf-page-shown {
+  animation: fadeIn 180ms ease-out both;
+}
+
+.loading-late {
+  animation: fadeIn 150ms ease-out 400ms both;
+}
+
 .motion-tooltip {
   animation: tooltipIn 150ms ease-out both;
 }
@@ -586,7 +725,9 @@
   .motion-popover,
   .motion-fade,
   .motion-toast,
-  .motion-tooltip {
+  .toast-expand,
+  .motion-tooltip,
+  .split-pane-enter {
     animation: none;
   }
 }

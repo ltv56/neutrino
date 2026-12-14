@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react';
+import { stackOffsets } from '@/lib/toastStack';
 import { createPortal } from 'react-dom';
 import { Toast, type ToastAction, type ToastType } from '@/components/ui/Toast';
 
@@ -7,26 +8,35 @@ interface ToastMessage {
   message: string;
   type: ToastType;
   duration?: number;
-  action?: ToastAction;
+  action?: ToastAction | ToastAction[];
 }
 
 interface ToastContextType {
-  showToast: (message: string, type?: ToastType, duration?: number, action?: ToastAction) => void;
-  success: (message: string, duration?: number, action?: ToastAction) => void;
+  showToast: (message: string, type?: ToastType, duration?: number, action?: ToastAction | ToastAction[]) => void;
+  success: (message: string, duration?: number, action?: ToastAction | ToastAction[]) => void;
   error: (message: string, duration?: number) => void;
-  info: (message: string, duration?: number, action?: ToastAction) => void;
+  info: (message: string, duration?: number, action?: ToastAction | ToastAction[]) => void;
 }
 
 const ToastContext = createContext<ToastContextType | undefined>(undefined);
 
 const MAX_VISIBLE_STACK = 3;
+const TOAST_HEIGHT = 48; // Toast's min height, used until one is measured
+const STACK_GAP = 8;
 
 export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [expanded, setExpanded] = useState(false);
+  const [heights, setHeights] = useState<Record<string, number>>({});
+
+  // A toast never changes after it appears, so one measurement is enough
+  const measure = useCallback((id: string, el: HTMLDivElement | null) => {
+    const height = el?.offsetHeight;
+    if (height) setHeights((prev) => (prev[id] === height ? prev : { ...prev, [id]: height }));
+  }, []);
 
   const showToast = useCallback(
-    (message: string, type: ToastType = 'info', duration = 4000, action?: ToastAction) => {
+    (message: string, type: ToastType = 'info', duration = 4000, action?: ToastAction | ToastAction[]) => {
       const id = Math.random().toString(36).substring(2, 9);
       setToasts((prev) => [...prev, { id, message, type, duration, action }]);
     },
@@ -41,7 +51,7 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     });
   }, []);
 
-  const success = useCallback((message: string, duration = 4000, action?: ToastAction) => {
+  const success = useCallback((message: string, duration = 4000, action?: ToastAction | ToastAction[]) => {
     showToast(message, 'success', duration, action);
   }, [showToast]);
 
@@ -49,7 +59,7 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     showToast(message, 'error', duration);
   }, [showToast]);
 
-  const info = useCallback((message: string, duration = 4000, action?: ToastAction) => {
+  const info = useCallback((message: string, duration = 4000, action?: ToastAction | ToastAction[]) => {
     showToast(message, 'info', duration, action);
   }, [showToast]);
 
@@ -65,6 +75,7 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   }, [showToast]);
 
   const total = toasts.length;
+  const stack = stackOffsets(toasts.map((t) => heights[t.id] ?? TOAST_HEIGHT), STACK_GAP);
 
   return (
     <ToastContext.Provider value={{ showToast, success, error, info }}>
@@ -79,8 +90,8 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
             bottom: '72px',
             right: '16px',
             zIndex: 10000,
-            width: '340px',
-            height: expanded ? `${Math.max(1, total) * 60}px` : '56px',
+            width: '360px',
+            height: expanded ? `${stack.height}px` : '56px',
             pointerEvents: total > 0 ? 'auto' : 'none',
             transition: 'height 260ms cubic-bezier(0.22, 1, 0.36, 1)',
           }}
@@ -88,15 +99,14 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
           {toasts.map((toast, idx) => {
             const indexFromFront = total - 1 - idx;
             const hidden = !expanded && indexFromFront >= MAX_VISIBLE_STACK;
-            const translateY = expanded
-              ? -(indexFromFront * 60)
-              : -(indexFromFront * 10);
+            const translateY = expanded ? -stack.offsets[idx] : -(indexFromFront * 10);
             const scale = expanded ? 1 : Math.max(0.86, 1 - indexFromFront * 0.05);
             const opacity = hidden ? 0 : expanded ? 1 : Math.max(0.65, 1 - indexFromFront * 0.14);
 
             return (
               <div
                 key={toast.id}
+                ref={(el) => measure(toast.id, el)}
                 style={{
                   position: 'absolute',
                   bottom: 0,

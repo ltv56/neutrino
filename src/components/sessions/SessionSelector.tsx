@@ -101,11 +101,11 @@ const SessionSelector: React.FC<SessionSelectorProps> = ({
       {isOpen && createPortal(
         <div
           ref={dropdownRef}
-          className="fixed rounded-md shadow-lg motion-popover origin-top-left"
+          className="fixed rounded-lg shadow-lg motion-popover origin-top-left"
           style={{
-            backgroundColor: 'var(--bg-secondary)',
-            border: '1px solid var(--border)',
-            minWidth: '280px',
+            backgroundColor: 'var(--bg-tertiary)',
+            border: '1px solid var(--bg-active)',
+            width: '240px',
             maxHeight: '400px',
             overflow: 'auto',
             top: `${dropdownPosition.top}px`,
@@ -123,7 +123,7 @@ const SessionSelector: React.FC<SessionSelectorProps> = ({
           {/* Recent Sessions */}
           <div className="py-1">
             {recentSessions.length === 0 ? (
-              <div className="px-3 py-2 text-sm" style={{ color: 'var(--fg-secondary)' }}>
+              <div className="px-3 py-2 text-xs" style={{ color: 'var(--fg-secondary)' }}>
                 No sessions yet
               </div>
             ) : (
@@ -134,13 +134,13 @@ const SessionSelector: React.FC<SessionSelectorProps> = ({
                     onSelectSession(session);
                     setIsOpen(false);
                   }}
-                  className="w-full px-3 py-2 text-left hover:bg-[var(--bg-active)] transition-colors flex items-start gap-2"
+                  className="w-full px-3 py-1.5 text-left hover:bg-[var(--bg-active)] transition-colors flex items-start gap-2"
                   style={{
                     backgroundColor: currentSession?.id === session.id ? 'var(--bg-active)' : 'transparent',
                   }}
                 >
                   <div className="flex-1 min-w-0">
-                    <div className="text-sm font-medium truncate" style={{ color: 'var(--fg-primary)' }}>
+                    <div className="text-xs font-medium truncate" style={{ color: 'var(--fg-primary)' }}>
                       {session.title}
                     </div>
                     {session.goal && (
@@ -164,10 +164,10 @@ const SessionSelector: React.FC<SessionSelectorProps> = ({
                 onCreateNew();
                 setIsOpen(false);
               }}
-              className="w-full px-3 py-2 text-left hover:bg-[var(--bg-active)] transition-colors flex items-center gap-2"
+              className="w-full px-3 py-1.5 text-left hover:bg-[var(--bg-active)] transition-colors flex items-center gap-2"
             >
-              <Plus size={16} style={{ color: 'var(--fg-secondary)' }} />
-              <span className="text-sm" style={{ color: 'var(--fg-primary)' }}>
+              <Plus size={13} style={{ color: 'var(--fg-secondary)' }} />
+              <span className="text-xs" style={{ color: 'var(--fg-primary)' }}>
                 New Session
               </span>
             </button>
@@ -181,10 +181,10 @@ const SessionSelector: React.FC<SessionSelectorProps> = ({
                 }
                 setIsOpen(false);
               }}
-              className="w-full px-3 py-2 text-left hover:bg-[var(--bg-active)] transition-colors flex items-center gap-2"
+              className="w-full px-3 py-1.5 text-left hover:bg-[var(--bg-active)] transition-colors flex items-center gap-2"
             >
-              <Layers size={16} strokeWidth={1.75} style={{ color: 'var(--fg-secondary)' }} />
-              <span className="text-sm" style={{ color: 'var(--fg-primary)' }}>
+              <Layers size={13} strokeWidth={1.75} style={{ color: 'var(--fg-secondary)' }} />
+              <span className="text-xs" style={{ color: 'var(--fg-primary)' }}>
                 View All Sessions {sessions.length > 0 && `(${sessions.length})`}
               </span>
             </button>

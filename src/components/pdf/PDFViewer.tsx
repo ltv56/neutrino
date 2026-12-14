@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useId, useEffect, useRef, useState, useCallback } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import { TextLayer } from 'pdfjs-dist';
 import { documentService, documentPositionTracker, indexDocumentPages, pdfService } from '@/services';
@@ -21,6 +21,14 @@ import { usePdfReadingProgress } from '@/hooks/usePdfReadingProgress';
 import { usePdfJumpEvents } from '@/hooks/usePdfJumpEvents';
 import { chooseStartPage } from '@/lib/pdfStartPage';
 import { formatQuoteBlock } from '@/lib/quoteToNote';
+import { setVisiblePage } from '@/lib/visiblePages';
+import { appendToNote } from '@/lib/clipboardInsert';
+import { highlightService, noteService, noteLinkService } from '@/services';
+import { useToast } from '@/contexts/ToastContext';
+import { useSessionsContext } from '@/hooks/sessions/useSessionsContext';
+import { currentTarget, findTarget, removeBlock } from '@/lib/noteTargets';
+import type { Highlight } from '@/types/highlight';
+import QuoteTargetDialog from './QuoteTargetDialog';
 import { log } from '../../lib/logger';
 
 // Configure PDF.js worker - use local worker from node_modules
@@ -49,6 +57,25 @@ const COMMENTS_OPEN_KEY = 'neutrino.commentsOpen';
 // Below this width the Links panel covers the PDF instead of docking beside it.
 const DOCK_MIN_WIDTH = 640;
 
+const syncNoteLinks = (noteId: string, content: string): Promise<void> =>
+  noteLinkService
+    .syncLinks(noteId, noteLinkService.parseLinks(content))
+    .catch((err) => console.error('Failed to sync note links:', err));
+
+// A note no editor has open: write it and keep its links in step, as the editor's save would
+const saveClosedNote = async (noteId: string, title: string, content: string): Promise<void> => {
+  await noteService.update(noteId, title, content);
+  await syncNoteLinks(noteId, content);
+};
+
+interface Quote {
+  markdown: string;
+  highlight: Highlight;
+  anchor: { x: number; y: number };
+  // set when moving an added quote: it stays in that note until another one is picked
+  from?: { noteId: string; title: string; box: DOMRect; takeBack: () => Promise<void> };
+}
+
 interface PDFViewerProps {
   documentId: string;
   tabId: string; // Tab ID for position tracking
@@ -56,6 +83,10 @@ interface PDFViewerProps {
   initialScrollPosition?: number; // Optional - scroll position to restore
   isFocused?: boolean; // Only the focused split pane handles keyboard navigation
 }
+
+const toast = (type: 'info' | 'error', message: string): void => {
+  window.dispatchEvent(new CustomEvent('app:toast', { detail: { type, message } }));
+};
 
 const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, initialScrollPosition, isFocused = true }) => {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -93,6 +124,13 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
   // narrow viewer: the comments button shrinks the page so the column fits beside it
   const [fitColumn, setFitColumn] = useState(false);
   const linkCount = useLinkCount(documentId, 'document');
+
+  const viewerId = useId();
+  useEffect(() => {
+    if (loading || !documentId) return;
+    setVisiblePage(viewerId, { documentId, page: currentPage });
+  }, [viewerId, documentId, currentPage, loading]);
+  useEffect(() => () => setVisiblePage(viewerId, null), [viewerId]);
 
   useEffect(() => {
     setFloatAll(false);
@@ -231,17 +269,15 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
     const viewport = page.getViewport({ scale: finalScale });
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
 
-    canvas.width = Math.floor(viewport.width * dpr);
-    canvas.height = Math.floor(viewport.height * dpr);
-    canvas.style.width = `${viewport.width}px`;
-    canvas.style.height = `${viewport.height}px`;
-
-    // Store CSS canvas dimensions and current scale for highlight overlay
-    setCanvasDimensions({ width: viewport.width, height: viewport.height });
-    setCurrentScale(finalScale);
+    // Draw off screen and swap when done: resizing the visible canvas first would flash it white
+    const buffer = window.document.createElement('canvas');
+    buffer.width = Math.floor(viewport.width * dpr);
+    buffer.height = Math.floor(viewport.height * dpr);
+    const bufferContext = buffer.getContext('2d');
+    if (!bufferContext) return;
 
     const renderContext = {
-      canvasContext: context,
+      canvasContext: bufferContext,
       viewport: viewport,
       transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined,
     };
@@ -252,6 +288,16 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
       await renderTaskRef.current.promise;
       if (gen !== renderGenRef.current) return;
       renderTaskRef.current = null;
+
+      canvas.width = buffer.width;
+      canvas.height = buffer.height;
+      canvas.style.width = `${viewport.width}px`;
+      canvas.style.height = `${viewport.height}px`;
+      context.drawImage(buffer, 0, 0);
+      canvas.classList.add('pdf-page-shown');
+      // Store CSS canvas dimensions and current scale for highlight overlay
+      setCanvasDimensions({ width: viewport.width, height: viewport.height });
+      setCurrentScale(finalScale);
 
       // Render text layer using PDF.js built-in TextLayer class
       if (textLayer) {
@@ -560,27 +606,118 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
   usePdfReadingProgress(documentId, currentPage);
   usePdfJumpEvents(documentId, goToPage, pulseHighlight);
 
-  const handleQuoteToNote = useCallback(async () => {
-    const quoteText = textSelection?.text;
-    const docTitle = document?.title;
-    if (!quoteText || !docTitle) return;
+  const [pendingQuote, setPendingQuote] = useState<Quote | null>(null);
+  const { currentSession } = useSessionsContext();
+  const { success: showSuccess } = useToast();
 
-    const created = await createFromSelection();
-    if (!created) return;
+  const cancelQuote = useCallback(() => {
+    if (!pendingQuote) return;
+    setPendingQuote(null);
+    if (pendingQuote.from) return; // closing a move changes nothing
+    void navigator.clipboard.writeText(pendingQuote.markdown).catch(() => {});
+    toast('info', 'Quote copied to clipboard');
+  }, [pendingQuote]);
 
-    const markdown = formatQuoteBlock(quoteText, docTitle, created.page_number, created.id);
-    const detail = { markdown, highlightId: created.id, handled: false };
-    window.dispatchEvent(new CustomEvent('note:insert-quote', { detail }));
+  // Writes the quote into a note that is not open, then shows it beside the PDF
+  const addQuote = useCallback(
+    async (quote: Quote, target: { id: string } | { newTitle: string }): Promise<boolean> => {
+      const { markdown, highlight } = quote;
+      const highlightId = highlight.id;
+      try {
+        let noteId: string;
+        let title: string;
+        const open = 'id' in target ? findTarget(target.id) : undefined;
+        if (open) {
+          open.insert(markdown);
+          noteId = open.id;
+          title = open.title();
+        } else if ('id' in target) {
+          const note = await noteService.getById(target.id);
+          if (!note) throw new Error('note not found');
+          ({ id: noteId, title } = note);
+          await saveClosedNote(noteId, title, appendToNote(note.content, `${markdown}\n`));
+        } else {
+          const note = await noteService.create(currentSession?.id ?? null, null, null, target.newTitle, `${markdown}\n`);
+          ({ id: noteId, title } = note);
+          await syncNoteLinks(noteId, `${markdown}\n`);
+          window.dispatchEvent(new CustomEvent('note-created', { detail: { noteId } }));
+        }
+        // the text is in the note by now, so a failed link must not report the save as failed
+        await highlightService
+          .linkToNote(highlightId, noteId)
+          .catch(() => toast('error', `Added to ${title}, but the highlight is not linked to it`));
+        window.dispatchEvent(new CustomEvent('links-updated', { detail: { noteId } }));
 
-    if (!detail.handled) {
-      await navigator.clipboard.writeText(markdown).catch(() => {});
-      window.dispatchEvent(
-        new CustomEvent('app:toast', {
-          detail: { type: 'info', message: 'Quote copied — open a note in split view to insert directly' },
-        })
-      );
-    }
-  }, [textSelection, document, createFromSelection]);
+        // The note may have been opened or closed since, so look it up again
+        const takeBack = async (): Promise<void> => {
+          const now = findTarget(noteId);
+          if (now) {
+            if (!now.remove(markdown)) throw new Error('quote was edited');
+            return;
+          }
+          const note = await noteService.getById(noteId);
+          const rest = note && removeBlock(note.content, markdown);
+          if (!note || rest === null) throw new Error('quote was edited');
+          await saveClosedNote(noteId, note.title, rest);
+        };
+        const failed = (): void => toast('error', `Could not undo: the quote in ${title} was changed`);
+        showSuccess(open ? `Added to ${title}` : 'Added to', 8000, [
+          // a closed note: its name is the way to open it
+          ...(open
+            ? []
+            : [{ label: title, inline: true, onClick: () => window.dispatchEvent(new CustomEvent('open-note-split-view', { detail: { noteId, title } })) }]),
+          { label: 'Undo', onClick: () => void takeBack().then(() => deleteHighlight(highlight, { undoable: false }))
+            .then(() => window.dispatchEvent(new CustomEvent('links-updated', { detail: { noteId } }))).catch(failed) },
+          // the toast grows into the picker, so it opens where Change was clicked
+          { label: 'Change', onClick: (box: DOMRect) => setPendingQuote({ ...quote, from: { noteId, title, box, takeBack } }) },
+        ]);
+        return true;
+      } catch (err) {
+        console.error('Failed to add quote to note:', err);
+        void navigator.clipboard.writeText(markdown).catch(() => {});
+        toast('error', 'Could not save to the note, quote copied instead');
+        return false;
+      }
+    },
+    [currentSession?.id, showSuccess, deleteHighlight]
+  );
+
+  const sendQuote = (target: { id: string } | { newTitle: string }): void => {
+    if (!pendingQuote) return;
+    const { from } = pendingQuote;
+    setPendingQuote(null);
+    // added to the new note first, so a failure leaves the quote where it was
+    void addQuote(pendingQuote, target).then(async (added) => {
+      if (!added || !from) return;
+      try {
+        await from.takeBack();
+        window.dispatchEvent(new CustomEvent('links-updated', { detail: { noteId: from.noteId } }));
+      } catch {
+        toast('error', `Added, but it is still in ${from.title} too`);
+      }
+    });
+  };
+
+  const handleQuoteToNote = useCallback(
+    async (choose: boolean) => {
+      const quoteText = textSelection?.text;
+      const docTitle = document?.title;
+      if (!quoteText || !docTitle) return;
+
+      // Read before creating the highlight, which clears the selection
+      const rect = window.getSelection()?.getRangeAt(0).getBoundingClientRect();
+      const anchor = { x: rect?.left ?? window.innerWidth / 2, y: rect?.bottom ?? 120 };
+      const note = choose ? undefined : currentTarget();
+
+      const created = await createFromSelection();
+      if (!created) return;
+
+      const quote = { markdown: formatQuoteBlock(quoteText, docTitle, created.page_number, created.id), highlight: created, anchor };
+      if (note) void addQuote(quote, { id: note.id });
+      else setPendingQuote(quote);
+    },
+    [textSelection, document, createFromSelection, addQuote]
+  );
 
   // Restore scroll position on mount
   useEffect(() => {
@@ -594,7 +731,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
   if (loading) {
     return (
       <div className="flex items-center justify-center h-full">
-        <div className="text-secondary">Loading PDF...</div>
+        <div className="text-secondary loading-late">Loading PDF...</div>
       </div>
     );
   }
@@ -717,7 +854,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
                     pageWidth={canvasDimensions.width}
                     onHighlight={() => void createFromSelection()}
                     onComment={() => void createFromSelection('comment')}
-                    onQuoteToNote={() => void handleQuoteToNote()}
+                    onQuoteToNote={(choose) => void handleQuoteToNote(choose)}
                   />
                 )}
                 {!showColumn && (
@@ -797,6 +934,17 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
           }));
         }}
       />
+      {pendingQuote && (
+        <QuoteTargetDialog
+          anchor={pendingQuote.anchor}
+          from={pendingQuote.from}
+          sessionId={currentSession?.id}
+          defaultTitle={document?.title.replace(/\.pdf$/i, '') ?? 'Quotes'}
+          onPick={(note) => sendQuote({ id: note.id })}
+          onCreate={(newTitle) => sendQuote({ newTitle })}
+          onClose={cancelQuote}
+        />
+      )}
     </div>
   );
 };

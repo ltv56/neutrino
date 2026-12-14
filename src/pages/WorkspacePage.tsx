@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Plus, Columns2 } from 'lucide-react';
 import ContentPanel from '@/components/layout/ContentPanel';
 import SplitView from '@/components/layout/SplitView';
+import { setPendingPulse } from '@/lib/pendingPulse';
 import type { Tab } from '@/components/layout/TabBar';
 import { createEmptyTab, createDocumentTab, createNoteTab } from '@/constants/tabs';
 import { useSessionsContext } from '@/hooks';
@@ -105,7 +106,6 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
       const newTabs = prevTabs.filter(t => t.id !== tabId);
 
       if (newTabs.length === 0) {
-        onSplitViewChange(false);
         setActiveSecondaryTabId('');
       } else if (activeSecondaryTabId === tabId) {
         setActiveSecondaryTabId(newTabs[0].id);
@@ -113,7 +113,14 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
 
       return newTabs;
     });
-  }, [activeSecondaryTabId, onSplitViewChange]);
+  }, [activeSecondaryTabId]);
+
+  // Closing the last split tab closes the split; a parent setState must not run inside a state updater
+  const secondaryCount = useRef(0);
+  useEffect(() => {
+    if (secondaryCount.current > 0 && secondaryTabs.length === 0) onSplitViewChange(false);
+    secondaryCount.current = secondaryTabs.length;
+  }, [secondaryTabs.length, onSplitViewChange]);
 
   // Listen for note title changes
   useEffect(() => {
@@ -167,7 +174,6 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
         const newTabs = prevTabs.filter(tab => tab.id !== tabToClose.id);
 
         if (newTabs.length === 0) {
-          onSplitViewChange(false);
           setActiveSecondaryTabId('');
         } else {
           setActiveSecondaryTabId(prevActiveId =>
@@ -181,7 +187,7 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
 
     window.addEventListener('note-deleted', handleNoteDeleted as EventListener);
     return () => window.removeEventListener('note-deleted', handleNoteDeleted as EventListener);
-  }, [onSplitViewChange]);
+  }, []);
 
   // Listen for document deletion
   useEffect(() => {
@@ -206,8 +212,6 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
         const newTabs = prevTabs.filter(tab => tab.id !== tabToClose.id);
         if (activeSecondaryTabId === tabToClose.id && newTabs.length > 0) {
           setActiveSecondaryTabId(newTabs[0].id);
-        } else if (newTabs.length === 0) {
-          onSplitViewChange(false);
         }
         return newTabs;
       });
@@ -215,7 +219,7 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
 
     window.addEventListener('document-deleted', handleDocumentDeleted as EventListener);
     return () => window.removeEventListener('document-deleted', handleDocumentDeleted as EventListener);
-  }, [onSplitViewChange, activeSecondaryTabId]);
+  }, [activeSecondaryTabId]);
 
   // Track active document changes for behavior tracking and sync sidebar selection
   useEffect(() => {
@@ -246,6 +250,7 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
 
     const handleOpenDocumentSplitView = (e: CustomEvent) => {
       const { documentId, title, page, highlightId } = e.detail;
+      if (highlightId) setPendingPulse(documentId, highlightId);
       openInSplitView(createDocumentTab(documentId, title, page));
       if (typeof page === 'number' && page >= 1) {
         setTimeout(() => {
@@ -539,6 +544,8 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
     window.__debugSaveTabState = saveNow;
   }, [saveNow]);
 
+  const showSplit = splitViewOpen && secondaryTabs.length > 0;
+
   return (
     <div className="flex-1 min-h-0 flex flex-col" style={{ position: 'relative', minWidth: 0, overflow: 'hidden' }}>
       <div className="flex-1 min-h-0 relative">
@@ -585,20 +592,21 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
           </Tooltip>
         </div>
 
-        {splitViewOpen && secondaryTabs.length > 0 ? (
-          <SplitView
-            primaryContent={
-              <ContentPanel
-                tabs={tabs}
-                activeTabId={activeTabId}
-                onTabChange={handlePrimaryTabChange}
-                onTabClose={closeTab}
-                isRightmost={false}
-                isFocused={focusedPanel === 'primary'}
-                onFocus={handlePrimaryFocus}
-              />
-            }
-            secondaryContent={
+        {/* One tree whether split or not, so the left pane is never remounted (a PDF would reload) */}
+        <SplitView
+          primaryContent={
+            <ContentPanel
+              tabs={tabs}
+              activeTabId={activeTabId}
+              onTabChange={handlePrimaryTabChange}
+              onTabClose={closeTab}
+              isRightmost={!showSplit}
+              isFocused={showSplit && focusedPanel === 'primary'}
+              onFocus={showSplit ? handlePrimaryFocus : undefined}
+            />
+          }
+          secondaryContent={
+            showSplit ? (
               <ContentPanel
                 tabs={secondaryTabs}
                 activeTabId={activeSecondaryTabId}
@@ -609,18 +617,9 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
                 isFocused={focusedPanel === 'secondary'}
                 onFocus={handleSecondaryFocus}
               />
-            }
-          />
-        ) : (
-          <ContentPanel
-            tabs={tabs}
-            activeTabId={activeTabId}
-            onTabChange={handlePrimaryTabChange}
-            onTabClose={closeTab}
-            isRightmost={true}
-            isFocused={false}
-          />
-        )}
+            ) : null
+          }
+        />
       </div>
     </div>
   );

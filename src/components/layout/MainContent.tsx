@@ -26,7 +26,7 @@ const MainContent: React.FC<MainContentProps> = ({ activeTab, isFocused = true, 
       return (
         <Suspense fallback={
           <div className="flex items-center justify-center h-full">
-            <div className="text-secondary">Loading PDF viewer...</div>
+            <div className="text-secondary loading-late">Loading PDF viewer...</div>
           </div>
         }>
           <PDFViewer

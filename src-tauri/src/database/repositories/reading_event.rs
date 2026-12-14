@@ -90,6 +90,17 @@ impl ReadingEventRepository {
         Ok(())
     }
 
+    pub async fn find_highlight(&self, id: Uuid) -> DbResult<Option<ReadingEvent>> {
+        let rows = sqlx::query_as::<_, ReadingEventRow>(
+            "SELECT id, document_id, event_type, page_number, position_data, content, note, metadata, linked_note_id, session_id, created_at, updated_at
+             FROM reading_events WHERE id = ? AND event_type = 'highlight'",
+        )
+        .bind(id.to_string())
+        .fetch_all(&*self.pool)
+        .await?;
+        Ok(self.parse_reading_event_rows(rows)?.pop())
+    }
+
     pub async fn get_anchor(
         &self,
         id: Uuid,
@@ -480,6 +491,21 @@ mod session_tests {
         let rows = repo.find_by_document(doc).await.unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].session_id, None);
+    }
+
+    #[tokio::test]
+    async fn highlight_lookup_needs_no_anchor_and_is_none_after_delete() {
+        let (pool, repo, doc, _session) = setup().await;
+        let created = highlight(&repo, doc, None).await;
+        let found = repo.find_highlight(created.id).await.unwrap().unwrap();
+        assert_eq!(found.content.as_deref(), Some("text"));
+
+        sqlx::query("DELETE FROM reading_events WHERE id = ?")
+            .bind(created.id.to_string())
+            .execute(&*pool)
+            .await
+            .unwrap();
+        assert!(repo.find_highlight(created.id).await.unwrap().is_none());
     }
 
     #[tokio::test]

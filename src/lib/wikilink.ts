@@ -17,3 +17,17 @@ export function splitPageSuffix(text: string): PageSplit {
     highlightId: m[3] ?? null,
   };
 }
+
+export interface QuoteEmbed {
+  title: string;
+  page: number;
+  highlightId: string;
+}
+
+// The inside of ![[doc:Title#p3@id]]; other embed kinds return null.
+export function parseQuoteEmbed(inner: string): QuoteEmbed | null {
+  if (!/^doc:/i.test(inner)) return null;
+  const { title, page, highlightId } = splitPageSuffix(inner.slice(4));
+  if (page === null || highlightId === null) return null;
+  return { title, page, highlightId };
+}

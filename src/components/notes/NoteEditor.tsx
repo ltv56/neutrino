@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { focusTarget, registerTarget, removeBlock, blockRange } from '@/lib/noteTargets';
+import { noteService, noteLinkService } from '@/services';
 import { StatusIcon } from '@/components/ui/StatusIcon';
 import { listen } from '@tauri-apps/api/event';
 import { useNoteRenameLinks } from '@/hooks/useNoteRenameLinks';
 import { useClipboardCapture } from '@/hooks/useClipboardCapture';
 import { formatClipboardForNote, appendToNote } from '@/lib/clipboardInsert';
-import { highlightService, noteService, noteLinkService } from '@/services';
 import { useToast } from '@/contexts/ToastContext';
 import { MarkdownEditor } from '@/components/ui/MarkdownEditor';
 import { MarkdownToolbar } from '@/components/ui/MarkdownToolbar';
@@ -432,14 +433,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   }, [latestClipboard, content, title, autoSave, dismissSmartCapture]);
 
   // Receive 1-click Quote-to-Note blocks from an open PDF pane
+  const quoteRef = useRef({ title, insert: (_: string): void => {}, remove: (_: string): boolean => false });
   useEffect(() => {
-    const handleInsertQuote = (
-      e: CustomEvent<{ markdown: string; highlightId: string; handled: boolean }>
-    ) => {
-      if (e.detail.handled || !currentNoteId) return;
-      e.detail.handled = true;
-
-      const view = editorViewRef.current;
+    quoteRef.current = {
+      title,
+      insert: (markdown) => {
+        const view = editorViewRef.current;
       if (view && !readingMode) {
         const doc = view.state.doc;
         const rawPos = view.state.selection.main.to;
@@ -454,35 +453,51 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               : doc.sliceString(pos - 1, pos) !== '\n'
                 ? '\n'
                 : '';
-        const insertText = `${prefix}${e.detail.markdown}\n`;
+        const insertText = `${prefix}${markdown}\n`;
         view.dispatch({
           changes: { from: pos, to: pos, insert: insertText },
           selection: { anchor: pos + insertText.length },
         });
       } else {
-        const nextContent = appendToNote(content, e.detail.markdown);
+        const nextContent = appendToNote(content, markdown);
         setContent(nextContent);
         setReadingMode(false);
         void autoSave(title, nextContent, false);
       }
-
-      if (e.detail.highlightId) {
-        void highlightService
-          .linkToNote(e.detail.highlightId, currentNoteId)
-          .then(() => {
-            window.dispatchEvent(
-              new CustomEvent('links-updated', { detail: { noteId: currentNoteId } })
-            );
-          })
-          .catch(() => {});
-      }
+      },
+      remove: (markdown) => {
+        const view = editorViewRef.current;
+        if (view && !readingMode) {
+          // cut just the block: replacing the whole text would redraw every card
+          const range = blockRange(view.state.doc.toString(), markdown);
+          if (range) view.dispatch({ changes: range });
+          return range !== null;
+        }
+        const next = removeBlock(content, markdown);
+        if (next === null) return false;
+        setContent(next);
+        void autoSave(title, next, false);
+        return true;
+      },
     };
+  }, [content, title, readingMode, autoSave, editorViewRef]);
 
-    window.addEventListener('note:insert-quote', handleInsertQuote as EventListener);
+  useEffect(() => {
+    if (!currentNoteId || isLoading || (noteId && noteId !== currentNoteId)) return;
+    const off = registerTarget({
+      id: currentNoteId,
+      title: () => quoteRef.current.title,
+      insert: (block) => quoteRef.current.insert(block),
+      remove: (block) => quoteRef.current.remove(block),
+    });
+    const root = rootRef.current;
+    const onFocus = (): void => focusTarget(currentNoteId);
+    root?.addEventListener('focusin', onFocus);
     return () => {
-      window.removeEventListener('note:insert-quote', handleInsertQuote as EventListener);
+      root?.removeEventListener('focusin', onFocus);
+      off();
     };
-  }, [currentNoteId, content, title, readingMode, autoSave, editorViewRef]);
+  }, [currentNoteId, noteId, isLoading]);
 
 
 
@@ -532,7 +547,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-full">
-        <div className="text-xs text-secondary">Loading...</div>
+        <div className="text-xs text-secondary loading-late">Loading...</div>
       </div>
     );
   }

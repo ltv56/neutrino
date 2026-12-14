@@ -63,6 +63,15 @@ pub async fn create_highlight(
 }
 
 #[tauri::command]
+pub async fn get_highlight(
+    database: tauri::State<'_, Database>,
+    highlight_id: String,
+) -> Result<Option<models::ReadingEvent>, String> {
+    let id = uuid::Uuid::parse_str(&highlight_id).map_err(|e| e.to_string())?;
+    database.reading_events().find_highlight(id).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn get_highlight_anchor(
     database: tauri::State<'_, Database>,
     highlight_id: String,

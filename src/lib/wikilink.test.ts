@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { splitPageSuffix } from './wikilink';
+import { parseQuoteEmbed, splitPageSuffix } from './wikilink';
 
 describe('splitPageSuffix', () => {
   it('splits #N, #pN, and #page=N suffixes', () => {
@@ -37,5 +37,17 @@ describe('splitPageSuffix', () => {
 
   it('does not treat a bare #N as an empty title', () => {
     expect(splitPageSuffix('#5')).toEqual({ title: '#5', page: null, highlightId: null });
+  });
+});
+
+describe('parseQuoteEmbed', () => {
+  it('reads a highlight embed', () => {
+    expect(parseQuoteEmbed('doc:Paper#p3@hl-1')).toEqual({ title: 'Paper', page: 3, highlightId: 'hl-1' });
+  });
+
+  it('ignores embeds that do not point at a highlight', () => {
+    expect(parseQuoteEmbed('doc:Paper#p3')).toBeNull();
+    expect(parseQuoteEmbed('note:Paper#p3@hl-1')).toBeNull();
+    expect(parseQuoteEmbed('image.png')).toBeNull();
   });
 });

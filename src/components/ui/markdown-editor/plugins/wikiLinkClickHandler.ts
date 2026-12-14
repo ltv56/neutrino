@@ -1,6 +1,7 @@
 import { EditorView } from '@codemirror/view';
-import { noteService, documentService } from '@/services';
+import { noteService } from '@/services';
 import { splitPageSuffix } from '../../../../lib/wikilink';
+import { openDocumentByTitle } from '../openDocumentByTitle';
 
 /**
  * Extension to handle Ctrl+Click on wiki links [[...]]
@@ -99,34 +100,8 @@ async function handleWikiLinkClick(linkText: string): Promise<void> {
             targetTitle = targetTitle.slice(0, -3);
         }
 
-        const openMatchingDocument = async (): Promise<boolean> => {
-            const documents = await documentService.getAll();
-            let match = documents.find((d) => d.title.toLowerCase() === targetTitle.toLowerCase());
-
-            if (!match) {
-                const titleWithoutExt = targetTitle.replace(/\.(pdf|docx|txt)$/i, '');
-                match = documents.find((d) => d.title.toLowerCase() === titleWithoutExt.toLowerCase());
-            }
-
-            if (!match && !targetTitle.endsWith('.pdf')) {
-                match = documents.find((d) => d.title.toLowerCase() === (targetTitle + '.pdf').toLowerCase());
-            }
-
-            if (match) {
-                window.dispatchEvent(
-                    new CustomEvent('open-document-split-view', {
-                        detail: {
-                            documentId: match.id,
-                            title: match.title,
-                            page: pageNumber,
-                            highlightId,
-                        },
-                    })
-                );
-                return true;
-            }
-            return false;
-        };
+        const openMatchingDocument = (): Promise<boolean> =>
+            openDocumentByTitle(targetTitle, pageNumber, highlightId);
 
         let opened = false;
         if (isDocument) {

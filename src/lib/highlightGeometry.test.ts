@@ -96,3 +96,14 @@ describe('anchorRects', () => {
     expect(out).toEqual([trimToGlyph(r(5, 10, 50, 10))]);
   });
 });
+
+describe('anchorRects with legacy data', () => {
+  it('ignores zero-width line breaks and page-edge wrapper boxes saved by older versions', () => {
+    const out = anchorRects({ rects: [r(0, 73, 0, 13), r(0, 255, 273, 13), r(56, 255, 217, 13), r(56, 268, 200, 13)] });
+    expect(out.map((o) => o.x)).toEqual([56, 56]);
+  });
+
+  it('keeps a lone rect at the page edge', () => {
+    expect(anchorRects({ rects: [r(0, 10, 50, 12)] })).toHaveLength(1);
+  });
+});
