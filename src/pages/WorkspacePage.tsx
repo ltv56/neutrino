@@ -4,7 +4,7 @@ import ContentPanel from '@/components/layout/ContentPanel';
 import SplitView from '@/components/layout/SplitView';
 import { setPendingPulse } from '@/lib/pendingPulse';
 import type { Tab } from '@/components/layout/TabBar';
-import { createEmptyTab, createDocumentTab, createNoteTab } from '@/constants/tabs';
+import { createEmptyTab, createDocumentTab, createNoteTab, requestPage } from '@/constants/tabs';
 import { useSessionsContext } from '@/hooks';
 import { noteService, sessionService, readingBehaviorTracker } from '@/services';
 import { tabStateService, type WorkspaceState, type TabState } from '@/services/tabState';
@@ -92,14 +92,14 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
       if (exists) {
         setActiveSecondaryTabId(tab.id);
         setFocusedPanel('secondary');
-        return prevTabs;
+        return requestPage(prevTabs, tab.id, splitViewOpen ? activeSecondaryTabId : '', tab.openAt?.page);
       }
       setActiveSecondaryTabId(tab.id);
       setFocusedPanel('secondary');
       return [...prevTabs, tab];
     });
     onSplitViewChange(true);
-  }, [onSplitViewChange]);
+  }, [onSplitViewChange, splitViewOpen, activeSecondaryTabId]);
 
   const closeSecondaryTab = useCallback((tabId: string) => {
     setSecondaryTabs(prevTabs => {
@@ -323,7 +323,7 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
               window.dispatchEvent(new CustomEvent('pdf:jump-to-page', { detail: { documentId, page } }));
             }, 0);
           }
-          return prevTabs;
+          return requestPage(prevTabs, tabId, activeSecondaryTabId, page);
         }
 
         const newTab = createDocumentTab(documentId, title, page);
@@ -341,7 +341,7 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
               window.dispatchEvent(new CustomEvent('pdf:jump-to-page', { detail: { documentId, page } }));
             }, 0);
           }
-          return prevTabs;
+          return requestPage(prevTabs, tabId, activeTabId, page);
         }
 
         const newTab = createDocumentTab(documentId, title, page);

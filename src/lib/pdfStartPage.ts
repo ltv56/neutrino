@@ -1,19 +1,17 @@
-/**
- * Page to open a PDF on: an explicit initial page (once per request), else the saved
- * reading progress, else page 1. `usedInitial` tells the caller to mark the request consumed.
- */
-export function chooseStartPage(opts: {
-  initialPage?: number;
-  initialConsumed: boolean;
-  readingProgress: number;
-  numPages: number;
-}): { page: number; usedInitial: boolean } {
-  const { initialPage, initialConsumed, readingProgress, numPages } = opts;
-  if (initialPage && initialPage >= 1 && initialPage <= numPages && !initialConsumed) {
-    return { page: initialPage, usedInitial: true };
+/** A request to open a PDF on a page, e.g. from a link. One object per request. */
+export interface OpenAt {
+  page: number;
+}
+
+// The tab keeps its request while the viewer remounts, so remember which ones were already honoured
+const honoured = new WeakSet<OpenAt>();
+
+/** The requested page the first time, then the saved reading progress, else page 1. */
+export function chooseStartPage(opts: { openAt?: OpenAt; readingProgress: number; numPages: number }): number {
+  const { openAt, readingProgress, numPages } = opts;
+  if (openAt && !honoured.has(openAt) && openAt.page >= 1 && openAt.page <= numPages) {
+    honoured.add(openAt);
+    return openAt.page;
   }
-  if (readingProgress > 0 && readingProgress <= numPages) {
-    return { page: readingProgress, usedInitial: false };
-  }
-  return { page: 1, usedInitial: false };
+  return readingProgress > 0 && readingProgress <= numPages ? readingProgress : 1;
 }
