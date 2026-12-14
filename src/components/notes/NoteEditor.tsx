@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { focusTarget, registerTarget, removeBlock, blockRange } from '@/lib/noteTargets';
+import { remoteContent } from '@/lib/remoteContent';
 import { noteService, noteLinkService } from '@/services';
 import { StatusIcon } from '@/components/ui/StatusIcon';
 import { listen } from '@tauri-apps/api/event';
@@ -182,6 +183,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       if (currentNoteId && updatedNoteId === currentNoteId) {
         // Update state without triggering auto-save (already saved by other instance)
         setTitle(newTitle);
+        // straight into the editor, so Ctrl+Z here cannot undo what the other editor typed
+        const view = editorViewRef.current;
+        const change = view && remoteContent(view.state, newContent);
+        if (change) view.dispatch(change);
         setContent(newContent);
         setLastSavedTitle(newTitle);
       }
@@ -189,7 +194,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
     window.addEventListener('note-updated', handleNoteUpdate);
     return () => window.removeEventListener('note-updated', handleNoteUpdate);
-  }, [currentNoteId]);
+  }, [currentNoteId, editorViewRef]);
 
   const pendingSaveRef = useRef<{ noteId: string; title: string; content: string } | null>(null);
 
