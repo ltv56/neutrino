@@ -14,6 +14,7 @@ import { useTabStatePersistence } from '@/hooks/useTabStatePersistence';
 import { useSessionContextTracking } from '@/hooks/useSessionContextTracking';
 import { useToast } from '@/contexts/ToastContext';
 import Tooltip from '@/components/common/Tooltip';
+import { PaneContext } from '@/contexts/PaneContext';
 
 interface WorkspacePageProps {
   splitViewOpen: boolean;
@@ -607,16 +608,18 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
           }
           secondaryContent={
             showSplit ? (
-              <ContentPanel
-                tabs={secondaryTabs}
-                activeTabId={activeSecondaryTabId}
-                onTabChange={handleSecondaryTabChange}
-                onTabClose={closeSecondaryTab}
-                showCloseOnSingleTab={true}
-                isRightmost={true}
-                isFocused={focusedPanel === 'secondary'}
-                onFocus={handleSecondaryFocus}
-              />
+              <PaneContext.Provider value="secondary">
+                <ContentPanel
+                  tabs={secondaryTabs}
+                  activeTabId={activeSecondaryTabId}
+                  onTabChange={handleSecondaryTabChange}
+                  onTabClose={closeSecondaryTab}
+                  showCloseOnSingleTab={true}
+                  isRightmost={true}
+                  isFocused={focusedPanel === 'secondary'}
+                  onFocus={handleSecondaryFocus}
+                />
+              </PaneContext.Provider>
             ) : null
           }
         />

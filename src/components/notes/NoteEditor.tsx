@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useContext, useRef } from 'react';
+import { PaneContext } from '@/contexts/PaneContext';
 import { focusTarget, registerTarget, removeBlock, blockRange } from '@/lib/noteTargets';
 import { remoteContent } from '@/lib/remoteContent';
 import { noteService, noteLinkService } from '@/services';
@@ -43,6 +44,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [content, setContent] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [currentNoteId, setCurrentNoteId] = useState<string | undefined>(noteId);
+  // set once the text on screen is this note's own: the editor also mounts, empty, before that
+  const [loadedNoteId, setLoadedNoteId] = useState<string>();
+  const loadRef = useRef(0);
   const [lastSavedTitle, setLastSavedTitle] = useState('');
   const [titleError, setTitleError] = useState<string | null>(null);
   const [errorTitleRef, setErrorTitleRef] = useState<string | null>(null);
@@ -68,6 +72,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const prevLinksRef = useRef<string>('[]'); // Track previous links as JSON string
   // Links in a freshly loaded note may not be in the DB yet, so the first save always announces them.
   const linksAnnouncedRef = useRef(false);
+  const pane = useContext(PaneContext);
   const instanceIdRef = useRef(Math.random().toString(36).substr(2, 9)); // Unique instance ID
 
   // Editor insert hook for toolbar
@@ -82,10 +87,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const loadNote = useCallback(async () => {
     if (!noteId) return;
 
+    const load = ++loadRef.current;
     setIsLoading(true);
     try {
       const note = await noteService.getById(noteId);
+      if (load !== loadRef.current) return; // another note was asked for meanwhile
       if (note) {
+        setLoadedNoteId(note.id);
         setTitle(note.title);
         setContent(note.content);
         setCurrentNoteId(note.id);
@@ -125,7 +133,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     } catch (err) {
       console.error('Failed to load note:', err);
     } finally {
-      setIsLoading(false);
+      if (load === loadRef.current) setIsLoading(false);
     }
   }, [noteId, committedTitleRef, noteSessionIdRef, pendingRenameTitleRef]);
 
@@ -648,6 +656,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 onEditorReady={(view) => { editorViewRef.current = view; }}
                 sessionId={sessionId}
                 noteId={currentNoteId}
+                historyKey={loadedNoteId && loadedNoteId === currentNoteId ? `${pane}:${loadedNoteId}` : undefined}
               />
             </div>
           </div>
