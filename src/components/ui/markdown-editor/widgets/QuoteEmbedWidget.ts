@@ -5,7 +5,7 @@ import { anchorRects } from '@/lib/highlightGeometry';
 import type { Highlight } from '@/types';
 import type { QuoteEmbed } from '../../../../lib/wikilink';
 import { openDocumentByTitle } from '../openDocumentByTitle';
-import { hidePreview, renderCrop, showPreview, warmWhenSeen } from './quotePreview';
+import { hidePreview, renderPreview, showPreview, warmWhenSeen } from './quotePreview';
 
 const HOVER_DELAY_MS = 400;
 // Stored positions carry no page size; A4/Letter height is close enough for a 24px map
@@ -96,7 +96,7 @@ export class QuoteEmbedWidget extends WidgetType {
       locator.addEventListener('mouseenter', () => {
         window.clearTimeout(hoverTimer);
         // Render during the hover delay so the preview is usually ready when it opens
-        if (!isPageVisible(documentId, pageNumber)) void renderCrop(target).catch(() => {});
+        if (!isPageVisible(documentId, pageNumber)) void renderPreview(target).catch(() => {});
         hoverTimer = window.setTimeout(peek, HOVER_DELAY_MS);
       });
       locator.addEventListener('mouseleave', () => {

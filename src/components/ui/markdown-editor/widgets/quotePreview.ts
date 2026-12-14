@@ -1,6 +1,7 @@
 import * as pdfjsLib from 'pdfjs-dist';
 import { pdfService } from '@/services/pdf';
-import { anchorRects } from '@/lib/highlightGeometry';
+import { anchorRects, type Rect } from '@/lib/highlightGeometry';
+import { fitZoom, popupSize, quoteFocus, renderScale, scrollTo, uprightRect, wheelZoom, zoomedScroll } from '@/lib/quoteView';
 import type { HighlightPosition } from '@/types';
 
 // The viewer chunk that normally sets this may not be loaded when a note is hovered
@@ -14,17 +15,20 @@ export interface PreviewTarget {
   position: HighlightPosition;
 }
 
-const SCALE = 2;
-const MIN_CROP_WIDTH = 300; // PDF units, so a short highlight keeps some context
-const WIDTH = 560;
 const RIGHT_NUDGE = 80;
-const CROP_HEIGHT = 100; // PDF units around the highlight
 const MAX_DOCS = 2;
-const MAX_CROPS = 20;
+const MAX_PREVIEWS = 4; // whole pages are large bitmaps
 const HIDE_DELAY_MS = 150;
+const SCROLL_FADE_MS = 800;
 
 const docs = new Map<string, Promise<pdfjsLib.PDFDocumentProxy>>();
-const crops = new Map<string, Promise<HTMLCanvasElement>>();
+interface Preview {
+  canvas: HTMLCanvasElement;
+  focus: Rect;
+  pageWidth: number;
+}
+
+const previews = new Map<string, Promise<Preview>>();
 
 function loadDocument(documentId: string): Promise<pdfjsLib.PDFDocumentProxy> {
   let doc = docs.get(documentId);
@@ -70,37 +74,43 @@ export function warmWhenSeen(card: HTMLElement, documentId: string): () => void 
 }
 
 // The promise is cached, so a hover that lands while the prefetch is running joins it
-export function renderCrop(target: PreviewTarget): Promise<HTMLCanvasElement> {
-  let crop = crops.get(target.highlightId);
-  if (!crop) {
-    crop = drawCrop(target);
-    crop.catch(() => crops.delete(target.highlightId));
-    crops.set(target.highlightId, crop);
-    if (crops.size > MAX_CROPS) crops.delete(crops.keys().next().value as string);
+export function renderPreview(target: PreviewTarget): Promise<Preview> {
+  let preview = previews.get(target.highlightId);
+  if (!preview) {
+    preview = drawPage(target);
+    preview.catch(() => previews.delete(target.highlightId));
+    previews.set(target.highlightId, preview);
+    if (previews.size > MAX_PREVIEWS) previews.delete(previews.keys().next().value as string);
   }
-  return crop;
+  return preview;
 }
 
-async function drawCrop(target: PreviewTarget): Promise<HTMLCanvasElement> {
+async function textRects(page: pdfjsLib.PDFPageProxy, viewport: pdfjsLib.PageViewport): Promise<Rect[]> {
+  const { items } = await page.getTextContent();
+  return items.flatMap((item) => {
+    if (!('str' in item) || !item.str.trim()) return [];
+    return uprightRect(pdfjsLib.Util.transform(viewport.transform, item.transform), item.width, item.height) ?? [];
+  });
+}
+
+async function drawPage(target: PreviewTarget): Promise<Preview> {
   const page = await (await loadDocument(target.documentId)).getPage(target.page);
-  const viewport = page.getViewport({ scale: SCALE });
+  const base = page.getViewport({ scale: 1 });
+  const scale = renderScale(base);
+  const viewport = page.getViewport({ scale });
   const rects = anchorRects(target.position);
-  const middle = rects.length ? (rects[0].y + rects[rects.length - 1].y) / 2 : 0;
-  const top = Math.max(0, Math.min((middle - CROP_HEIGHT / 2) * SCALE, viewport.height - CROP_HEIGHT * SCALE));
   const canvas = document.createElement('canvas');
-  const from = rects.length ? Math.min(...rects.map((r) => r.x)) - 12 : 0;
-  const to = rects.length ? Math.max(...rects.map((r) => r.x + r.width)) + 12 : viewport.width / SCALE;
-  const width = Math.min(viewport.width, Math.max(MIN_CROP_WIDTH, to - from) * SCALE);
-  const left = Math.max(0, Math.min(((from + to) / 2) * SCALE - width / 2, viewport.width - width));
-  canvas.width = width;
-  canvas.height = CROP_HEIGHT * SCALE;
+  canvas.width = viewport.width;
+  canvas.height = viewport.height;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('no 2d context');
-  await page.render({ canvasContext: ctx, viewport, transform: [1, 0, 0, 1, -left, -top] }).promise;
+  await page.render({ canvasContext: ctx, viewport }).promise;
   ctx.globalCompositeOperation = 'multiply';
   ctx.fillStyle = 'rgba(245, 197, 66, 0.55)';
-  for (const r of rects) ctx.fillRect(r.x * SCALE - left, r.y * SCALE - top, r.width * SCALE, r.height * SCALE);
-  return canvas;
+  for (const r of rects) ctx.fillRect(r.x * scale, r.y * scale, r.width * scale, r.height * scale);
+  // the text only sizes the column, so failing to read it must not lose the page
+  const text = await textRects(page, base).catch(() => []);
+  return { canvas, focus: quoteFocus(rects, text, base), pageWidth: base.width };
 }
 
 let popover: HTMLElement | null = null;
@@ -117,17 +127,78 @@ export function hidePreview(immediately = false): void {
     box.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(0.97)' }], 120).onfinish = () => box.remove();
   };
   if (immediately) close();
-  else hideTimer = window.setTimeout(close, HIDE_DELAY_MS);
+  else {
+    hideTimer = window.setTimeout(() => {
+      // a locator losing focus must not close a popover the pointer is inside
+      if (!popover?.matches(':hover')) close();
+    }, HIDE_DELAY_MS);
+  }
 }
 
 // Below the card (above when there is no room), nudged into the right margin. Never over the card.
 function place(box: HTMLElement, card: DOMRect): void {
-  box.style.width = `${Math.min(window.innerWidth - 16, WIDTH)}px`;
-  const { width, height } = box.getBoundingClientRect();
+  const body = box.querySelector<HTMLElement>('.quote-peek-page')!;
+  const frame = box.offsetHeight - body.offsetHeight;
+  const room = Math.max(card.top, window.innerHeight - card.bottom) - 14 - frame;
+  // a failure message only needs its own line
+  body.style.height = body.dataset.failed ? '' : `${Math.max(80, Math.min(room, popupSize(window.innerHeight).height))}px`;
+  const width = box.offsetWidth;
+  const height = box.offsetHeight;
   const left = Math.min(card.right - width + RIGHT_NUDGE, window.innerWidth - width - 8);
   const top = card.bottom + 6 + height <= window.innerHeight ? card.bottom + 6 : card.top - height - 6;
   box.style.left = `${Math.max(8, left)}px`;
   box.style.top = `${Math.max(8, top)}px`;
+}
+
+function zoomOnWheel(body: HTMLElement, canvas: HTMLCanvasElement, pageWidth: number, initial: number): void {
+  let zoom = initial;
+  body.addEventListener(
+    'wheel',
+    (event) => {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      const next = wheelZoom(zoom, event.deltaY);
+      const at = body.getBoundingClientRect();
+      const { scrollLeft, scrollTop } = body;
+      canvas.style.width = `${pageWidth * next}px`;
+      body.scrollLeft = zoomedScroll(scrollLeft, event.clientX - at.left, next / zoom);
+      body.scrollTop = zoomedScroll(scrollTop, event.clientY - at.top, next / zoom);
+      zoom = next;
+    },
+    { passive: false }
+  );
+}
+
+const popupWidth = (): number => Math.min(window.innerWidth - 16, popupSize(window.innerHeight).width);
+
+function fadeScrollbar(body: HTMLElement): void {
+  let idle: number | undefined;
+  body.addEventListener('scroll', () => {
+    body.classList.add('is-scrolling');
+    window.clearTimeout(idle);
+    idle = window.setTimeout(() => body.classList.remove('is-scrolling'), SCROLL_FADE_MS);
+  });
+}
+
+// Opens the page at the quote, no wider than its column or the popup, so the reader can scroll to the rest
+function showPage(box: HTMLElement, body: HTMLElement, preview: Preview, reposition: () => void): void {
+  const { canvas, focus, pageWidth } = preview;
+  const frame = box.offsetWidth - body.offsetWidth;
+  const room = popupWidth() - frame;
+  const zoom = fitZoom(focus.width, room, popupSize(window.innerHeight));
+  const width = Math.round(Math.min(focus.width * zoom, room));
+  canvas.style.width = `${pageWidth * zoom}px`;
+  body.replaceChildren(canvas);
+  body.style.width = `${width}px`;
+  // the vertical scrollbar must not eat into the column
+  body.style.width = `${width + body.offsetWidth - body.clientWidth}px`;
+  box.style.width = `${body.offsetWidth + frame}px`;
+  reposition();
+  const { left, top } = scrollTo(focus, zoom, { width: body.clientWidth, height: body.clientHeight });
+  body.scrollLeft = left;
+  body.scrollTop = top;
+  zoomOnWheel(body, canvas, pageWidth, zoom);
+  fadeScrollbar(body);
 }
 
 export function showPreview(target: PreviewTarget, card: HTMLElement): void {
@@ -136,23 +207,31 @@ export function showPreview(target: PreviewTarget, card: HTMLElement): void {
   popover = box;
   box.className = 'quote-peek motion-popover';
   const head = box.appendChild(document.createElement('div'));
+  head.className = 'quote-peek-head';
   head.textContent = `p.${target.page} · ${target.title}`;
   const body = box.appendChild(document.createElement('div'));
   body.className = 'quote-peek-page';
   body.textContent = 'Loading…';
   box.addEventListener('mouseenter', () => window.clearTimeout(hideTimer));
-  box.addEventListener('mouseleave', () => hidePreview());
+  box.addEventListener('mouseleave', (event) => {
+    if (!event.buttons) return hidePreview();
+    // dragging the scrollbar may leave the box: decide on release
+    window.addEventListener('mouseup', (up) => popover === box && !box.contains(up.target as Node) && hidePreview(), { once: true });
+  });
+  box.style.width = `${popupWidth()}px`;
   const reposition = (): void => place(box, card.getBoundingClientRect());
   reposition();
 
-  void renderCrop(target)
-    .then((canvas) => {
+  void renderPreview(target)
+    .then((preview) => {
       if (popover !== box) return; // closed or replaced while rendering
-      body.replaceChildren(canvas);
-      reposition();
+      showPage(box, body, preview, reposition);
     })
     .catch((err) => {
       console.error('[peek]', err);
-      if (popover === box) body.textContent = 'Preview unavailable';
+      if (popover !== box) return;
+      body.dataset.failed = 'true';
+      body.textContent = 'Preview unavailable';
+      reposition();
     });
 }
