@@ -1,4 +1,6 @@
 import React from 'react';
+import Tooltip from '@/components/common/Tooltip';
+import { currentTarget } from '@/lib/noteTargets';
 import { Highlighter, MessageSquarePlus, Quote } from 'lucide-react';
 import { placeSelectionToolbar } from '@/lib/selectionToolbarPosition';
 
@@ -7,8 +9,13 @@ interface SelectionToolbarProps {
   pageWidth: number;
   onHighlight: () => void;
   onComment: () => void;
-  onQuoteToNote?: () => void;
+  onQuoteToNote?: (choose: boolean) => void;
 }
+
+const quoteHint = (): string => {
+  const note = currentTarget();
+  return note ? `Quote to “${note.title()}” · Shift: choose` : 'Quote to Note';
+};
 
 const CANVAS_OFFSET = 16;
 const TOOLBAR_WIDTH = 96;
@@ -91,10 +98,10 @@ const SelectionToolbar: React.FC<SelectionToolbarProps> = ({
         <MessageSquarePlus size={15} strokeWidth={1.75} />
       </button>
       {onQuoteToNote && (
+        <Tooltip content={quoteHint()}>
         <button
           type="button"
-          onClick={onQuoteToNote}
-          title="Quote to Note"
+          onClick={(e) => onQuoteToNote(e.shiftKey)}
           aria-label="Quote to Note"
           style={buttonStyle}
           onMouseEnter={hover(true)}
@@ -102,6 +109,7 @@ const SelectionToolbar: React.FC<SelectionToolbarProps> = ({
         >
           <Quote size={15} strokeWidth={1.75} />
         </button>
+        </Tooltip>
       )}
     </div>
   );

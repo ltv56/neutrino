@@ -17,8 +17,12 @@
   --bg-secondary: #202020;
   --bg-tertiary: #262626;
   --bg-active: #323232;
+  /* floating layers: a step above the cards they may cover */
+  --bg-popup: #2f2f2f;
   --bg-card: var(--bg-tertiary);
   --bg-card-hover: var(--bg-active);
+  --bg-popup-hover: #404040;
+  --shadow-popup: 0 8px 24px rgba(0, 0, 0, 0.5);
 
   --border: #2c2c2c;
   --border-light: #252525;
@@ -84,8 +88,11 @@
   --bg-secondary: #fafafa;
   --bg-tertiary: #e6e6e6;
   --bg-active: #e8e8e8;
+  --bg-popup: #ffffff;
   --bg-card: #f2f2f2;
   --bg-card-hover: #ececec;
+  --bg-popup-hover: #ececec;
+  --shadow-popup: 0 8px 24px rgba(0, 0, 0, 0.16);
 
   --border: #d4d4d4;
   --border-light: #dbdbdb;
@@ -577,6 +584,20 @@
   animation: toastIn 150ms ease-out both;
 }
 
+/* the toast grows into the note picker; the negative inset keeps its shadow */
+.toast-expand {
+  animation: toastExpand 180ms ease-out;
+}
+
+@keyframes toastExpand {
+  from {
+    clip-path: inset(calc(100% - 48px) 0 0 0 round 8px);
+  }
+  to {
+    clip-path: inset(-32px -32px -32px -32px round 8px);
+  }
+}
+
 /* transform and opacity only: animating width would re-render the PDF on every frame */
 .split-pane-enter {
   animation: splitPaneIn 340ms cubic-bezier(0.32, 0.72, 0, 1) backwards;
@@ -702,6 +723,7 @@
   .motion-popover,
   .motion-fade,
   .motion-toast,
+  .toast-expand,
   .motion-tooltip,
   .split-pane-enter {
     animation: none;
