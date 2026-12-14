@@ -5,6 +5,8 @@ import { nextTabIndex } from '@/lib/tabNavigation';
 
 import './TabBar.css';
 
+import type { OpenAt } from '@/lib/pdfStartPage';
+
 export interface Tab {
   id: string;
   title: string;
@@ -12,7 +14,7 @@ export interface Tab {
   type?: 'document' | 'chat' | 'welcome' | 'note' | 'library' | 'sessions';
   documentId?: string;
   noteId?: string;
-  page?: number; // For document tabs - which page to open
+  openAt?: OpenAt; // For document tabs - the page a link asked for
   // Position restoration data
   scrollPosition?: number;
 }

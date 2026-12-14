@@ -19,7 +19,7 @@ import SelectionToolbar from './SelectionToolbar';
 import { usePdfKeyboardShortcuts } from '@/hooks/usePdfKeyboardShortcuts';
 import { usePdfReadingProgress } from '@/hooks/usePdfReadingProgress';
 import { usePdfJumpEvents } from '@/hooks/usePdfJumpEvents';
-import { chooseStartPage } from '@/lib/pdfStartPage';
+import { chooseStartPage, type OpenAt } from '@/lib/pdfStartPage';
 import { formatQuoteBlock } from '@/lib/quoteToNote';
 import { setVisiblePage } from '@/lib/visiblePages';
 import { appendToNote } from '@/lib/clipboardInsert';
@@ -79,7 +79,7 @@ interface Quote {
 interface PDFViewerProps {
   documentId: string;
   tabId: string; // Tab ID for position tracking
-  initialPage?: number; // Optional - which page to open (from wiki links)
+  openAt?: OpenAt; // Optional - the page a link asked for
   initialScrollPosition?: number; // Optional - scroll position to restore
   isFocused?: boolean; // Only the focused split pane handles keyboard navigation
 }
@@ -88,7 +88,7 @@ const toast = (type: 'info' | 'error', message: string): void => {
   window.dispatchEvent(new CustomEvent('app:toast', { detail: { type, message } }));
 };
 
-const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, initialScrollPosition, isFocused = true }) => {
+const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initialScrollPosition, isFocused = true }) => {
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -96,7 +96,6 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
   const pdfDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
   const renderTaskRef = useRef<pdfjsLib.RenderTask | null>(null);
   const renderGenRef = useRef(0);
-  const consumedInitialPageRef = useRef<string | null>(null);
   const lastContainerSizeRef = useRef({ width: 0, height: 0 });
 
   const [document, setDocument] = useState<Document | null>(null);
@@ -421,14 +420,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
       const finishLoad = (pdf: pdfjsLib.PDFDocumentProxy) => {
         pdfDocRef.current = pdf;
         setTotalPages(pdf.numPages);
-        const initialKey = `${documentId}:${initialPage ?? ''}`;
-        const { page: startPage, usedInitial } = chooseStartPage({
-          initialPage,
-          initialConsumed: consumedInitialPageRef.current === initialKey,
-          readingProgress: doc.reading_progress,
-          numPages: pdf.numPages,
-        });
-        if (usedInitial) consumedInitialPageRef.current = initialKey;
+        const startPage = chooseStartPage({ openAt, readingProgress: doc.reading_progress, numPages: pdf.numPages });
         setCurrentPage(startPage);
         setLoading(false);
         setNeedsRender(true);
@@ -495,7 +487,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
       setError(err instanceof Error ? err.message : 'Failed to load PDF');
       setLoading(false);
     }
-  }, [documentId, getCachedDocument, cacheDocument, getServerPort, tabId, initialPage]);
+  }, [documentId, getCachedDocument, cacheDocument, getServerPort, tabId, openAt]);
 
   useEffect(() => {
     const genRef = loadGenRef;
