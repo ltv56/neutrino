@@ -694,14 +694,61 @@
   color: var(--fg-secondary);
 }
 
+.quote-peek-head {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .quote-peek-page {
   margin-top: 6px;
+  overflow: auto;
+  /* the note behind must not scroll when the page hits an end */
+  overscroll-behavior: contain;
+  border-radius: 3px;
 }
 
 .quote-peek-page canvas {
   display: block;
-  width: 100%;
-  border-radius: 3px;
+}
+
+/* the scrollbars sit on the page, not in a dark gutter that reads as more frame */
+.quote-peek-page:has(canvas) {
+  background: #fff;
+}
+
+/* faint until the page is being scrolled or the bar is grabbed */
+.quote-peek-page::-webkit-scrollbar-thumb,
+.quote-peek-page:hover::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.12);
+}
+
+.quote-peek-page.is-scrolling::-webkit-scrollbar-thumb,
+.quote-peek-page:hover::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.4);
+}
+
+/* a small window has no room for a thick frame */
+@media (max-height: 699px) {
+  .quote-peek {
+    padding: 2px 4px 4px;
+    border-radius: 7px;
+  }
+
+  .quote-peek-head {
+    padding-left: 2px;
+    font-size: 10px;
+    line-height: 13px;
+  }
+
+  .quote-peek-page {
+    margin-top: 2px;
+  }
+
+  .quote-peek-page::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+  }
 }
 
 .pdf-page-shown {
