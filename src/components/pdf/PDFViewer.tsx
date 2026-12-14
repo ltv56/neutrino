@@ -20,6 +20,7 @@ import { usePdfKeyboardShortcuts } from '@/hooks/usePdfKeyboardShortcuts';
 import { usePdfReadingProgress } from '@/hooks/usePdfReadingProgress';
 import { usePdfJumpEvents } from '@/hooks/usePdfJumpEvents';
 import { chooseStartPage } from '@/lib/pdfStartPage';
+import { formatQuoteBlock } from '@/lib/quoteToNote';
 import { log } from '../../lib/logger';
 
 // Configure PDF.js worker - use local worker from node_modules
@@ -147,6 +148,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
     anchorPulse,
     activateFromAnchor,
     activateFromCard,
+    pulseHighlight,
     editingId,
     startEdit,
     cancelEdit,
@@ -556,7 +558,29 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
 
   usePdfKeyboardShortcuts({ isFocused, containerRef, goToPreviousPage, goToNextPage, zoomIn, zoomOut, fitToPage });
   usePdfReadingProgress(documentId, currentPage);
-  usePdfJumpEvents(documentId, goToPage);
+  usePdfJumpEvents(documentId, goToPage, pulseHighlight);
+
+  const handleQuoteToNote = useCallback(async () => {
+    const quoteText = textSelection?.text;
+    const docTitle = document?.title;
+    if (!quoteText || !docTitle) return;
+
+    const created = await createFromSelection();
+    if (!created) return;
+
+    const markdown = formatQuoteBlock(quoteText, docTitle, created.page_number, created.id);
+    const detail = { markdown, highlightId: created.id, handled: false };
+    window.dispatchEvent(new CustomEvent('note:insert-quote', { detail }));
+
+    if (!detail.handled) {
+      await navigator.clipboard.writeText(markdown).catch(() => {});
+      window.dispatchEvent(
+        new CustomEvent('app:toast', {
+          detail: { type: 'info', message: 'Quote copied — open a note in split view to insert directly' },
+        })
+      );
+    }
+  }, [textSelection, document, createFromSelection]);
 
   // Restore scroll position on mount
   useEffect(() => {
@@ -691,8 +715,9 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, initialPage, i
                   <SelectionToolbar
                     position={textSelection.position}
                     pageWidth={canvasDimensions.width}
-                    onHighlight={() => createFromSelection()}
-                    onComment={() => createFromSelection('comment')}
+                    onHighlight={() => void createFromSelection()}
+                    onComment={() => void createFromSelection('comment')}
+                    onQuoteToNote={() => void handleQuoteToNote()}
                   />
                 )}
                 {!showColumn && (

@@ -5,6 +5,7 @@ import { syntaxTree } from '@codemirror/language';
 import { CheckboxWidget } from '../widgets/CheckboxWidget';
 import { CodeBlockCopyWidget } from '../widgets/CodeBlockCopyWidget';
 import { ImageWidget } from '../widgets/ImageWidget';
+import { splitPageSuffix } from '../../../../lib/wikilink';
 
 function formatWikiLinkDisplay(rawInner: string): string {
   const pipeIdx = rawInner.indexOf('|');
@@ -12,10 +13,10 @@ function formatWikiLinkDisplay(rawInner: string): string {
     return rawInner.slice(pipeIdx + 1).trim() || rawInner;
   }
   const cleaned = rawInner.replace(/^(?:doc|note):/i, '');
-  const pageMatch = /^(.+?)#(?:page=)?(\d+)$/i.exec(cleaned);
-  if (pageMatch) {
-    const title = pageMatch[1].replace(/\.md$/i, '').trim();
-    return `${title} · p.${pageMatch[2]}`;
+  const split = splitPageSuffix(cleaned);
+  if (split.page !== null) {
+    const title = split.title.replace(/\.md$/i, '').trim();
+    return `${title} · p.${split.page}`;
   }
   return cleaned.replace(/\.md$/i, '');
 }
