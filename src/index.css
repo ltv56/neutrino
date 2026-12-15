@@ -582,6 +582,23 @@
   animation: popoverIn 120ms ease-out both;
 }
 
+/* Hover background that glides between items; see useSlidingHover */
+.sliding-hover-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  pointer-events: none;
+  background-color: var(--bg-tertiary);
+  will-change: transform;
+}
+
+[data-sliding-hover] [role^="menuitem"] {
+  position: relative;
+}
+
 .motion-toast {
   animation: toastIn 150ms ease-out both;
 }

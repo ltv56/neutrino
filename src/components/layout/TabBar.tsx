@@ -2,6 +2,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import { X, ChevronLeft, ChevronRight } from 'lucide-react';
 import Tooltip from '@/components/common/Tooltip';
 import { nextTabIndex } from '@/lib/tabNavigation';
+import { useSlidingHover } from '@/lib/useSlidingHover';
 
 import './TabBar.css';
 
@@ -39,6 +40,8 @@ const TabBar: React.FC<TabBarProps> = ({
   isFocused = true, // Default true for single panel
 }) => {
   const scrollContainerRef = useRef<HTMLUListElement>(null);
+  const hoverRef = useRef<HTMLDivElement>(null);
+  useSlidingHover(scrollContainerRef, hoverRef, '.tab:not(.tab-active)');
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
 
@@ -166,6 +169,8 @@ const TabBar: React.FC<TabBarProps> = ({
           }
         `}</style>
 
+        <div ref={hoverRef} className="sliding-hover-indicator" aria-hidden="true" />
+
         {tabs.map((tab, index) => {
           const isActive = activeTabId === tab.id;
           return (
@@ -178,7 +183,7 @@ const TabBar: React.FC<TabBarProps> = ({
         tab flex items-center gap-2 px-3 cursor-pointer transition-smooth-fast
         ${isActive
                   ? 'tab-active bg-secondary text-primary'
-                  : 'bg-transparent text-secondary hover:bg-tertiary hover:text-primary'
+                  : 'bg-transparent text-secondary hover:text-primary'
                 }
       `}
               style={{

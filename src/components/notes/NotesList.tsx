@@ -426,7 +426,7 @@ export const NotesList: React.FC<NotesListProps> = ({
                                     setOriginalFolderName(folder.name);
                                     setOpenFolderMenu(null);
                                   }}
-                                  className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 ${FOCUS_RING_CLASS}`}
+                                  className={`w-full px-3 py-1.5 text-left text-xs flex items-center gap-2 ${FOCUS_RING_CLASS}`}
                                   style={{ color: 'var(--fg-primary)' }}
                                 >
                                   <Pencil size={12} strokeWidth={1.75} />
@@ -438,7 +438,7 @@ export const NotesList: React.FC<NotesListProps> = ({
                                     setConfirmFolderDelete({ isOpen: true, folderId: folder.id, folderName: folder.name });
                                     setOpenFolderMenu(null);
                                   }}
-                                  className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 ${FOCUS_RING_CLASS}`}
+                                  className={`w-full px-3 py-1.5 text-left text-xs flex items-center gap-2 ${FOCUS_RING_CLASS}`}
                                   style={{ color: 'var(--danger)' }}
                                 >
                                   <Trash size={12} strokeWidth={1.75} />
@@ -479,7 +479,7 @@ export const NotesList: React.FC<NotesListProps> = ({
               setOpenNoteMenu(null);
               handleNoteClick(target.id, target.title);
             }}
-            className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
+            className={`w-full px-3 py-1.5 text-left text-xs flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
             style={{ color: 'var(--fg-primary)' }}
           >
             <FilePenLine size={12} strokeWidth={1.75} />
@@ -493,7 +493,7 @@ export const NotesList: React.FC<NotesListProps> = ({
               setOpenNoteMenu(null);
               handleDeleteNote(target.id, target.title || 'Untitled');
             }}
-            className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
+            className={`w-full px-3 py-1.5 text-left text-xs flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
             style={{ color: 'var(--danger)' }}
           >
             <Trash size={12} strokeWidth={1.75} />

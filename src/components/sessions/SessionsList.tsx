@@ -221,7 +221,7 @@ export const SessionsList: React.FC<SessionsListProps> = ({
                 setMenuState(null);
                 handleSelect(target);
               }}
-              className={`w-full px-2.5 py-1.5 rounded-md text-left text-[13px] font-normal hover:bg-[var(--bg-tertiary)] flex items-center gap-2.5 whitespace-nowrap transition-colors ${FOCUS_RING_CLASS}`}
+              className={`w-full px-2.5 py-1.5 rounded-md text-left text-[13px] font-normal flex items-center gap-2.5 whitespace-nowrap transition-colors ${FOCUS_RING_CLASS}`}
               style={{ color: 'var(--fg-primary)' }}
             >
               <Check size={14} strokeWidth={1.65} style={{ color: 'var(--fg-secondary)' }} />
@@ -237,7 +237,7 @@ export const SessionsList: React.FC<SessionsListProps> = ({
               setMenuState(null);
               onEditSession?.(target);
             }}
-            className={`w-full px-2.5 py-1.5 rounded-md text-left text-[13px] font-normal hover:bg-[var(--bg-tertiary)] flex items-center gap-2.5 whitespace-nowrap transition-colors ${FOCUS_RING_CLASS}`}
+            className={`w-full px-2.5 py-1.5 rounded-md text-left text-[13px] font-normal flex items-center gap-2.5 whitespace-nowrap transition-colors ${FOCUS_RING_CLASS}`}
             style={{ color: 'var(--fg-primary)' }}
           >
             <Pencil size={14} strokeWidth={1.65} style={{ color: 'var(--fg-secondary)' }} />

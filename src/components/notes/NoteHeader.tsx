@@ -31,7 +31,7 @@ const MenuToggle: React.FC<MenuToggleProps> = ({ icon: Icon, iconSize = 14, labe
     aria-checked={checked}
     autoFocus={autoFocus}
     onClick={onClick}
-    className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 ${FOCUS_RING_CLASS}`}
+    className={`w-full px-3 py-1.5 text-left text-xs flex items-center gap-2 ${FOCUS_RING_CLASS}`}
     style={{ color: 'var(--fg-primary)' }}
   >
     <span className="grid w-4 place-items-center">

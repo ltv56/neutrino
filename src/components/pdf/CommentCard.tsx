@@ -145,7 +145,7 @@ const CommentCard: React.FC<CommentCardProps> = ({
                     setMenuAnchor(null);
                     onDelete();
                   }}
-                  className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
+                  className={`w-full px-3 py-1.5 text-left text-xs flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
                   style={{ color: 'var(--danger)' }}
                 >
                   <Trash size={12} strokeWidth={1.75} />

@@ -174,7 +174,7 @@ const SessionDocumentsList: React.FC<SessionDocumentsListProps> = ({
                 setOpenMenu(null);
                 handleDocumentClick(target);
               }}
-              className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
+              className={`w-full px-3 py-1.5 text-left text-xs flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
               style={{ color: 'var(--fg-primary)' }}
             >
               <BookOpen size={12} strokeWidth={1.75} />
@@ -188,7 +188,7 @@ const SessionDocumentsList: React.FC<SessionDocumentsListProps> = ({
                 setOpenMenu(null);
                 void handleRemoveDocument(id);
               }}
-              className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
+              className={`w-full px-3 py-1.5 text-left text-xs flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
               style={{ color: 'var(--danger)' }}
             >
               <X size={12} strokeWidth={1.75} />

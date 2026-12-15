@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useSlidingHover } from '@/lib/useSlidingHover';
 
 interface AnchoredMenuProps {
   // Pressing the trigger is not an outside click, so its own toggle can close the menu.
@@ -14,6 +15,8 @@ const VIEWPORT_MARGIN = 8;
 // Fixed in a portal so the scrolling sidebar list cannot clip it.
 const AnchoredMenu: React.FC<AnchoredMenuProps> = ({ anchor, onClose, children }) => {
   const menuRef = useRef<HTMLDivElement>(null);
+  const hoverRef = useRef<HTMLDivElement>(null);
+  useSlidingHover(menuRef, hoverRef, '[role^="menuitem"]');
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
 
   useLayoutEffect(() => {
@@ -56,6 +59,7 @@ const AnchoredMenu: React.FC<AnchoredMenuProps> = ({ anchor, onClose, children }
       ref={menuRef}
       role="menu"
       data-sidebar-menu="true"
+      data-sliding-hover="true"
       className={`p-1 rounded-lg ${position ? 'motion-popover' : ''}`}
       style={{
         position: 'fixed',
@@ -72,6 +76,7 @@ const AnchoredMenu: React.FC<AnchoredMenuProps> = ({ anchor, onClose, children }
       }}
       onClick={(e) => e.stopPropagation()}
     >
+      <div ref={hoverRef} className="sliding-hover-indicator" aria-hidden="true" />
       {children}
     </div>,
     document.body
