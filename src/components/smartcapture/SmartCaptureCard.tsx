@@ -75,7 +75,7 @@ const SmartCaptureCard: React.FC<SmartCaptureCardProps> = ({
         >
           <div
             key={timestamp}
-            className="h-full"
+            className="h-full origin-left"
             style={{
               backgroundColor: 'var(--accent-glyph)',
               opacity: 0.8,

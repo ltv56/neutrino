@@ -155,7 +155,7 @@ const TabBar: React.FC<TabBarProps> = ({
           <button
             onClick={() => scroll('left')}
             disabled={!canScrollLeft}
-            className="flex-shrink-0 p-1 mb-1 rounded text-secondary hover:bg-tertiary transition-smooth-fast disabled:opacity-30 disabled:pointer-events-none"
+            className="flex-shrink-0 p-1 mb-1 rounded text-secondary hover:bg-tertiary transition-[background-color,color,opacity] duration-150 disabled:opacity-30 disabled:pointer-events-none"
             style={{ position: 'relative', zIndex: 20 }}
             aria-label="Scroll tabs left"
           >
@@ -252,7 +252,7 @@ const TabBar: React.FC<TabBarProps> = ({
           <button
             onClick={() => scroll('right')}
             disabled={!canScrollRight}
-            className="flex-shrink-0 p-1 mb-1 rounded text-secondary hover:bg-tertiary transition-smooth-fast disabled:opacity-30 disabled:pointer-events-none"
+            className="flex-shrink-0 p-1 mb-1 rounded text-secondary hover:bg-tertiary transition-[background-color,color,opacity] duration-150 disabled:opacity-30 disabled:pointer-events-none"
             style={{ position: 'relative', zIndex: 20 }}
             aria-label="Scroll tabs right"
           >

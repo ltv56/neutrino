@@ -124,7 +124,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   return (
     <>
-      <div ref={backdropExitRef} className="command-palette-backdrop motion-modal-backdrop fixed inset-0 z-50"
+      <div ref={backdropExitRef} className="motion-modal-backdrop fixed inset-0 z-50"
            style={{ backgroundColor: 'rgba(0, 0, 0, 0.55)', backdropFilter: 'blur(2px)' }}
            onClick={onClose} />
       <div ref={panelExitRef} className="command-palette-content motion-palette-panel fixed top-24 left-1/2 z-50 w-full max-w-2xl rounded-xl shadow-2xl overflow-hidden"

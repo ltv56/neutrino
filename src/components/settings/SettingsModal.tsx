@@ -178,9 +178,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                 key={id}
                 type="button"
                 onClick={() => setCategory(id)}
-                className={`flex items-center gap-2 px-2 py-1.5 rounded-md text-xs text-left transition-colors ${FOCUS_RING_CLASS}`}
+                className={`flex items-center gap-2 px-2 py-1.5 rounded-md text-xs text-left transition-colors ${active ? 'bg-[var(--bg-active)]' : 'hover:bg-[var(--bg-tertiary)]'} ${FOCUS_RING_CLASS}`}
                 style={{
-                  backgroundColor: active ? 'var(--bg-active)' : 'transparent',
                   color: active ? 'var(--fg-primary)' : 'var(--fg-secondary)',
                   fontWeight: active ? 500 : 400,
                 }}
@@ -235,9 +234,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                         type="button"
                         aria-pressed={active}
                         onClick={() => applyTheme(option)}
-                        className={`h-6 px-2.5 rounded text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${FOCUS_RING_CLASS}`}
+                        className={`h-6 px-2.5 rounded text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${active ? 'bg-[var(--bg-active)]' : 'hover:bg-[var(--bg-tertiary)]'} ${FOCUS_RING_CLASS}`}
                         style={{
-                          backgroundColor: active ? 'var(--bg-active)' : 'transparent',
                           color: active ? 'var(--fg-primary)' : 'var(--fg-secondary)',
                         }}
                       >
@@ -342,11 +340,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                               [item.key]: { ...entry, enabled: !entry.enabled },
                             })
                           }
-                          className={`relative w-9 h-5 rounded-full transition-colors shrink-0 ${FOCUS_RING_CLASS}`}
+                          className={`relative w-9 h-5 rounded-full transition-colors motion-reduce:transition-none shrink-0 ${FOCUS_RING_CLASS}`}
                           style={{ backgroundColor: entry.enabled ? 'var(--accent)' : 'var(--bg-active)' }}
                         >
                           <span
-                            className="block w-3.5 h-3.5 rounded-full transition-transform"
+                            className="block w-3.5 h-3.5 rounded-full transition-transform motion-reduce:transition-none"
                             style={{
                               backgroundColor: 'var(--on-accent)',
                               transform: entry.enabled ? 'translateX(19px)' : 'translateX(3px)',
@@ -396,11 +394,11 @@ const SettingToggleRow: React.FC<SettingToggleRowProps> = ({ title, description,
       aria-checked={checked}
       aria-label={title}
       onClick={onToggle}
-      className={`relative w-9 h-5 rounded-full transition-colors shrink-0 ${FOCUS_RING_CLASS}`}
+      className={`relative w-9 h-5 rounded-full transition-colors motion-reduce:transition-none shrink-0 ${FOCUS_RING_CLASS}`}
       style={{ backgroundColor: checked ? 'var(--accent)' : 'var(--bg-active)' }}
     >
       <span
-        className="block w-3.5 h-3.5 rounded-full transition-transform"
+        className="block w-3.5 h-3.5 rounded-full transition-transform motion-reduce:transition-none"
         style={{
           backgroundColor: 'var(--on-accent)',
           transform: checked ? 'translateX(19px)' : 'translateX(3px)',

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Check, Plus } from 'lucide-react';
 import { StatusIcon } from '@/components/ui/StatusIcon';
 import { noteService } from '@/services';
+import { useExitFade } from '@/lib/useExitFade';
 
 interface NoteOption {
   id: string;
@@ -114,13 +115,15 @@ const QuoteTargetDialog: React.FC<QuoteTargetDialogProps> = ({ anchor, from, def
     </button>
   );
 
+  const exitRef = useExitFade<HTMLDivElement>();
+
   // Shown once, at its final size, instead of growing and jumping when the list arrives
   if (!notes) return null;
 
   return (
     createPortal(
       // a move sits above the other toasts
-      <div className="fixed inset-0" style={{ zIndex: from ? 10001 : 1200 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={exitRef} className="fixed inset-0" style={{ zIndex: from ? 10001 : 1200 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
         <div
           ref={boxRef}
           role="dialog"

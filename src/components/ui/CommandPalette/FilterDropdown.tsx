@@ -1,4 +1,5 @@
 import React from 'react';
+import { useExitFade } from '@/lib/useExitFade';
 
 interface FilterDropdownProps {
   position: { top: number; right: number };
@@ -11,6 +12,7 @@ export const FilterDropdown: React.FC<FilterDropdownProps> = ({
   onInsertFilter,
   onClose,
 }) => {
+  const exitRef = useExitFade<HTMLDivElement>();
   const handleFilterClick = (filter: string) => {
     onInsertFilter(filter);
     onClose();
@@ -18,6 +20,7 @@ export const FilterDropdown: React.FC<FilterDropdownProps> = ({
 
   return (
     <div
+      ref={exitRef}
       className="fixed w-64 rounded-lg overflow-auto motion-popover origin-top-right"
       style={{
         top: `${position.top}px`,

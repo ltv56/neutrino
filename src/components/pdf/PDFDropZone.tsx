@@ -136,7 +136,7 @@ export const PDFDropZone: React.FC<PDFDropZoneProps> = ({
     <div className={`pdf-drop-zone ${className}`}>
       <div
         className={`
-          border-2 border-dashed rounded-lg p-12 transition-all cursor-pointer relative
+          border-2 border-dashed rounded-lg p-12 transition-[background-color,border-color,opacity,transform] duration-150 motion-reduce:transition-none cursor-pointer relative
           ${isDragging
             ? 'border-[var(--fg-secondary)] bg-[var(--bg-tertiary)] scale-105'
             : 'border-[var(--border)] hover:border-[var(--fg-tertiary)]'
