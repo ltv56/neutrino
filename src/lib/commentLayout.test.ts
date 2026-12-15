@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { floatCardPlacement, layoutCards } from './commentLayout';
+import { floatCardPlacement, layoutCards, packCards } from './commentLayout';
 
 const c = (id: string, anchorY: number, height = 40) => ({ id, anchorY, height });
 
@@ -88,5 +88,26 @@ describe('floatCardPlacement', () => {
 
   it('keeps an under card inside the page edges', () => {
     expect(floatCardPlacement({ ...page, rects: [r(400, 200, 190), r(10, 212, 580)] })).toEqual({ left: 352, top: 230, width: 240 });
+  });
+});
+
+describe('packCards', () => {
+  it('returns empty for no cards', () => {
+    expect(packCards([], 8)).toEqual([]);
+  });
+
+  it('stacks cards from the top, ignoring how far down their anchors are', () => {
+    expect(packCards([c('a', 300, 40), c('b', 500, 60)], 8)).toEqual([
+      { id: 'a', top: 0 },
+      { id: 'b', top: 48 },
+    ]);
+  });
+
+  it('orders by anchor so the column follows the page', () => {
+    expect(packCards([c('b', 500), c('a', 300)], 8).map((l) => l.id)).toEqual(['a', 'b']);
+  });
+
+  it('starts at the given top', () => {
+    expect(packCards([c('a', 300)], 8, 12)).toEqual([{ id: 'a', top: 12 }]);
   });
 });

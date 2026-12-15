@@ -118,6 +118,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     }
   });
   const [containerWidth, setContainerWidth] = useState(0);
+  const [containerHeight, setContainerHeight] = useState(0);
   const [canDockLinks, setCanDockLinks] = useState(true);
   const [floatAll, setFloatAll] = useState(false);
   // narrow viewer: the comments button shrinks the page so the column fits beside it
@@ -153,6 +154,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       const w = el.clientWidth;
       const h = el.clientHeight;
       setContainerWidth(w);
+      setContainerHeight(h);
       const prev = lastContainerSizeRef.current;
       const changed = prev.width !== 0 && (prev.width !== w || prev.height !== h);
       lastContainerSizeRef.current = { width: w, height: h };
@@ -787,6 +789,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       pageWidth={canvasDimensions.width}
       pageHeight={canvasDimensions.height}
       showAll={mode === 'overlay' && !wide && floatAll}
+      // A page that fits the viewer has no scrolling, so the column can stack from the top.
+      pack={canvasDimensions.height <= containerHeight}
       activeId={activeId}
       editingId={editingId}
       onActivate={activateFromCard}

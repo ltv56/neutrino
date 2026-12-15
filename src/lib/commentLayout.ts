@@ -40,6 +40,18 @@ export function layoutCards(
   return sorted.map((card, i) => ({ id: card.id, top: tops[i] + shift }));
 }
 
+// Cards stacked from the top in page order, for a page that fits the viewer: no empty column above the first comment.
+export function packCards(cards: CardInput[], gap: number, top = 0): CardPlacement[] {
+  let cursor = top;
+  return [...cards]
+    .sort((a, b) => a.anchorY - b.anchorY)
+    .map((card) => {
+      const placed = { id: card.id, top: cursor };
+      cursor += card.height + gap;
+      return placed;
+    });
+}
+
 export interface FloatInput {
   rects: Rect[];
   pageWidth: number;

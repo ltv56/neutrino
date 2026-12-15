@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Highlight } from '@/types';
 import { anchorRects, scaleRects } from '@/lib/highlightGeometry';
-import { floatCardPlacement, layoutCards } from '@/lib/commentLayout';
+import { floatCardPlacement, layoutCards, packCards } from '@/lib/commentLayout';
 import {
   COMMENT_CARD_ESTIMATED_HEIGHT,
   COMMENT_CARD_GAP,
@@ -21,6 +21,7 @@ interface CommentColumnProps {
   pageWidth: number;
   pageHeight: number;
   showAll?: boolean; // overlay only: list every comment of the page instead of just the active one
+  pack?: boolean; // column only: stack cards from the top instead of beside their highlights
   activeId: string | null;
   pulse: Pulse;
   editingId: string | null;
@@ -32,6 +33,11 @@ interface CommentColumnProps {
   onDelete: (highlight: Highlight) => void;
 }
 
+// Where on a card's left edge the link ends: level with its first line.
+const CARD_LINK_Y = 18;
+// The column starts this far right of the page.
+const COLUMN_OFFSET = 4;
+
 const CommentColumn: React.FC<CommentColumnProps> = ({
   highlights,
   currentScale,
@@ -39,6 +45,7 @@ const CommentColumn: React.FC<CommentColumnProps> = ({
   pageWidth,
   pageHeight,
   showAll = false,
+  pack = false,
   activeId,
   pulse,
   editingId,
@@ -50,6 +57,7 @@ const CommentColumn: React.FC<CommentColumnProps> = ({
   onDelete,
 }) => {
   const [heights, setHeights] = useState<Record<string, number>>({});
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
 
   const onHeight = useCallback((id: string, height: number) => {
     setHeights((prev) => (prev[id] === height ? prev : { ...prev, [id]: height }));
@@ -88,11 +96,24 @@ const CommentColumn: React.FC<CommentColumnProps> = ({
     }
 
     const anchors = visible.map((h) => ({ id: h.id, anchorY: rectsOf(h)[0]?.y ?? 0, height: heightOf(h) }));
-    const tops = layoutCards(anchors, COMMENT_CARD_GAP, editingId ?? activeId ?? undefined, mode === 'column' ? COMMENT_COLUMN_TOP : 0);
+    const tops =
+      pack && mode === 'column'
+        ? packCards(anchors, COMMENT_CARD_GAP, COMMENT_COLUMN_TOP)
+        : layoutCards(anchors, COMMENT_CARD_GAP, editingId ?? activeId ?? undefined, mode === 'column' ? COMMENT_COLUMN_TOP : 0);
     // overlay "show all" lists the cards over the right side of the page
     const box = mode === 'column' ? { left: 0, right: 0 } : { left: Math.max(0, pageWidth - COMMENT_COLUMN_WIDTH - COMMENT_CARD_GAP), width: COMMENT_COLUMN_WIDTH };
     return new Map(tops.map((p) => [p.id, { ...box, top: p.top }]));
-  }, [visible, heights, currentScale, activeId, editingId, mode, showAll, pageWidth, pageHeight]);
+  }, [visible, heights, currentScale, activeId, editingId, mode, showAll, pack, pageWidth, pageHeight]);
+
+  // A packed card no longer sits beside its passage, so the selected or hovered one is joined to it by a line.
+  const linked = pack && mode === 'column' ? visible.find((h) => h.id === (editingId ?? activeId ?? hoveredId)) : undefined;
+  const link = (() => {
+    const rects = linked ? scaleRects(anchorRects(linked.position_data), currentScale) : [];
+    const top = linked ? placements.get(linked.id)?.top : undefined;
+    if (!rects.length || typeof top !== 'number') return null;
+    const start = rects[0];
+    return { x1: start.x + start.width, y1: start.y + start.height / 2, y2: top + CARD_LINK_Y };
+  })();
 
   // Cards glide to their new place when others change; a zoom moves every highlight at once, so cards must not lag behind it.
   const lastScale = useRef(currentScale);
@@ -123,12 +144,37 @@ const CommentColumn: React.FC<CommentColumnProps> = ({
 
   return (
     <>
+      {link && (
+        <svg
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            left: -(pageWidth + COLUMN_OFFSET),
+            top: 0,
+            width: pageWidth + COLUMN_OFFSET,
+            height: pageHeight,
+            overflow: 'visible',
+            pointerEvents: 'none',
+          }}
+        >
+          <path
+            d={`M ${link.x1} ${link.y1} L ${pageWidth + COLUMN_OFFSET} ${link.y2}`}
+            stroke="var(--fg-tertiary)"
+            strokeWidth="1"
+            fill="none"
+            opacity="0.7"
+          />
+          <circle cx={link.x1} cy={link.y1} r="2.5" fill="var(--fg-tertiary)" />
+        </svg>
+      )}
       {visible.map((h) => {
         const { top = 0, ...box } = placements.get(h.id) ?? {};
         return (
         <div
           key={h.id}
           className="motion-fade"
+          onMouseEnter={() => setHoveredId(h.id)}
+          onMouseLeave={() => setHoveredId(null)}
           style={{
             position: 'absolute',
             top: 0,
