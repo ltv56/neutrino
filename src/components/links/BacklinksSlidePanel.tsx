@@ -26,6 +26,10 @@ interface BacklinksSlidePanelProps {
   documentId?: string;
   // Takes its own column beside the content instead of covering it.
   docked?: boolean;
+  defaultWidth?: number;
+  maxWidth?: number;
+  // Floating only: room kept free along the bottom edge.
+  bottomInset?: number;
   onNoteSelect?: (noteId: string, title: string) => void;
   onDocumentSelect?: (documentId: string, title: string) => void;
 }
@@ -36,10 +40,13 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
   noteId,
   documentId,
   docked = false,
+  defaultWidth = 280,
+  maxWidth: widestAllowed = 480,
+  bottomInset = 0,
   onNoteSelect,
   onDocumentSelect,
 }) => {
-  const [width, setWidth] = React.useState(280); // Default width
+  const [width, setWidth] = React.useState(defaultWidth);
   const [isResizing, setIsResizing] = React.useState(false);
   const panelRef = React.useRef<HTMLDivElement>(null);
   const exitFadeRef = useExitFade(panelRef, PANEL_EXIT);
@@ -105,7 +112,7 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
       const newWidth = parentRight - e.clientX;
       // Docked, the note keeps at least MIN_CONTENT_WIDTH.
       const parentWidth = panelRef.current?.parentElement?.getBoundingClientRect().width ?? Infinity;
-      const maxWidth = docked ? Math.min(480, parentWidth - MIN_CONTENT_WIDTH) : 480;
+      const maxWidth = docked ? Math.min(widestAllowed, parentWidth - MIN_CONTENT_WIDTH) : widestAllowed;
       setWidth(Math.max(240, Math.min(maxWidth, newWidth))); // Min: 240px
     };
 
@@ -120,7 +127,7 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
       document.removeEventListener('mousemove', handleMouseMove);
       document.removeEventListener('mouseup', handleMouseUp);
     };
-  }, [isResizing, docked]);
+  }, [isResizing, docked, widestAllowed]);
 
   if (!isOpen) {
     return null;
@@ -137,7 +144,7 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
         }`}
         style={{
           width: `${width}px`,
-          height: 'calc(100% - 0.75rem)',
+          height: `calc(100% - 0.75rem - ${docked ? 0 : bottomInset}px)`,
           ...(docked ? {} : { right: 0, top: 0 }),
           backgroundColor: 'var(--bg-panel)',
           border: '1px solid var(--border)',

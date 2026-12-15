@@ -593,6 +593,24 @@
   animation: countIn 240ms ease-out backwards;
 }
 
+/* Comment dock under the page rises into place */
+@keyframes dockIn {
+  from { transform: translateY(16px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.comment-dock-list::-webkit-scrollbar {
+  width: 4px;
+}
+
+.comment-dock-list::-webkit-scrollbar-thumb {
+  border-radius: 2px;
+}
+
+.comment-dock-in {
+  animation: dockIn 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
 /* Theme switch cross-fade (see withThemeTransition) */
 ::view-transition-old(root),
 ::view-transition-new(root) {
@@ -846,6 +864,7 @@
   .toast-expand,
   .motion-tooltip,
   .split-pane-enter,
+  .comment-dock-in,
   .motion-count,
   .panel-slide-in {
     animation: none;

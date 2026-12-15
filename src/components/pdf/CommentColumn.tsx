@@ -20,7 +20,6 @@ interface CommentColumnProps {
   mode: 'column' | 'overlay';
   pageWidth: number;
   pageHeight: number;
-  showAll?: boolean; // overlay only: list every comment of the page instead of just the active one
   pack?: boolean; // column only: stack cards from the top instead of beside their highlights
   activeId: string | null;
   pulse: Pulse;
@@ -44,7 +43,6 @@ const CommentColumn: React.FC<CommentColumnProps> = ({
   mode,
   pageWidth,
   pageHeight,
-  showAll = false,
   pack = false,
   activeId,
   pulse,
@@ -66,18 +64,18 @@ const CommentColumn: React.FC<CommentColumnProps> = ({
   const visible = useMemo(
     () =>
       highlights.filter((h) =>
-        mode === 'overlay' && !showAll
+        mode === 'overlay'
           ? h.id === activeId || h.id === editingId
           : hasComment(h) || h.id === editingId
       ),
-    [highlights, mode, showAll, activeId, editingId]
+    [highlights, mode, activeId, editingId]
   );
 
   const placements = useMemo((): Map<string, React.CSSProperties> => {
     const rectsOf = (h: Highlight) => scaleRects(anchorRects(h.position_data), currentScale);
     const heightOf = (h: Highlight) => heights[h.id] ?? COMMENT_CARD_ESTIMATED_HEIGHT;
 
-    if (mode === 'overlay' && !showAll) {
+    if (mode === 'overlay') {
       const cardWidth = Math.min(COMMENT_COLUMN_WIDTH, pageWidth - COMMENT_CARD_GAP * 2);
       return new Map(
         visible.map((h) => [
@@ -100,10 +98,8 @@ const CommentColumn: React.FC<CommentColumnProps> = ({
       pack && mode === 'column'
         ? packCards(anchors, COMMENT_CARD_GAP, COMMENT_COLUMN_TOP)
         : layoutCards(anchors, COMMENT_CARD_GAP, editingId ?? activeId ?? undefined, mode === 'column' ? COMMENT_COLUMN_TOP : 0);
-    // overlay "show all" lists the cards over the right side of the page
-    const box = mode === 'column' ? { left: 0, right: 0 } : { left: Math.max(0, pageWidth - COMMENT_COLUMN_WIDTH - COMMENT_CARD_GAP), width: COMMENT_COLUMN_WIDTH };
-    return new Map(tops.map((p) => [p.id, { ...box, top: p.top }]));
-  }, [visible, heights, currentScale, activeId, editingId, mode, showAll, pack, pageWidth, pageHeight]);
+    return new Map(tops.map((p) => [p.id, { left: 0, right: 0, top: p.top }]));
+  }, [visible, heights, currentScale, activeId, editingId, mode, pack, pageWidth, pageHeight]);
 
   // A packed card no longer sits beside its passage, so the selected or hovered one is joined to it by a line.
   const linked = pack && mode === 'column' ? visible.find((h) => h.id === (editingId ?? activeId ?? hoveredId)) : undefined;

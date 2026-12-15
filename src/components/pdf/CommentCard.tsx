@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link2, Ellipsis, Pencil, Trash } from 'lucide-react';
 import type { Highlight } from '@/types';
 import { useToast } from '@/contexts/ToastContext';
-import { DEFAULT_HIGHLIGHT_COLOR, displayHighlightColor } from '@/constants/highlight';
+import { highlightAccent } from '@/lib/highlightAccent';
 import { formatCommentTime } from '@/lib/formatCommentTime';
 import AnchoredMenu from '@/components/layout/sidebar/AnchoredMenu';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
@@ -100,10 +100,7 @@ const CommentCard: React.FC<CommentCardProps> = ({
       ? `${highlight.content.slice(0, QUOTE_MAX)}...`
       : highlight.content
     : null;
-  const accent =
-    highlight.metadata?.kind === 'comment'
-      ? 'var(--info)'
-      : displayHighlightColor(highlight.metadata?.color || DEFAULT_HIGHLIGHT_COLOR);
+  const accent = highlightAccent(highlight);
 
   return (
     <div
