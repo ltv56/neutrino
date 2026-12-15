@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Highlight } from '@/types';
 import { anchorRects, scaleRects } from '@/lib/highlightGeometry';
 import { floatCardPlacement, layoutCards } from '@/lib/commentLayout';
@@ -94,6 +94,13 @@ const CommentColumn: React.FC<CommentColumnProps> = ({
     return new Map(tops.map((p) => [p.id, { ...box, top: p.top }]));
   }, [visible, heights, currentScale, activeId, editingId, mode, showAll, pageWidth, pageHeight]);
 
+  // Cards glide to their new place when others change; a zoom moves every highlight at once, so cards must not lag behind it.
+  const lastScale = useRef(currentScale);
+  const glide = lastScale.current === currentScale;
+  useEffect(() => {
+    lastScale.current = currentScale;
+  });
+
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
       if (editingId) return;
@@ -116,10 +123,20 @@ const CommentColumn: React.FC<CommentColumnProps> = ({
 
   return (
     <>
-      {visible.map((h) => (
+      {visible.map((h) => {
+        const { top = 0, ...box } = placements.get(h.id) ?? {};
+        return (
         <div
           key={h.id}
-          style={{ position: 'absolute', top: 0, ...placements.get(h.id), pointerEvents: 'auto' }}
+          className="motion-fade"
+          style={{
+            position: 'absolute',
+            top: 0,
+            ...box,
+            transform: `translateY(${top}px)`,
+            transition: glide ? 'transform 180ms ease-out' : 'none',
+            pointerEvents: 'auto',
+          }}
         >
           <CommentCard
             highlight={h}
@@ -135,7 +152,8 @@ const CommentColumn: React.FC<CommentColumnProps> = ({
             onHeight={onHeight}
           />
         </div>
-      ))}
+        );
+      })}
     </>
   );
 };

@@ -119,6 +119,7 @@ const CommentCard: React.FC<CommentCardProps> = ({
         color: active || editing ? 'var(--fg-primary)' : 'var(--fg-secondary)',
         fontSize: 13,
         lineHeight: 1.5,
+        transition: 'background-color 120ms ease-out, border-color 120ms ease-out, box-shadow 120ms ease-out, color 120ms ease-out',
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 24, marginBottom: 4 }}>
@@ -252,6 +253,9 @@ const CardButton: React.FC<CardButtonProps> = ({
       e.stopPropagation();
       onClick(e);
     }}
+    className={`transition-colors ${
+      disabled ? '' : primary ? 'hover:brightness-110' : 'hover:bg-[color-mix(in_srgb,var(--fg-primary)_10%,transparent)]'
+    }`}
     style={{
       display: 'inline-flex',
       alignItems: 'center',
@@ -261,7 +265,8 @@ const CardButton: React.FC<CardButtonProps> = ({
       border: primary || icon ? 'none' : '1px solid var(--border)',
       borderRadius: 4,
       cursor: disabled ? 'default' : 'pointer',
-      background: primary ? 'var(--accent)' : 'transparent',
+      // No inline transparent: it would override the hover class.
+      background: primary ? 'var(--accent)' : undefined,
       color: primary ? 'white' : 'var(--fg-secondary)',
       opacity: disabled ? 0.6 : 1,
     }}
