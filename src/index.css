@@ -582,6 +582,12 @@
   animation: popoverIn 120ms ease-out both;
 }
 
+/* Theme switch cross-fade (see withThemeTransition) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 200ms;
+}
+
 /* The fading clone left by useExitFade must not replay the enter animations it copied */
 [data-exit-ghost],
 [data-exit-ghost] * {

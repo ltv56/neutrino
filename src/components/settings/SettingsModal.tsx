@@ -3,6 +3,7 @@ import { Moon, SlidersHorizontal, Sun, BookOpen, Keyboard, RotateCcw, X } from '
 import { useToolbarPreference } from '@/hooks';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 import { Dialog } from '@/components/ui/Dialog';
+import { withThemeTransition } from '@/lib/themeTransition';
 import { windowService, type GlobalShortcutsConfig } from '@/services';
 
 const COMMENTS_OPEN_KEY = 'neutrino.commentsOpen';
@@ -123,15 +124,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
   if (!isOpen) return null;
 
   const applyTheme = (next: 'dark' | 'light') => {
-    setTheme(next);
-    if (next === 'dark') {
-      document.documentElement.removeAttribute('data-theme');
-      localStorage.setItem('neutrino-theme', 'dark');
-    } else {
-      document.documentElement.setAttribute('data-theme', 'light');
-      localStorage.setItem('neutrino-theme', 'light');
-    }
-    window.dispatchEvent(new Event('neutrino:theme-changed'));
+    withThemeTransition(() => {
+      setTheme(next);
+      if (next === 'dark') {
+        document.documentElement.removeAttribute('data-theme');
+        localStorage.setItem('neutrino-theme', 'dark');
+      } else {
+        document.documentElement.setAttribute('data-theme', 'light');
+        localStorage.setItem('neutrino-theme', 'light');
+      }
+      window.dispatchEvent(new Event('neutrino:theme-changed'));
+    });
   };
 
   const toggleCommentsDefault = () => {

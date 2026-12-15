@@ -12,6 +12,7 @@ import Tooltip from '@/components/common/Tooltip';
 import SessionSelector from '@/components/sessions/SessionSelector';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
+import { withThemeTransition } from '@/lib/themeTransition';
 interface TitleBarProps {
   sidebarMode?: 'floating' | 'pinned';
   onToggleSidebarPin?: () => void;
@@ -64,15 +65,17 @@ const TitleBar: React.FC<TitleBarProps> = ({
 
   const handleToggleTheme = () => {
     const nextDark = !isDarkMode;
-    setIsDarkMode(nextDark);
-    if (nextDark) {
-      document.documentElement.removeAttribute('data-theme');
-      localStorage.setItem('neutrino-theme', 'dark');
-    } else {
-      document.documentElement.setAttribute('data-theme', 'light');
-      localStorage.setItem('neutrino-theme', 'light');
-    }
-    window.dispatchEvent(new Event('neutrino:theme-changed'));
+    withThemeTransition(() => {
+      setIsDarkMode(nextDark);
+      if (nextDark) {
+        document.documentElement.removeAttribute('data-theme');
+        localStorage.setItem('neutrino-theme', 'dark');
+      } else {
+        document.documentElement.setAttribute('data-theme', 'light');
+        localStorage.setItem('neutrino-theme', 'light');
+      }
+      window.dispatchEvent(new Event('neutrino:theme-changed'));
+    });
   };
 
   // Get search context based on current route

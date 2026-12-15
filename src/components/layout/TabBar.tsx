@@ -200,7 +200,7 @@ const TabBar: React.FC<TabBarProps> = ({
               onKeyDown={(e) => handleTabKeyDown(e, index, tab.id)}
               tabIndex={isActive ? 0 : -1}
               className={`
-        tab flex items-center gap-2 px-3 cursor-pointer transition-smooth-fast
+        tab flex items-center gap-2 px-3 cursor-pointer
         ${isActive
                   ? 'tab-active bg-secondary text-primary'
                   : 'bg-transparent text-secondary hover:text-primary'
