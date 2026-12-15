@@ -91,9 +91,9 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
   const zoomLabel =
     zoomMode === 'fit-page' ? 'Fit' : zoomMode === 'fit-width' ? 'Width' : `${Math.round(manualZoom * 100)}%`;
 
-  const menuItemStyle = (active: boolean): React.CSSProperties => ({
-    backgroundColor: active ? 'var(--bg-active)' : 'transparent',
-  });
+  // An inline 'transparent' would override the hover class of menuItem.
+  const menuItemStyle = (active: boolean): React.CSSProperties | undefined =>
+    active ? { backgroundColor: 'var(--bg-active)' } : undefined;
 
   return (
     <div
@@ -182,8 +182,10 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
             <div
               ref={zoomMenuExitRef}
               role="menu"
-              className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 rounded-md shadow-lg z-50 motion-popover origin-bottom"
+              className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 rounded-md shadow-lg motion-popover origin-bottom"
               style={{
+                // Above the highlight hover toolbar (999) and comment cards (1000) in the page area.
+                zIndex: 1100,
                 backgroundColor: 'var(--bg-secondary)',
                 border: '1px solid var(--border)',
                 minWidth: '112px',

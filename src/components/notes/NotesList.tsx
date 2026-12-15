@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useDeferredValue } from 'react';
 import { FilePenLine, Plus, Trash, FolderPlus, Folder as FolderIcon, FolderOpen, Ellipsis, Pencil } from 'lucide-react';
 import { noteService, folderService, type Note, type Folder } from '@/services';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -30,6 +30,8 @@ export const NotesList: React.FC<NotesListProps> = ({
 }) => {
   const toast = useToast();
   const { collapsed: isCollapsed, toggle: toggleCollapsed, expand } = useSidebarGroupCollapsed('notes');
+  // The header reacts at once; the rows follow in a later render so the chevron does not wait for them.
+  const rowsHidden = useDeferredValue(isCollapsed);
   const [notes, setNotes] = useState<Note[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set());
@@ -323,8 +325,8 @@ export const NotesList: React.FC<NotesListProps> = ({
       </SidebarGroupHeader>
 
       {/* Notes and Folders list */}
-      {!isCollapsed && (
-        <div onClick={() => setSelectedFolderId(null)}>
+      {!rowsHidden && (
+        <div className="motion-fade" onClick={() => setSelectedFolderId(null)}>
           {isLoading ? (
             <GroupMessage text="Loading…" />
           ) : notes.length === 0 && folders.length === 0 && !isCreatingFolder ? (

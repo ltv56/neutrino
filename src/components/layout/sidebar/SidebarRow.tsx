@@ -95,10 +95,10 @@ const SidebarRow: React.FC<SidebarRowProps> = ({
       {title}
     </span>
     <span className="grid h-5 min-w-8 shrink-0 items-center justify-items-end">
-      <span className="pointer-events-none col-start-1 row-start-1 text-[11px] tabular-nums text-[var(--fg-tertiary)] group-hover:opacity-0 group-focus-within:opacity-0">
+      <span className="pointer-events-none col-start-1 row-start-1 text-[11px] tabular-nums text-[var(--fg-tertiary)] transition-opacity duration-100 group-hover:opacity-0 group-focus-within:opacity-0">
         {meta}
       </span>
-      <span className="col-start-1 row-start-1 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+      <span className="col-start-1 row-start-1 flex items-center gap-0.5 opacity-0 transition-opacity duration-100 group-hover:opacity-100 group-focus-within:opacity-100">
         {actions}
       </span>
     </span>

@@ -64,7 +64,7 @@ interface RowProps {
 const Row: React.FC<RowProps> = ({ title, meta, onClick }) => (
   <button
     onClick={onClick}
-    className="flex w-full items-baseline justify-between gap-3 rounded px-2 py-1.5 text-left text-sm cursor-pointer hover:bg-[var(--bg-active)]"
+    className="flex w-full items-baseline justify-between gap-3 rounded px-2 py-1.5 text-left text-sm cursor-pointer transition-colors hover:bg-[var(--bg-active)]"
   >
     <span className="truncate text-[var(--fg-primary)]">{title}</span>
     <span className="shrink-0 text-xs text-[var(--fg-tertiary)]">{meta}</span>
@@ -88,7 +88,7 @@ const ContinueCard: React.FC<ContinueCardProps> = ({ document, highlightCount })
   return (
     <button
       onClick={() => openDocument(document)}
-      className="block w-full rounded-lg border border-[var(--border)] bg-[var(--bg-tertiary)] p-3 text-left cursor-pointer hover:bg-[var(--bg-active)]"
+      className="block w-full rounded-lg border border-[var(--border)] bg-[var(--bg-tertiary)] p-3 text-left cursor-pointer transition-colors hover:bg-[var(--bg-active)]"
     >
       <span className="block truncate text-sm font-semibold text-[var(--fg-primary)]">{document.title}</span>
       <span className="mt-1 block text-xs text-[var(--fg-secondary)]">{details.join(' · ')}</span>
@@ -113,7 +113,7 @@ interface ActionProps {
 const Action: React.FC<ActionProps> = ({ label, shortcut, onClick }) => (
   <button
     onClick={onClick}
-    className="flex w-full items-center justify-between gap-3 border-b border-[var(--border)] px-2 py-2 text-left text-sm text-[var(--fg-primary)] cursor-pointer hover:bg-[var(--bg-active)]"
+    className="flex w-full items-center justify-between gap-3 border-b border-[var(--border)] px-2 py-2 text-left text-sm text-[var(--fg-primary)] cursor-pointer transition-colors hover:bg-[var(--bg-active)]"
   >
     <span>{label}</span>
     <kbd className="shrink-0 rounded border border-[var(--border)] px-1.5 text-[11px] text-[var(--fg-secondary)]">

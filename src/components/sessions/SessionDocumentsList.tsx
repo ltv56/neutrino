@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useDeferredValue } from 'react';
 import { BookOpen, Ellipsis, Plus, X } from 'lucide-react';
 import { documentService, pdfService, alreadyInLibraryMessage } from '@/services';
 import { useToast } from '@/contexts/ToastContext';
@@ -27,6 +27,7 @@ const SessionDocumentsList: React.FC<SessionDocumentsListProps> = ({
   const toast = useToast();
   const { currentSession } = useSessionsContext();
   const { collapsed, toggle } = useSidebarGroupCollapsed('papers');
+  const rowsHidden = useDeferredValue(collapsed);
   const [documents, setDocuments] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
   const [openMenu, setOpenMenu] = useState<{ doc: Document; anchor: HTMLElement } | null>(null);
@@ -205,7 +206,7 @@ const SessionDocumentsList: React.FC<SessionDocumentsListProps> = ({
       <SidebarGroupHeader title="Papers" count={visible.length} collapsed={collapsed} onToggle={toggle}>
         {currentSession && <HeaderAction icon={Plus} label="Add PDF to this session" onClick={handleAddPdf} />}
       </SidebarGroupHeader>
-      {!collapsed && renderBody()}
+      {!rowsHidden && <div className="motion-fade">{renderBody()}</div>}
     </div>
   );
 };
