@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Minus, Plus, MessageSquare } from 'lucide-re
 import Tooltip from '@/components/common/Tooltip';
 import { MIN_ZOOM, MAX_ZOOM, ZOOM_LEVELS } from '@/constants/pdfZoom';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
+import { useExitFade } from '@/lib/useExitFade';
 
 interface PDFToolbarProps {
   zoomMode: 'fit-page' | 'fit-width' | 'manual';
@@ -52,6 +53,7 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
   const [isZoomDropdownOpen, setIsZoomDropdownOpen] = useState(false);
   const [pageDraft, setPageDraft] = useState(String(currentPage));
   const zoomDropdownRef = useRef<HTMLDivElement>(null);
+  const zoomMenuExitRef = useExitFade<HTMLDivElement>();
 
   useEffect(() => {
     setPageDraft(String(currentPage));
@@ -178,6 +180,7 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
 
           {isZoomDropdownOpen && (
             <div
+              ref={zoomMenuExitRef}
               role="menu"
               className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 rounded-md shadow-lg z-50 motion-popover origin-bottom"
               style={{

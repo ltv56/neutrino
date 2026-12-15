@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { useExitFade } from '@/lib/useExitFade';
 
 interface DialogProps {
   isOpen: boolean;
@@ -22,6 +23,8 @@ export const Dialog: React.FC<DialogProps> = ({
   style,
   children,
 }) => {
+  const exitFadeRef = useExitFade<HTMLDivElement>();
+
   useEffect(() => {
     if (!isOpen || !dismissible) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -38,6 +41,7 @@ export const Dialog: React.FC<DialogProps> = ({
 
   return createPortal(
     <div
+      ref={exitFadeRef}
       className="fixed inset-0 flex items-center justify-center p-4 motion-modal-backdrop"
       style={{
         backgroundColor: 'rgba(0, 0, 0, 0.52)',

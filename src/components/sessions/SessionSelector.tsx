@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { ChevronsUpDown, Plus, Layers } from 'lucide-react';
 import type { ResearchSession } from '@/types';
 import Tooltip from '@/components/common/Tooltip';
+import { useExitFade } from '@/lib/useExitFade';
 
 interface SessionSelectorProps {
   sessions: ResearchSession[];
@@ -24,6 +25,7 @@ const SessionSelector: React.FC<SessionSelectorProps> = ({
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const exitFadeRef = useExitFade(dropdownRef);
   const [dropdownPosition, setDropdownPosition] = useState({ top: 0, left: 0 });
 
   // Calculate dropdown position when opened
@@ -110,7 +112,7 @@ const SessionSelector: React.FC<SessionSelectorProps> = ({
       {/* Dropdown Menu - Rendered via Portal */}
       {isOpen && createPortal(
         <div
-          ref={dropdownRef}
+          ref={exitFadeRef}
           className="fixed rounded-lg motion-popover origin-top-left"
           style={{
             backgroundColor: 'var(--bg-popup)',

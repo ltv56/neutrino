@@ -582,6 +582,12 @@
   animation: popoverIn 120ms ease-out both;
 }
 
+/* The fading clone left by useExitFade must not replay the enter animations it copied */
+[data-exit-ghost],
+[data-exit-ghost] * {
+  animation: none !important;
+}
+
 /* Hover background that glides between items; see useSlidingHover */
 .sliding-hover-indicator {
   position: absolute;
