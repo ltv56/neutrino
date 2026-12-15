@@ -4,8 +4,20 @@ import { SIDEBAR_ICON_BUTTON_CLASS } from '@/constants/sidebar';
 import LinksPanel from './LinksPanel';
 import ResearchQuestionsPanel from '../research/ResearchQuestionsPanel';
 import CrossReferencesPanel from '../research/CrossReferencesPanel';
+import { useExitFade, type ExitOptions } from '@/lib/useExitFade';
 
 const MIN_CONTENT_WIDTH = 360;
+
+// Slides back out the way it came in; docked, the clone is pinned over the spot while the content widens beneath it.
+const PANEL_EXIT: ExitOptions = {
+  ms: 220,
+  overlay: true,
+  easing: 'cubic-bezier(0.32, 0, 0.67, 0)',
+  keyframes: [
+    { transform: 'translateX(0)', opacity: 1 },
+    { transform: 'translateX(100%)', opacity: 0 },
+  ],
+};
 
 interface BacklinksSlidePanelProps {
   isOpen: boolean;
@@ -30,6 +42,7 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
   const [width, setWidth] = React.useState(280); // Default width
   const [isResizing, setIsResizing] = React.useState(false);
   const panelRef = React.useRef<HTMLDivElement>(null);
+  const exitFadeRef = useExitFade(panelRef, PANEL_EXIT);
   const prevIsOpenRef = React.useRef(isOpen);
   const [shouldAnimate, setShouldAnimate] = React.useState(false);
   const [activeEntityType, setActiveEntityType] = React.useState<'note' | 'document' | null>(null);
@@ -117,9 +130,11 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
     <>
       {/* Slide Panel */}
       <div
-        ref={panelRef}
+        ref={exitFadeRef}
         // An inset rounded card like the sidebar, so it never looks cut into the pane edge.
-        className={`${docked ? 'relative flex-shrink-0' : 'absolute z-50'} m-1.5 flex select-none flex-col rounded-lg`}
+        className={`${docked ? 'relative flex-shrink-0' : 'absolute z-50'} m-1.5 flex select-none flex-col rounded-lg ${
+          shouldAnimate ? 'panel-slide-in' : ''
+        }`}
         style={{
           width: `${width}px`,
           height: 'calc(100% - 0.75rem)',
@@ -127,7 +142,6 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
           backgroundColor: 'var(--bg-panel)',
           border: '1px solid var(--border)',
           boxShadow: docked ? undefined : '0 8px 28px rgba(0, 0, 0, 0.3)',
-          animation: shouldAnimate && !docked ? 'slideInRight 0.3s ease-out' : undefined,
         }}
       >
         <div
@@ -178,17 +192,6 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
           />
         </div>
       </div>
-
-      <style>{`
-        @keyframes slideInRight {
-          from {
-            transform: translateX(100%);
-          }
-          to {
-            transform: translateX(0);
-          }
-        }
-      `}</style>
     </>
   );
 };

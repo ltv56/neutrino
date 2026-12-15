@@ -627,6 +627,16 @@
   }
 }
 
+/* Links panel: slides in from the right edge it is attached to */
+@keyframes panelSlideIn {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+.panel-slide-in {
+  animation: panelSlideIn 340ms cubic-bezier(0.32, 0.72, 0, 1) backwards;
+}
+
 /* transform and opacity only: animating width would re-render the PDF on every frame */
 .split-pane-enter {
   animation: splitPaneIn 340ms cubic-bezier(0.32, 0.72, 0, 1) backwards;
@@ -818,7 +828,8 @@
   .motion-toast,
   .toast-expand,
   .motion-tooltip,
-  .split-pane-enter {
+  .split-pane-enter,
+  .panel-slide-in {
     animation: none;
   }
 }

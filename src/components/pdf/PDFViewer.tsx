@@ -15,6 +15,7 @@ import { COMMENT_COLUMN_WIDTH, COMMENT_COLUMN_MIN_CONTAINER, COMMENT_FIT_MIN_CON
 import CommentColumn from './CommentColumn';
 import { countComments, hasComment } from '@/lib/comments';
 import BacklinksSlidePanel from '@/components/links/BacklinksSlidePanel';
+import { useExitFade, type ExitOptions } from '@/lib/useExitFade';
 import SelectionToolbar from './SelectionToolbar';
 import { usePdfKeyboardShortcuts } from '@/hooks/usePdfKeyboardShortcuts';
 import { usePdfReadingProgress } from '@/hooks/usePdfReadingProgress';
@@ -56,6 +57,10 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
 const COMMENTS_OPEN_KEY = 'neutrino.commentsOpen';
 // Below this width the Links panel covers the PDF instead of docking beside it.
 const DOCK_MIN_WIDTH = 640;
+// The Links panel slides in for 340ms; the page is re-fitted after it, so the slide is not stalled by the render.
+const PANEL_SETTLE_MS = 360;
+// The comment column fades out when the Links panel takes its room, as it fades back in when the panel closes.
+const COLUMN_EXIT: ExitOptions = { overlay: true };
 
 const syncNoteLinks = (noteId: string, content: string): Promise<void> =>
   noteLinkService
@@ -109,6 +114,11 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   const [canvasDimensions, setCanvasDimensions] = useState({ width: 0, height: 0 });
   const [currentScale, setCurrentScale] = useState(1.0); // Track current viewport scale
   const [isBacklinksPanelOpen, setIsBacklinksPanelOpen] = useState(false);
+  const panelSettleRef = useRef(0);
+  useEffect(() => {
+    panelSettleRef.current = performance.now() + PANEL_SETTLE_MS;
+  }, [isBacklinksPanelOpen]);
+  const columnExitRef = useExitFade<HTMLDivElement>(undefined, COLUMN_EXIT);
   const [isTextLayerReady, setIsTextLayerReady] = useState(false);
   const [commentsOpen, setCommentsOpen] = useState(() => {
     try {
@@ -150,6 +160,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     const el = containerRef.current;
     if (!el) return;
     let rafId: number | null = null;
+    let settleTimer: ReturnType<typeof setTimeout> | null = null;
     const sync = () => {
       const w = el.clientWidth;
       const h = el.clientHeight;
@@ -159,7 +170,10 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       const changed = prev.width !== 0 && (prev.width !== w || prev.height !== h);
       lastContainerSizeRef.current = { width: w, height: h };
       if (changed && zoomMode !== 'manual') {
-        setNeedsRender(true);
+        const wait = panelSettleRef.current - performance.now();
+        if (settleTimer !== null) clearTimeout(settleTimer);
+        if (wait > 0) settleTimer = setTimeout(() => setNeedsRender(true), wait);
+        else setNeedsRender(true);
       }
     };
     const observer = new ResizeObserver(() => {
@@ -171,6 +185,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     return () => {
       observer.disconnect();
       if (rafId !== null) cancelAnimationFrame(rafId);
+      if (settleTimer !== null) clearTimeout(settleTimer);
     };
   }, [loading, zoomMode]);
 
@@ -871,6 +886,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
                 )}
                 {showColumn && (containerWidth - canvasDimensions.width) / 2 >= COMMENT_COLUMN_WIDTH + 16 && (
                   <div
+                    ref={columnExitRef}
                     style={{
                       position: 'absolute',
                       top: 0,
@@ -884,7 +900,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
                 )}
               </div>
               {showColumn && (containerWidth - canvasDimensions.width) / 2 < COMMENT_COLUMN_WIDTH + 16 && (
-                <div style={{ position: 'relative', width: COMMENT_COLUMN_WIDTH, height: canvasDimensions.height, flexShrink: 0 }}>
+                <div ref={columnExitRef} style={{ position: 'relative', width: COMMENT_COLUMN_WIDTH, height: canvasDimensions.height, flexShrink: 0 }}>
                   {commentColumn('column')}
                 </div>
               )}

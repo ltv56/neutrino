@@ -1,4 +1,16 @@
 import React, { useState, useRef, useCallback } from 'react';
+import { useExitFade, type ExitOptions } from '@/lib/useExitFade';
+
+// The drawer slides back into the note the way it came out (see splitPaneIn); the note is already full width under it.
+const SECONDARY_EXIT: ExitOptions = {
+  ms: 260,
+  easing: 'cubic-bezier(0.32, 0, 0.67, 0)',
+  overlay: true,
+  keyframes: [
+    { transform: 'translateX(0)', clipPath: 'inset(0 0 0 0)' },
+    { transform: 'translateX(-100%)', clipPath: 'inset(0 0 0 100%)' },
+  ],
+};
 
 interface SplitViewProps {
   primaryContent: React.ReactNode;
@@ -14,6 +26,7 @@ export const SplitView: React.FC<SplitViewProps> = ({
   const [ratio, setRatio] = useState(defaultRatio);
   const [isDragging, setIsDragging] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const secondaryExitRef = useExitFade<HTMLDivElement>(undefined, SECONDARY_EXIT);
 
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
@@ -128,6 +141,7 @@ export const SplitView: React.FC<SplitViewProps> = ({
       {/* Secondary Panel */}
       {secondaryContent && (
       <div
+        ref={secondaryExitRef}
         className="split-pane-enter"
         style={{
           width: `${100 - ratio}%`,
