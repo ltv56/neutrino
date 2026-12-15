@@ -582,6 +582,17 @@
   animation: popoverIn 120ms ease-out both;
 }
 
+/* A changed number settles in: a short rise and fade */
+@keyframes countIn {
+  from { transform: translateY(3px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.motion-count {
+  display: inline-block;
+  animation: countIn 240ms ease-out backwards;
+}
+
 /* Theme switch cross-fade (see withThemeTransition) */
 ::view-transition-old(root),
 ::view-transition-new(root) {
@@ -835,6 +846,7 @@
   .toast-expand,
   .motion-tooltip,
   .split-pane-enter,
+  .motion-count,
   .panel-slide-in {
     animation: none;
   }

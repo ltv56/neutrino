@@ -263,7 +263,8 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
             style={{ color: commentsOpen ? 'var(--fg-primary)' : 'var(--fg-secondary)' }}
           >
             <MessageSquare size={13} strokeWidth={1.75} style={{ color: commentsOpen ? 'var(--info-text)' : 'currentColor' }} />
-            {commentCount > 0 && <span className="tabular-nums">{commentCount}</span>}
+            {/* keyed so a page change fades the new number in */}
+            {commentCount > 0 && <span key={commentCount} className="tabular-nums motion-count">{commentCount}</span>}
           </button>
         </Tooltip>
 
