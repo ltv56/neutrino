@@ -3,7 +3,7 @@ import { FilePenLine, Plus, Trash, FolderPlus, Folder as FolderIcon, FolderOpen,
 import { noteService, folderService, type Note, type Folder } from '@/services';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useToast } from '@/contexts/ToastContext';
-import { useSidebarGroupCollapsed } from '@/hooks';
+import { useSidebarGroupCollapsed, useNewIds } from '@/hooks';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 import { matchesFilter } from '@/lib/sidebarFilter';
 import SidebarGroupHeader, { HeaderAction } from '@/components/layout/sidebar/SidebarGroupHeader';
@@ -36,6 +36,12 @@ export const NotesList: React.FC<NotesListProps> = ({
   const [folders, setFolders] = useState<Folder[]>([]);
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
+  // Which session's list is on screen; a reload of the same one keeps its rows instead of blanking them.
+  const [loadedScope, setLoadedScope] = useState<string | null>(null);
+  const scope = sessionId ?? '';
+  const listReady = loadedScope === scope;
+  const freshNotes = useNewIds(notes.map((n) => n.id), scope, listReady);
+  const freshFolders = useNewIds(folders.map((f) => f.id), scope, listReady);
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
   const [isCreatingFolder, setIsCreatingFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
@@ -68,6 +74,7 @@ export const NotesList: React.FC<NotesListProps> = ({
       ]);
       setNotes(notesResult);
       setFolders(foldersResult);
+      setLoadedScope(sessionId ?? '');
     } catch (err) {
       console.error('Failed to load notes:', err);
     } finally {
@@ -283,6 +290,7 @@ export const NotesList: React.FC<NotesListProps> = ({
       key={note.id}
       title={note.title || 'Untitled'}
       depth={depth}
+      enter={freshNotes.has(note.id)}
       selected={activeNoteId === note.id}
       onClick={() => handleNoteClick(note.id, note.title)}
       actions={
@@ -327,7 +335,7 @@ export const NotesList: React.FC<NotesListProps> = ({
       {/* Notes and Folders list */}
       {!rowsHidden && (
         <div className="motion-fade" onClick={() => setSelectedFolderId(null)}>
-          {isLoading ? (
+          {isLoading && !listReady ? (
             <GroupMessage text="Loading…" />
           ) : notes.length === 0 && folders.length === 0 && !isCreatingFolder ? (
             <GroupMessage text="No notes yet" />
@@ -400,6 +408,7 @@ export const NotesList: React.FC<NotesListProps> = ({
                         icon={isExpanded ? FolderOpen : FolderIcon}
                         title={folder.name}
                         expanded={isExpanded}
+                        enter={freshFolders.has(folder.id)}
                         selected={selectedFolderId === folder.id}
                         onClick={() => handleFolderClick(folder.id)}
                         meta={folderNotes.length}

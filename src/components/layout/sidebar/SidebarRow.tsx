@@ -16,6 +16,8 @@ interface SidebarRowProps {
   onClick: () => void;
   onMouseDown?: (e: React.MouseEvent) => void;
   style?: React.CSSProperties;
+  // The row was just added: it drops in.
+  enter?: boolean;
 }
 
 interface SidebarRowActionProps {
@@ -59,6 +61,7 @@ const SidebarRow: React.FC<SidebarRowProps> = ({
   onClick,
   onMouseDown,
   style,
+  enter = false,
 }) => (
   <div
     role="button"
@@ -80,7 +83,7 @@ const SidebarRow: React.FC<SidebarRowProps> = ({
       selected
         ? 'bg-[var(--bg-active)] text-[var(--fg-primary)] font-medium'
         : 'text-[var(--fg-secondary)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--fg-primary)]'
-    } ${FOCUS_RING_CLASS}`}
+    } ${enter ? 'motion-row-in' : ''} ${FOCUS_RING_CLASS}`}
     style={{ paddingLeft: 8 + depth * 16, ...style }}
   >
     {Icon && (

@@ -3,6 +3,8 @@ import { ExternalLink, BookOpen, FilePenLine, Highlighter } from 'lucide-react';
 import { noteLinkService, highlightService, documentService } from '@/services';
 import type { BacklinksResult, Highlight } from '@/types';
 import { stripMarkdown } from '@/lib/stripMarkdown';
+import { occurrenceKeys } from '@/lib/newIds';
+import { useNewIds } from '@/hooks';
 import PanelSection from './PanelSection';
 import PanelItem from './PanelItem';
 
@@ -32,6 +34,18 @@ export const LinksPanel: React.FC<LinksPanelProps> = ({
   const [backlinks, setBacklinks] = useState<BacklinksResult | null>(null);
   const [linkedHighlights, setLinkedHighlights] = useState<Array<Highlight & { documentTitle?: string }>>([]);
   const [loading, setLoading] = useState(false);
+  // Which entity each list was loaded for; items only animate in when the same entity's list grows.
+  const [backlinksFor, setBacklinksFor] = useState<string | null>(null);
+  const [highlightsFor, setHighlightsFor] = useState<string | null>(null);
+  const scope = activeEntity?.id ?? '';
+  const outgoing = backlinks?.outgoing ?? [];
+  const incoming = backlinks?.incoming ?? [];
+  // Saving a note deletes and recreates all its links, so link ids are not stable keys.
+  const outgoingKeys = occurrenceKeys(outgoing.map(({ link }) => link.link_text));
+  const incomingKeys = occurrenceKeys(incoming.map(({ link }) => link.source_note_id));
+  const freshOutgoing = useNewIds(outgoingKeys, scope, backlinksFor === scope);
+  const freshIncoming = useNewIds(incomingKeys, scope, backlinksFor === scope);
+  const freshHighlights = useNewIds(linkedHighlights.map((h) => h.id), scope, highlightsFor === scope);
 
   // Bind directly to explicit noteId/documentId props when provided (split-view safe)
   useEffect(() => {
@@ -99,11 +113,14 @@ export const LinksPanel: React.FC<LinksPanelProps> = ({
 
     const loadBacklinks = async () => {
       setLoading(true);
+      // Another entity's items are still on screen until this load lands: not a baseline for it.
+      setBacklinksFor((prev) => (prev === activeEntity.id ? prev : null));
       try {
         const result = activeEntity.type === 'note'
           ? await noteLinkService.getBacklinks(activeEntity.id)
           : await noteLinkService.getDocumentBacklinks(activeEntity.id);
         setBacklinks(result);
+        setBacklinksFor(activeEntity.id);
       } catch (err) {
         console.error('[LinksPanel] Failed to load backlinks:', err);
         setBacklinks(null);
@@ -123,6 +140,7 @@ export const LinksPanel: React.FC<LinksPanelProps> = ({
     }
 
     const loadLinkedHighlights = async () => {
+      setHighlightsFor((prev) => (prev === activeEntity.id ? prev : null));
       try {
         const highlights = await highlightService.getByLinkedNote(activeEntity.id);
 
@@ -139,6 +157,7 @@ export const LinksPanel: React.FC<LinksPanelProps> = ({
         );
 
         setLinkedHighlights(highlightsWithTitles);
+        setHighlightsFor(activeEntity.id);
       } catch (err) {
         console.error('[LinksPanel] Failed to load linked highlights:', err);
         setLinkedHighlights([]);
@@ -159,8 +178,6 @@ export const LinksPanel: React.FC<LinksPanelProps> = ({
     );
   }
 
-  const outgoing = backlinks?.outgoing ?? [];
-  const incoming = backlinks?.incoming ?? [];
   const isNote = activeEntity.type === 'note';
 
   const isEmpty = outgoing.length === 0 && incoming.length === 0 && linkedHighlights.length === 0;
@@ -174,7 +191,7 @@ export const LinksPanel: React.FC<LinksPanelProps> = ({
       )}
       {isNote && (
         <PanelSection title="Referenced" count={outgoing.length}>
-          {outgoing.map(({ link, target_title, target_type }) => {
+          {outgoing.map(({ link, target_title, target_type }, i) => {
             const isNoteLink = target_type === 'note';
             const resolved = isNoteLink || target_type === 'document';
             const open = (): void => {
@@ -183,11 +200,12 @@ export const LinksPanel: React.FC<LinksPanelProps> = ({
             };
             return (
               <PanelItem
-                key={link.id}
+                key={outgoingKeys[i]}
                 icon={resolved ? (isNoteLink ? FilePenLine : BookOpen) : ExternalLink}
                 title={stripMdExtension(target_title || link.link_text)}
                 meta={resolved ? undefined : 'Not found'}
                 disabled={!resolved}
+                enter={freshOutgoing.has(outgoingKeys[i])}
                 onClick={open}
               />
             );
@@ -201,6 +219,7 @@ export const LinksPanel: React.FC<LinksPanelProps> = ({
             <PanelItem
               key={highlight.id}
               icon={Highlighter}
+              enter={freshHighlights.has(highlight.id)}
               title={highlight.documentTitle || 'Unknown document'}
               snippet={highlight.content ? `“${stripMarkdown(highlight.content)}”` : undefined}
               meta={`Page ${highlight.page_number}${highlight.note ? ` · ${highlight.note}` : ''}`}
@@ -219,10 +238,11 @@ export const LinksPanel: React.FC<LinksPanelProps> = ({
         title="Backlinks"
         count={incoming.length}
       >
-        {incoming.map(({ link, source_title, source_content_preview }) => (
+        {incoming.map(({ link, source_title, source_content_preview }, i) => (
           <PanelItem
-            key={link.id}
+            key={incomingKeys[i]}
             icon={FilePenLine}
+            enter={freshIncoming.has(incomingKeys[i])}
             title={stripMdExtension(source_title)}
             snippet={stripMarkdown(source_content_preview)}
             onClick={() => onNoteSelect?.(link.source_note_id, source_title)}

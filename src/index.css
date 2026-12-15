@@ -593,6 +593,16 @@
   animation: countIn 240ms ease-out backwards;
 }
 
+/* A row added to a list drops in from just above */
+@keyframes rowIn {
+  from { transform: translateY(-4px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.motion-row-in {
+  animation: rowIn 180ms ease-out backwards;
+}
+
 /* Comment dock under the page rises into place */
 @keyframes dockIn {
   from { transform: translateY(16px); opacity: 0; }
@@ -866,6 +876,7 @@
   .split-pane-enter,
   .comment-dock-in,
   .motion-count,
+  .motion-row-in,
   .panel-slide-in {
     animation: none;
   }

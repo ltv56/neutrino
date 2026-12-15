@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useDeferredValue } from 'react
 import { BookOpen, Ellipsis, Plus, X } from 'lucide-react';
 import { documentService, pdfService, alreadyInLibraryMessage } from '@/services';
 import { useToast } from '@/contexts/ToastContext';
-import { useSessionsContext, useSidebarGroupCollapsed } from '@/hooks';
+import { useSessionsContext, useSidebarGroupCollapsed, useNewIds } from '@/hooks';
 import { matchesFilter } from '@/lib/sidebarFilter';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 import SidebarGroupHeader, { HeaderAction } from '@/components/layout/sidebar/SidebarGroupHeader';
@@ -30,11 +30,17 @@ const SessionDocumentsList: React.FC<SessionDocumentsListProps> = ({
   const rowsHidden = useDeferredValue(collapsed);
   const [documents, setDocuments] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
+  // Which session's list is on screen; a reload of the same one keeps its rows instead of blanking them.
+  const [loadedScope, setLoadedScope] = useState<string | null>(null);
+  const scope = currentSession?.id ?? '';
+  const listReady = loadedScope === scope;
+  const freshDocs = useNewIds(documents.map((d) => d.id), scope, listReady);
   const [openMenu, setOpenMenu] = useState<{ doc: Document; anchor: HTMLElement } | null>(null);
 
   const loadDocuments = useCallback(async () => {
     if (!currentSession?.id) {
       setDocuments([]);
+      setLoadedScope('');
       setLoading(false);
       return;
     }
@@ -43,6 +49,7 @@ const SessionDocumentsList: React.FC<SessionDocumentsListProps> = ({
       setLoading(true);
       const docs = await documentService.getBySession(currentSession.id);
       setDocuments(docs);
+      setLoadedScope(currentSession.id);
     } catch (error) {
       console.error('Failed to load session documents:', error);
       toast.error('Failed to load documents');
@@ -136,7 +143,7 @@ const SessionDocumentsList: React.FC<SessionDocumentsListProps> = ({
 
   const renderBody = (): React.ReactNode => {
     if (!currentSession) return <GroupMessage text="No active session" />;
-    if (loading) return <GroupMessage text="Loading…" />;
+    if (loading && !listReady) return <GroupMessage text="Loading…" />;
     if (documents.length === 0) return <GroupMessage text="No papers yet. Drag one from Library or use +." />;
     if (visible.length === 0) return <GroupMessage text="No matches" />;
 
@@ -146,6 +153,7 @@ const SessionDocumentsList: React.FC<SessionDocumentsListProps> = ({
           <SidebarRow
             key={doc.id}
             title={doc.title}
+            enter={freshDocs.has(doc.id)}
             selected={activeDocumentId === doc.id}
             onClick={() => handleDocumentClick(doc)}
             meta={doc.reading_progress > 0 ? `p.${doc.reading_progress}` : undefined}
