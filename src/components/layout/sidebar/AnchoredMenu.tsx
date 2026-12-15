@@ -69,9 +69,9 @@ const AnchoredMenu: React.FC<AnchoredMenuProps> = ({ anchor, onClose, children }
         visibility: position ? 'visible' : 'hidden',
         // Above comment cards (1000) and hover toolbars (999), below toasts (10000).
         zIndex: 1100,
-        backgroundColor: 'var(--bg-secondary)',
-        border: '1px solid var(--border)',
-        boxShadow: '0 10px 28px rgba(0, 0, 0, 0.36)',
+        backgroundColor: 'var(--bg-popup)',
+        border: '1px solid var(--pane-focus)',
+        boxShadow: 'var(--shadow-popup)',
         minWidth: '176px',
       }}
       onClick={(e) => e.stopPropagation()}

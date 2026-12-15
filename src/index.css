@@ -599,6 +599,10 @@
   position: relative;
 }
 
+[data-sliding-hover] .sliding-hover-indicator {
+  background-color: var(--bg-popup-hover);
+}
+
 .motion-toast {
   animation: toastIn 150ms ease-out both;
 }
