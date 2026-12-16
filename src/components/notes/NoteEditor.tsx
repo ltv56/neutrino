@@ -3,7 +3,6 @@ import { PaneContext } from '@/contexts/PaneContext';
 import { focusTarget, registerTarget, removeBlock, blockRange } from '@/lib/noteTargets';
 import { remoteContent } from '@/lib/remoteContent';
 import { noteService, noteLinkService } from '@/services';
-import { StatusIcon } from '@/components/ui/StatusIcon';
 import { listen } from '@tauri-apps/api/event';
 import { useNoteRenameLinks } from '@/hooks/useNoteRenameLinks';
 import { useClipboardCapture } from '@/hooks/useClipboardCapture';
@@ -15,6 +14,7 @@ import { useEditorInsert } from '@/hooks/useEditorInsert';
 import { useToolbarPreference } from '@/hooks';
 import { useLinkCount } from '@/hooks/useLinkCount';
 import NoteHeader from './NoteHeader';
+import { saveStatus, titleForSave } from '@/lib/noteSaveStatus';
 import SmartCaptureCard from '@/components/smartcapture/SmartCaptureCard';
 import BacklinksSlidePanel from '@/components/links/BacklinksSlidePanel';
 import './markdown.css';
@@ -51,6 +51,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [titleError, setTitleError] = useState<string | null>(null);
   const [errorTitleRef, setErrorTitleRef] = useState<string | null>(null);
   const [invalidCharWarning, setInvalidCharWarning] = useState<string | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [readingMode, setReadingMode] = useState(false);
   const [isBacklinksPanelOpen, setIsBacklinksPanelOpen] = useState(false);
   const [canDockLinks, setCanDockLinks] = useState(true);
@@ -117,6 +118,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         setInvalidCharWarning(null);
         setTitleError(null);
         setErrorTitleRef(null);
+        setSaveFailed(false);
 
         // Dispatch note-activated event for links panel
         const eventDetail = { noteId: note.id, title: note.title };
@@ -197,6 +199,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         if (change) view.dispatch(change);
         setContent(newContent);
         setLastSavedTitle(newTitle);
+        pendingSaveRef.current = null; // the other editor's text replaced ours
+        saveSeqRef.current++;
+        // the title shown is now the saved one, so earlier complaints about it no longer apply
+        setInvalidCharWarning(null);
+        setTitleError(null);
+        setErrorTitleRef(null);
+        setSaveFailed(false);
       }
     };
 
@@ -205,6 +214,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   }, [currentNoteId, editorViewRef]);
 
   const pendingSaveRef = useRef<{ noteId: string; title: string; content: string } | null>(null);
+  // only the newest write may report its result
+  const saveSeqRef = useRef(0);
 
   // Auto-save with debounce
   const autoSave = useCallback(async (newTitle: string, newContent: string, titleChanged: boolean) => {
@@ -217,10 +228,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       return;
     }
 
-    const titleToSave =
-      currentNoteId && (titleError || hasInvalidChars) && lastSavedTitle
-        ? lastSavedTitle
-        : newTitle;
+    const titleToSave = titleForSave(newTitle, currentNoteId ? lastSavedTitle : '', !!titleError || hasInvalidChars);
 
     // Clear previous timeout
     if (saveTimeoutRef.current) {
@@ -235,11 +243,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     const debounceTime = 300;
     saveTimeoutRef.current = setTimeout(async () => {
       pendingSaveRef.current = null;
+      const seq = ++saveSeqRef.current;
       try {
         if (currentNoteId) {
           // Update existing note
           await noteService.update(currentNoteId, titleToSave, newContent);
           log.debug('[NoteEditor] ✅ Note saved:', { noteId: currentNoteId, title: titleToSave });
+          if (seq === saveSeqRef.current) setSaveFailed(false);
 
           // Sync links after save
           try {
@@ -263,16 +273,16 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
           // Dispatch note-saved event for snapshot tracking
           window.dispatchEvent(new CustomEvent('note-saved', {
-            detail: { noteId: currentNoteId, title: newTitle }
+            detail: { noteId: currentNoteId, title: titleToSave }
           }));
 
           // Dispatch note-updated event for syncing other instances
           window.dispatchEvent(new CustomEvent('note-updated', {
-            detail: { noteId: currentNoteId, title: newTitle, content: newContent, instanceId: instanceIdRef.current }
+            detail: { noteId: currentNoteId, title: titleToSave, content: newContent, instanceId: instanceIdRef.current }
           }));
 
-          // Clear error on successful save
-          if (titleError) {
+          // Clear the error only once the typed title itself got written
+          if (titleError && titleToSave === newTitle) {
             setTitleError(null);
             setErrorTitleRef(null);
           }
@@ -335,6 +345,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         }
       } catch (err) {
         console.error('[AutoSave] Failed:', err);
+        if (seq !== saveSeqRef.current) return;
+        setSaveFailed(true);
 
         // Detailed error logging
         const errorMessage = err instanceof Error ? err.message : String(err);
@@ -353,7 +365,15 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         });
 
         // Check error types
-        if (errorMessage.includes('UNIQUE constraint') || errorMessage.includes('duplicate')) {
+        const duplicate = errorMessage.includes('UNIQUE constraint') || errorMessage.includes('duplicate');
+
+        // Unless a newer edit is waiting, leave this one for the flush on close
+        if (currentNoteId && !pendingSaveRef.current) {
+          const title = duplicate && lastSavedTitle ? lastSavedTitle : titleToSave;
+          pendingSaveRef.current = { noteId: currentNoteId, title, content: newContent };
+        }
+
+        if (duplicate) {
           setTitleError(`A note with the title "${newTitle}" already exists in this session`);
           setErrorTitleRef(newTitle);
         } else if (errorMessage.includes('malformed') || errorMessage.includes('corrupt')) {
@@ -565,10 +585,20 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     );
   }
 
+  const status = currentNoteId ? saveStatus({
+    failed: saveFailed,
+    rejected: !!titleError || /[/\\:*?"<>|]/.test(title),
+    typed: title,
+    lastSaved: lastSavedTitle,
+  }) : null;
+  const titleHint = titleError || invalidCharWarning;
+
   return (
     <div ref={rootRef} className="flex h-full" style={{ position: 'relative' }}>
       <div className="flex flex-col flex-1 min-w-0">
       <NoteHeader
+        status={status}
+        onRetrySave={() => void autoSave(title, content, false)}
         linkCount={linkCount}
         isLinksOpen={isBacklinksPanelOpen}
         onToggleLinks={() => setIsBacklinksPanelOpen(!isBacklinksPanelOpen)}
@@ -618,24 +648,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               }}
             />
 
-            {(titleError || invalidCharWarning) && (
-              <div
-                role="alert"
-                className="absolute rounded-md z-50 flex items-center gap-2 shadow-lg"
-                style={{
-                  right: '160px',
-                  top: 'calc(50% + 2px)',
-                  backgroundColor: 'var(--bg-tertiary)',
-                  border: '1px solid var(--border)',
-                  padding: '5px 10px 5px 6px',
-                  maxWidth: '500px',
-                }}
-              >
-                <StatusIcon kind={titleError ? 'error' : 'warning'} size="sm" />
-                <p className="text-xs" style={{ color: 'var(--fg-primary)', fontWeight: 500, lineHeight: '1.4', margin: 0 }}>
-                  {titleError || invalidCharWarning}
-                </p>
-              </div>
+            {titleHint && (
+              <p role="alert" className="text-xs mt-1" style={{ color: 'var(--fg-tertiary)' }}>
+                {titleHint}
+                {status?.kind === 'title-kept' && ` · still saved as "${status.title.trim()}"`}
+              </p>
             )}
           </div>
 
