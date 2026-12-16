@@ -2,8 +2,11 @@ import React, { useCallback, useState } from 'react';
 import { BookOpen, CaseSensitive, Check, MoreHorizontal, type LucideIcon } from 'lucide-react';
 import AnchoredMenu from '@/components/layout/sidebar/AnchoredMenu';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
+import type { SaveStatus } from '@/lib/noteSaveStatus';
 
 interface NoteHeaderProps {
+  status: SaveStatus | null;
+  onRetrySave: () => void;
   linkCount: number;
   isLinksOpen: boolean;
   onToggleLinks: () => void;
@@ -43,6 +46,8 @@ const MenuToggle: React.FC<MenuToggleProps> = ({ icon: Icon, iconSize = 14, labe
 );
 
 const NoteHeader: React.FC<NoteHeaderProps> = ({
+  status,
+  onRetrySave,
   linkCount,
   isLinksOpen,
   onToggleLinks,
@@ -61,9 +66,17 @@ const NoteHeader: React.FC<NoteHeaderProps> = ({
 
   return (
     <div className="flex items-center justify-end gap-1 px-3 py-1.5">
-      <span className="text-xs mr-1" style={{ color: 'var(--fg-tertiary)' }}>
-        Auto-saved
-      </span>
+      <div role="status" className="flex min-w-0 items-center gap-1 text-xs mr-1">
+        {status?.kind === 'saved' && <span style={{ color: 'var(--fg-tertiary)' }}>Saved</span>}
+        {status?.kind === 'failed' && (
+          <>
+            <span className="whitespace-nowrap" style={{ color: 'var(--danger)' }}>Not saved ·</span>
+            <button type="button" onClick={onRetrySave} className={`${BUTTON_CLASS} underline`} style={{ color: 'var(--danger)' }}>
+              Retry
+            </button>
+          </>
+        )}
+      </div>
       <button
         type="button"
         aria-pressed={isLinksOpen}
