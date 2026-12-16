@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronRight, ChevronDown, type LucideIcon } from 'lucide-react';
+import { ChevronRight, type LucideIcon } from 'lucide-react';
 import Tooltip from '@/components/common/Tooltip';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 
@@ -47,10 +47,11 @@ const SidebarGroupHeader: React.FC<SidebarGroupHeaderProps> = ({
   onToggle,
   children,
 }) => {
-  const Chevron = collapsed ? ChevronRight : ChevronDown;
   const label = (
     <>
-      {onToggle && <Chevron size={12} className="shrink-0" />}
+      {onToggle && (
+        <ChevronRight size={12} className={`shrink-0 transition-transform duration-[220ms] ease-[cubic-bezier(0.4,0,0.2,1)] ${collapsed ? '' : 'rotate-90'}`} />
+      )}
       <span className="truncate">{title}</span>
       <span className="tabular-nums">{count}</span>
     </>

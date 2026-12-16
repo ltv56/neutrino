@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useCallback, useEffect, typ
 import { stackOffsets } from '@/lib/toastStack';
 import { createPortal } from 'react-dom';
 import { Toast, type ToastAction, type ToastType } from '@/components/ui/Toast';
+import { useExitFade } from '@/lib/useExitFade';
 
 interface ToastMessage {
   id: string;
@@ -23,6 +24,29 @@ const ToastContext = createContext<ToastContextType | undefined>(undefined);
 const MAX_VISIBLE_STACK = 3;
 const TOAST_HEIGHT = 48; // Toast's min height, used until one is measured
 const STACK_GAP = 8;
+
+// One slot of the stack; leaves a fading clone behind when its toast goes.
+const ToastSlot: React.FC<{
+  id: string;
+  measure: (id: string, el: HTMLDivElement | null) => void;
+  style: React.CSSProperties;
+  children: ReactNode;
+}> = ({ id, measure, style, children }) => {
+  const exitFadeRef = useExitFade<HTMLDivElement>();
+  // Stable: a new ref function on every render would run the exit fade each time.
+  const setRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      measure(id, el);
+      return exitFadeRef(el);
+    },
+    [id, measure, exitFadeRef]
+  );
+  return (
+    <div ref={setRef} style={style}>
+      {children}
+    </div>
+  );
+};
 
 export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -104,9 +128,10 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
             const opacity = hidden ? 0 : expanded ? 1 : Math.max(0.65, 1 - indexFromFront * 0.14);
 
             return (
-              <div
+              <ToastSlot
                 key={toast.id}
-                ref={(el) => measure(toast.id, el)}
+                id={toast.id}
+                measure={measure}
                 style={{
                   position: 'absolute',
                   bottom: 0,
@@ -129,7 +154,7 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
                   action={toast.action}
                   onClose={() => removeToast(toast.id)}
                 />
-              </div>
+              </ToastSlot>
             );
           })}
         </div>,

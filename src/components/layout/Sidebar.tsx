@@ -117,8 +117,8 @@ const Sidebar: React.FC<SidebarProps> = ({
               borderRadius: isFloating ? '8px' : '0',
               boxShadow: isFloating ? '0 8px 32px rgba(0, 0, 0, 0.25)' : 'none',
               overflow: 'hidden',
-              // Smooth transition for pin/unpin
-              transition: animationClass ? 'none' : 'width 0.5s cubic-bezier(0.16, 1, 0.3, 1), border 0.5s ease, border-radius 0.5s ease, box-shadow 0.5s ease',
+              // The width is constant and the border never changes, so only the card look eases between pinned and floating
+              transition: animationClass ? 'none' : 'border-radius 0.5s ease, box-shadow 0.5s ease',
               // GPU acceleration to prevent flicker
               transform: 'translateZ(0)',
               willChange: isFloating && isVisible ? 'transform, opacity' : 'auto',

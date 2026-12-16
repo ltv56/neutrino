@@ -8,6 +8,8 @@
   border-top-right-radius: 8px;
   list-style: none;
   border: none;
+  /* the 7px step between a resting and the selected tab eases instead of snapping */
+  transition: height 150ms ease-out, background-color 150ms ease-out, color 150ms ease-out;
 }
 
 .tab:not(.tab-active) {
@@ -22,8 +24,8 @@
   border-bottom: 0; /* a bottom border would meet the side borders in a diagonal notch */
   margin-bottom: -1px;
   z-index: 3;
-  transition: none;
-  /* Disable any inherited transitions */
+  /* the background shows at once so it never lags behind the curved feet */
+  transition: height 150ms ease-out;
 }
 
 /* Concave feet: a radial gradient draws the arc (stroke) and fills the corner next to the tab */
@@ -64,6 +66,13 @@
 .tab-active .tab-curve-right {
   --foot-x: 100%;
   right: calc(-1 * (var(--curve-size) + 1px));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab,
+  .tab-active {
+    transition: none;
+  }
 }
 
 /* Close button */

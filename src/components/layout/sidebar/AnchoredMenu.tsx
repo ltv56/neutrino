@@ -1,5 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useSlidingHover } from '@/lib/useSlidingHover';
+import { useExitFade } from '@/lib/useExitFade';
 
 interface AnchoredMenuProps {
   // Pressing the trigger is not an outside click, so its own toggle can close the menu.
@@ -14,6 +16,9 @@ const VIEWPORT_MARGIN = 8;
 // Fixed in a portal so the scrolling sidebar list cannot clip it.
 const AnchoredMenu: React.FC<AnchoredMenuProps> = ({ anchor, onClose, children }) => {
   const menuRef = useRef<HTMLDivElement>(null);
+  const hoverRef = useRef<HTMLDivElement>(null);
+  useSlidingHover(menuRef, hoverRef, '[role^="menuitem"]');
+  const exitFadeRef = useExitFade(menuRef);
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
 
   useLayoutEffect(() => {
@@ -53,9 +58,10 @@ const AnchoredMenu: React.FC<AnchoredMenuProps> = ({ anchor, onClose, children }
 
   return createPortal(
     <div
-      ref={menuRef}
+      ref={exitFadeRef}
       role="menu"
       data-sidebar-menu="true"
+      data-sliding-hover="true"
       className={`p-1 rounded-lg ${position ? 'motion-popover' : ''}`}
       style={{
         position: 'fixed',
@@ -65,13 +71,14 @@ const AnchoredMenu: React.FC<AnchoredMenuProps> = ({ anchor, onClose, children }
         visibility: position ? 'visible' : 'hidden',
         // Above comment cards (1000) and hover toolbars (999), below toasts (10000).
         zIndex: 1100,
-        backgroundColor: 'var(--bg-secondary)',
-        border: '1px solid var(--border)',
-        boxShadow: '0 10px 28px rgba(0, 0, 0, 0.36)',
+        backgroundColor: 'var(--bg-popup)',
+        border: '1px solid var(--pane-focus)',
+        boxShadow: 'var(--shadow-popup)',
         minWidth: '176px',
       }}
       onClick={(e) => e.stopPropagation()}
     >
+      <div ref={hoverRef} className="sliding-hover-indicator" aria-hidden="true" />
       {children}
     </div>,
     document.body

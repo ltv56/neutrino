@@ -16,6 +16,8 @@ interface SidebarRowProps {
   onClick: () => void;
   onMouseDown?: (e: React.MouseEvent) => void;
   style?: React.CSSProperties;
+  // The row was just added: it drops in.
+  enter?: boolean;
 }
 
 interface SidebarRowActionProps {
@@ -59,6 +61,7 @@ const SidebarRow: React.FC<SidebarRowProps> = ({
   onClick,
   onMouseDown,
   style,
+  enter = false,
 }) => (
   <div
     role="button"
@@ -80,7 +83,7 @@ const SidebarRow: React.FC<SidebarRowProps> = ({
       selected
         ? 'bg-[var(--bg-active)] text-[var(--fg-primary)] font-medium'
         : 'text-[var(--fg-secondary)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--fg-primary)]'
-    } ${FOCUS_RING_CLASS}`}
+    } ${enter ? 'motion-row-in' : ''} ${FOCUS_RING_CLASS}`}
     style={{ paddingLeft: 8 + depth * 16, ...style }}
   >
     {Icon && (
@@ -95,10 +98,10 @@ const SidebarRow: React.FC<SidebarRowProps> = ({
       {title}
     </span>
     <span className="grid h-5 min-w-8 shrink-0 items-center justify-items-end">
-      <span className="pointer-events-none col-start-1 row-start-1 text-[11px] tabular-nums text-[var(--fg-tertiary)] group-hover:opacity-0 group-focus-within:opacity-0">
+      <span className="pointer-events-none col-start-1 row-start-1 text-[11px] tabular-nums text-[var(--fg-tertiary)] transition-opacity duration-100 group-hover:opacity-0 group-focus-within:opacity-0">
         {meta}
       </span>
-      <span className="col-start-1 row-start-1 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+      <span className="col-start-1 row-start-1 flex items-center gap-0.5 opacity-0 transition-opacity duration-100 group-hover:opacity-100 group-focus-within:opacity-100">
         {actions}
       </span>
     </span>

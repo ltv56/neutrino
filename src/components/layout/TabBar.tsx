@@ -2,6 +2,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import { X, ChevronLeft, ChevronRight } from 'lucide-react';
 import Tooltip from '@/components/common/Tooltip';
 import { nextTabIndex } from '@/lib/tabNavigation';
+import { useSlidingHover } from '@/lib/useSlidingHover';
 
 import './TabBar.css';
 
@@ -38,9 +39,13 @@ const TabBar: React.FC<TabBarProps> = ({
   isRightmost = true, // Default true for single panel
   isFocused = true, // Default true for single panel
 }) => {
+  const navRef = useRef<HTMLElement>(null);
   const scrollContainerRef = useRef<HTMLUListElement>(null);
+  const hoverRef = useRef<HTMLDivElement>(null);
+  useSlidingHover(scrollContainerRef, hoverRef, '.tab:not(.tab-active)');
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
+  const [hasOverflow, setHasOverflow] = useState(false);
 
   const handleCloseTab = (tabId: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -53,6 +58,7 @@ const TabBar: React.FC<TabBarProps> = ({
       const { scrollLeft, scrollWidth, clientWidth } = scrollContainerRef.current;
       setCanScrollLeft(scrollLeft > 0);
       setCanScrollRight(scrollLeft < scrollWidth - clientWidth - 1);
+      setHasOverflow(scrollWidth > clientWidth + 1);
     }
   };
 
@@ -90,10 +96,24 @@ const TabBar: React.FC<TabBarProps> = ({
       }
     };
     reveal();
+    // Watch the whole bar: the scroll arrows appearing resize the strip and must not pull it back to the active tab.
     const observer = new ResizeObserver(reveal);
-    observer.observe(container);
+    if (navRef.current) observer.observe(navRef.current);
     return () => observer.disconnect();
   }, [activeTabId, tabs.length]);
+
+  // Vertical wheel scrolls the strip sideways, like a browser tab bar.
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    const handleWheel = (e: WheelEvent) => {
+      if (e.deltaX !== 0 || container.scrollWidth <= container.clientWidth) return;
+      e.preventDefault();
+      container.scrollLeft += e.deltaY;
+    };
+    container.addEventListener('wheel', handleWheel, { passive: false });
+    return () => container.removeEventListener('wheel', handleWheel);
+  }, []);
 
   const handleTabKeyDown = (e: React.KeyboardEvent<HTMLLIElement>, index: number, tabId: string) => {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -119,6 +139,7 @@ const TabBar: React.FC<TabBarProps> = ({
 
   return (
     <nav
+      ref={navRef}
       className={`flex items-center relative min-w-0 w-full overflow-x-clip ${isFocused ? 'tabbar-focused' : ''}`}
       style={{
         height: 'var(--tabbar-height)',
@@ -129,11 +150,12 @@ const TabBar: React.FC<TabBarProps> = ({
       aria-label="Tab navigation"
     >
       {/* Left scroll button */}
-      {canScrollLeft && (
+      {hasOverflow && (
         <Tooltip content="Scroll left" placement="bottom">
           <button
             onClick={() => scroll('left')}
-            className="flex-shrink-0 p-1 mb-1 rounded text-secondary hover:bg-tertiary transition-smooth-fast"
+            disabled={!canScrollLeft}
+            className="flex-shrink-0 p-1 mb-1 rounded text-secondary hover:bg-tertiary transition-[background-color,color,opacity] duration-150 disabled:opacity-30 disabled:pointer-events-none"
             style={{ position: 'relative', zIndex: 20 }}
             aria-label="Scroll tabs left"
           >
@@ -155,8 +177,9 @@ const TabBar: React.FC<TabBarProps> = ({
           paddingBottom: '2px',
           scrollbarWidth: 'none',
           msOverflowStyle: 'none',
-          paddingLeft: canScrollLeft ? '0' : '10px', // Must be >= curve-size for proper clipping
-          paddingRight: canScrollRight ? '0' : '10px', // Must be >= curve-size for proper clipping
+          // Constant so the strip does not shift when scrolling reaches an end. Must be >= curve-size for proper clipping.
+          paddingLeft: '10px',
+          paddingRight: '10px',
         }}
         role="tablist"
       >
@@ -165,6 +188,8 @@ const TabBar: React.FC<TabBarProps> = ({
             display: none; 
           }
         `}</style>
+
+        <div ref={hoverRef} className="sliding-hover-indicator" aria-hidden="true" />
 
         {tabs.map((tab, index) => {
           const isActive = activeTabId === tab.id;
@@ -175,10 +200,10 @@ const TabBar: React.FC<TabBarProps> = ({
               onKeyDown={(e) => handleTabKeyDown(e, index, tab.id)}
               tabIndex={isActive ? 0 : -1}
               className={`
-        tab flex items-center gap-2 px-3 cursor-pointer transition-smooth-fast
+        tab flex items-center gap-2 px-3 cursor-pointer
         ${isActive
                   ? 'tab-active bg-secondary text-primary'
-                  : 'bg-transparent text-secondary hover:bg-tertiary hover:text-primary'
+                  : 'bg-transparent text-secondary hover:text-primary'
                 }
       `}
               style={{
@@ -222,11 +247,12 @@ const TabBar: React.FC<TabBarProps> = ({
       </ul>
 
       {/* Right scroll button */}
-      {canScrollRight && (
+      {hasOverflow && (
         <Tooltip content="Scroll right" placement="bottom">
           <button
             onClick={() => scroll('right')}
-            className="flex-shrink-0 p-1 mb-1 rounded text-secondary hover:bg-tertiary transition-smooth-fast"
+            disabled={!canScrollRight}
+            className="flex-shrink-0 p-1 mb-1 rounded text-secondary hover:bg-tertiary transition-[background-color,color,opacity] duration-150 disabled:opacity-30 disabled:pointer-events-none"
             style={{ position: 'relative', zIndex: 20 }}
             aria-label="Scroll tabs right"
           >

@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { ChevronsUpDown, Plus, Layers } from 'lucide-react';
 import type { ResearchSession } from '@/types';
 import Tooltip from '@/components/common/Tooltip';
+import { useExitFade } from '@/lib/useExitFade';
 
 interface SessionSelectorProps {
   sessions: ResearchSession[];
@@ -24,6 +25,7 @@ const SessionSelector: React.FC<SessionSelectorProps> = ({
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const exitFadeRef = useExitFade(dropdownRef);
   const [dropdownPosition, setDropdownPosition] = useState({ top: 0, left: 0 });
 
   // Calculate dropdown position when opened
@@ -48,12 +50,20 @@ const SessionSelector: React.FC<SessionSelectorProps> = ({
       }
     };
 
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      setIsOpen(false);
+    };
+
     if (isOpen) {
       document.addEventListener('mousedown', handleClickOutside);
+      document.addEventListener('keydown', handleKeyDown);
     }
 
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen]);
 
@@ -74,10 +84,12 @@ const SessionSelector: React.FC<SessionSelectorProps> = ({
           aria-label={`Session: ${currentSession?.title || 'No Session'}`}
           aria-expanded={isOpen}
           onClick={() => setIsOpen(!isOpen)}
-          className="flex items-center gap-1.5 h-7 px-2 rounded-md hover:bg-[var(--bg-active)] transition-colors"
-          style={{
-            backgroundColor: isOpen ? 'var(--bg-active)' : 'transparent',
-          }}
+          // bg-tertiary is only 10 levels from the title bar, too faint to read as pressed.
+          className={`flex items-center gap-1.5 h-7 px-2 rounded-md transition-colors ${
+            isOpen
+              ? 'bg-[color-mix(in_srgb,var(--fg-primary)_12%,transparent)]'
+              : 'hover:bg-[color-mix(in_srgb,var(--fg-primary)_8%,transparent)]'
+          }`}
         >
           <Layers size={14} strokeWidth={1.75} style={{ color: 'var(--fg-secondary)', flexShrink: 0 }} />
           <span
@@ -100,11 +112,12 @@ const SessionSelector: React.FC<SessionSelectorProps> = ({
       {/* Dropdown Menu - Rendered via Portal */}
       {isOpen && createPortal(
         <div
-          ref={dropdownRef}
-          className="fixed rounded-lg shadow-lg motion-popover origin-top-left"
+          ref={exitFadeRef}
+          className="fixed rounded-lg motion-popover origin-top-left"
           style={{
-            backgroundColor: 'var(--bg-tertiary)',
-            border: '1px solid var(--bg-active)',
+            backgroundColor: 'var(--bg-popup)',
+            border: '1px solid var(--pane-focus)',
+            boxShadow: 'var(--shadow-popup)',
             width: '240px',
             maxHeight: '400px',
             overflow: 'auto',
@@ -134,10 +147,9 @@ const SessionSelector: React.FC<SessionSelectorProps> = ({
                     onSelectSession(session);
                     setIsOpen(false);
                   }}
-                  className="w-full px-3 py-1.5 text-left hover:bg-[var(--bg-active)] transition-colors flex items-start gap-2"
-                  style={{
-                    backgroundColor: currentSession?.id === session.id ? 'var(--bg-active)' : 'transparent',
-                  }}
+                  className={`w-full px-3 py-1.5 text-left hover:bg-[var(--bg-popup-hover)] transition-colors flex items-start gap-2 ${
+                    currentSession?.id === session.id ? 'bg-[var(--bg-popup-hover)]' : ''
+                  }`}
                 >
                   <div className="flex-1 min-w-0">
                     <div className="text-xs font-medium truncate" style={{ color: 'var(--fg-primary)' }}>
@@ -164,7 +176,7 @@ const SessionSelector: React.FC<SessionSelectorProps> = ({
                 onCreateNew();
                 setIsOpen(false);
               }}
-              className="w-full px-3 py-1.5 text-left hover:bg-[var(--bg-active)] transition-colors flex items-center gap-2"
+              className="w-full px-3 py-1.5 text-left hover:bg-[var(--bg-popup-hover)] transition-colors flex items-center gap-2"
             >
               <Plus size={13} style={{ color: 'var(--fg-secondary)' }} />
               <span className="text-xs" style={{ color: 'var(--fg-primary)' }}>
@@ -181,7 +193,7 @@ const SessionSelector: React.FC<SessionSelectorProps> = ({
                 }
                 setIsOpen(false);
               }}
-              className="w-full px-3 py-1.5 text-left hover:bg-[var(--bg-active)] transition-colors flex items-center gap-2"
+              className="w-full px-3 py-1.5 text-left hover:bg-[var(--bg-popup-hover)] transition-colors flex items-center gap-2"
             >
               <Layers size={13} strokeWidth={1.75} style={{ color: 'var(--fg-secondary)' }} />
               <span className="text-xs" style={{ color: 'var(--fg-primary)' }}>

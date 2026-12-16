@@ -22,7 +22,7 @@ interface MenuToggleProps {
   onClick: () => void;
 }
 
-const BUTTON_CLASS = `rounded px-2 py-1 text-xs hover:bg-[var(--bg-active)] ${FOCUS_RING_CLASS}`;
+const BUTTON_CLASS = `rounded px-2 py-1 text-xs transition-colors hover:bg-[var(--bg-active)] ${FOCUS_RING_CLASS}`;
 
 const MenuToggle: React.FC<MenuToggleProps> = ({ icon: Icon, iconSize = 14, label, checked, autoFocus, onClick }) => (
   <button
@@ -31,7 +31,7 @@ const MenuToggle: React.FC<MenuToggleProps> = ({ icon: Icon, iconSize = 14, labe
     aria-checked={checked}
     autoFocus={autoFocus}
     onClick={onClick}
-    className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 ${FOCUS_RING_CLASS}`}
+    className={`w-full px-3 py-1.5 text-left text-xs flex items-center gap-2 ${FOCUS_RING_CLASS}`}
     style={{ color: 'var(--fg-primary)' }}
   >
     <span className="grid w-4 place-items-center">

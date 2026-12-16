@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useDeferredValue } from 'react';
 import { FilePenLine, Plus, Trash, FolderPlus, Folder as FolderIcon, FolderOpen, Ellipsis, Pencil } from 'lucide-react';
 import { noteService, folderService, type Note, type Folder } from '@/services';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useToast } from '@/contexts/ToastContext';
-import { useSidebarGroupCollapsed } from '@/hooks';
+import { useSidebarGroupCollapsed, useNewIds } from '@/hooks';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 import { matchesFilter } from '@/lib/sidebarFilter';
 import SidebarGroupHeader, { HeaderAction } from '@/components/layout/sidebar/SidebarGroupHeader';
@@ -30,10 +30,18 @@ export const NotesList: React.FC<NotesListProps> = ({
 }) => {
   const toast = useToast();
   const { collapsed: isCollapsed, toggle: toggleCollapsed, expand } = useSidebarGroupCollapsed('notes');
+  // The header reacts at once; the rows follow in a later render so the chevron does not wait for them.
+  const rowsHidden = useDeferredValue(isCollapsed);
   const [notes, setNotes] = useState<Note[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
+  // Which session's list is on screen; a reload of the same one keeps its rows instead of blanking them.
+  const [loadedScope, setLoadedScope] = useState<string | null>(null);
+  const scope = sessionId ?? '';
+  const listReady = loadedScope === scope;
+  const freshNotes = useNewIds(notes.map((n) => n.id), scope, listReady);
+  const freshFolders = useNewIds(folders.map((f) => f.id), scope, listReady);
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
   const [isCreatingFolder, setIsCreatingFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
@@ -66,6 +74,7 @@ export const NotesList: React.FC<NotesListProps> = ({
       ]);
       setNotes(notesResult);
       setFolders(foldersResult);
+      setLoadedScope(sessionId ?? '');
     } catch (err) {
       console.error('Failed to load notes:', err);
     } finally {
@@ -281,6 +290,7 @@ export const NotesList: React.FC<NotesListProps> = ({
       key={note.id}
       title={note.title || 'Untitled'}
       depth={depth}
+      enter={freshNotes.has(note.id)}
       selected={activeNoteId === note.id}
       onClick={() => handleNoteClick(note.id, note.title)}
       actions={
@@ -323,9 +333,9 @@ export const NotesList: React.FC<NotesListProps> = ({
       </SidebarGroupHeader>
 
       {/* Notes and Folders list */}
-      {!isCollapsed && (
-        <div onClick={() => setSelectedFolderId(null)}>
-          {isLoading ? (
+      {!rowsHidden && (
+        <div className="motion-fade" onClick={() => setSelectedFolderId(null)}>
+          {isLoading && !listReady ? (
             <GroupMessage text="Loading…" />
           ) : notes.length === 0 && folders.length === 0 && !isCreatingFolder ? (
             <GroupMessage text="No notes yet" />
@@ -398,6 +408,7 @@ export const NotesList: React.FC<NotesListProps> = ({
                         icon={isExpanded ? FolderOpen : FolderIcon}
                         title={folder.name}
                         expanded={isExpanded}
+                        enter={freshFolders.has(folder.id)}
                         selected={selectedFolderId === folder.id}
                         onClick={() => handleFolderClick(folder.id)}
                         meta={folderNotes.length}
@@ -426,7 +437,7 @@ export const NotesList: React.FC<NotesListProps> = ({
                                     setOriginalFolderName(folder.name);
                                     setOpenFolderMenu(null);
                                   }}
-                                  className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 ${FOCUS_RING_CLASS}`}
+                                  className={`w-full px-3 py-1.5 text-left text-xs flex items-center gap-2 ${FOCUS_RING_CLASS}`}
                                   style={{ color: 'var(--fg-primary)' }}
                                 >
                                   <Pencil size={12} strokeWidth={1.75} />
@@ -438,7 +449,7 @@ export const NotesList: React.FC<NotesListProps> = ({
                                     setConfirmFolderDelete({ isOpen: true, folderId: folder.id, folderName: folder.name });
                                     setOpenFolderMenu(null);
                                   }}
-                                  className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 ${FOCUS_RING_CLASS}`}
+                                  className={`w-full px-3 py-1.5 text-left text-xs flex items-center gap-2 ${FOCUS_RING_CLASS}`}
                                   style={{ color: 'var(--danger)' }}
                                 >
                                   <Trash size={12} strokeWidth={1.75} />
@@ -479,7 +490,7 @@ export const NotesList: React.FC<NotesListProps> = ({
               setOpenNoteMenu(null);
               handleNoteClick(target.id, target.title);
             }}
-            className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
+            className={`w-full px-3 py-1.5 text-left text-xs flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
             style={{ color: 'var(--fg-primary)' }}
           >
             <FilePenLine size={12} strokeWidth={1.75} />
@@ -493,7 +504,7 @@ export const NotesList: React.FC<NotesListProps> = ({
               setOpenNoteMenu(null);
               handleDeleteNote(target.id, target.title || 'Untitled');
             }}
-            className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
+            className={`w-full px-3 py-1.5 text-left text-xs flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
             style={{ color: 'var(--danger)' }}
           >
             <Trash size={12} strokeWidth={1.75} />

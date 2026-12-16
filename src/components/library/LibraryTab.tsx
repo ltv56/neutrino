@@ -358,7 +358,7 @@ const LibraryTab: React.FC = () => {
               setMenuState(null);
               openDocument(target);
             }}
-            className={`w-full px-2.5 py-1.5 rounded-md text-left text-[13px] font-normal hover:bg-[var(--bg-tertiary)] flex items-center gap-2.5 whitespace-nowrap transition-colors ${FOCUS_RING_CLASS}`}
+            className={`w-full px-2.5 py-1.5 rounded-md text-left text-[13px] font-normal flex items-center gap-2.5 whitespace-nowrap transition-colors ${FOCUS_RING_CLASS}`}
             style={{ color: 'var(--fg-primary)' }}
           >
             <BookOpen size={14} strokeWidth={1.65} style={{ color: 'var(--fg-secondary)' }} />
@@ -373,7 +373,7 @@ const LibraryTab: React.FC = () => {
                 setMenuState(null);
                 void handleToggleSession(target);
               }}
-              className={`w-full px-2.5 py-1.5 rounded-md text-left text-[13px] font-normal hover:bg-[var(--bg-tertiary)] flex items-center gap-2.5 whitespace-nowrap transition-colors ${FOCUS_RING_CLASS}`}
+              className={`w-full px-2.5 py-1.5 rounded-md text-left text-[13px] font-normal flex items-center gap-2.5 whitespace-nowrap transition-colors ${FOCUS_RING_CLASS}`}
               style={{ color: 'var(--fg-primary)' }}
             >
               {sessionDocIds.has(menuState.doc.id) ? (

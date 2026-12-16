@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Minus, Plus, MessageSquare } from 'lucide-re
 import Tooltip from '@/components/common/Tooltip';
 import { MIN_ZOOM, MAX_ZOOM, ZOOM_LEVELS } from '@/constants/pdfZoom';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
+import { useExitFade } from '@/lib/useExitFade';
 
 interface PDFToolbarProps {
   zoomMode: 'fit-page' | 'fit-width' | 'manual';
@@ -52,6 +53,7 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
   const [isZoomDropdownOpen, setIsZoomDropdownOpen] = useState(false);
   const [pageDraft, setPageDraft] = useState(String(currentPage));
   const zoomDropdownRef = useRef<HTMLDivElement>(null);
+  const zoomMenuExitRef = useExitFade<HTMLDivElement>();
 
   useEffect(() => {
     setPageDraft(String(currentPage));
@@ -89,9 +91,9 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
   const zoomLabel =
     zoomMode === 'fit-page' ? 'Fit' : zoomMode === 'fit-width' ? 'Width' : `${Math.round(manualZoom * 100)}%`;
 
-  const menuItemStyle = (active: boolean): React.CSSProperties => ({
-    backgroundColor: active ? 'var(--bg-active)' : 'transparent',
-  });
+  // An inline 'transparent' would override the hover class of menuItem.
+  const menuItemStyle = (active: boolean): React.CSSProperties | undefined =>
+    active ? { backgroundColor: 'var(--bg-active)' } : undefined;
 
   return (
     <div
@@ -178,9 +180,12 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
 
           {isZoomDropdownOpen && (
             <div
+              ref={zoomMenuExitRef}
               role="menu"
-              className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 rounded-md shadow-lg z-50 motion-popover origin-bottom"
+              className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 rounded-md shadow-lg motion-popover origin-bottom"
               style={{
+                // Above the highlight hover toolbar (999) and comment cards (1000) in the page area.
+                zIndex: 1100,
                 backgroundColor: 'var(--bg-secondary)',
                 border: '1px solid var(--border)',
                 minWidth: '112px',
@@ -258,7 +263,8 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
             style={{ color: commentsOpen ? 'var(--fg-primary)' : 'var(--fg-secondary)' }}
           >
             <MessageSquare size={13} strokeWidth={1.75} style={{ color: commentsOpen ? 'var(--info-text)' : 'currentColor' }} />
-            {commentCount > 0 && <span className="tabular-nums">{commentCount}</span>}
+            {/* keyed so a page change fades the new number in */}
+            {commentCount > 0 && <span key={commentCount} className="tabular-nums motion-count">{commentCount}</span>}
           </button>
         </Tooltip>
 

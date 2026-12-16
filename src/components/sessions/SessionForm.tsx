@@ -129,7 +129,7 @@ export const SessionForm: React.FC<SessionFormProps> = ({
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-2.5 py-1.5 rounded text-sm transition-all"
+              className="px-2.5 py-1.5 rounded text-sm transition-[filter,opacity] duration-150"
               style={{
                 backgroundColor: 'var(--accent)',
                 color: 'white',

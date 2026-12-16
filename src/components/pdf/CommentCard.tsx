@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link2, Ellipsis, Pencil, Trash } from 'lucide-react';
 import type { Highlight } from '@/types';
 import { useToast } from '@/contexts/ToastContext';
-import { DEFAULT_HIGHLIGHT_COLOR, displayHighlightColor } from '@/constants/highlight';
+import { highlightAccent } from '@/lib/highlightAccent';
 import { formatCommentTime } from '@/lib/formatCommentTime';
 import AnchoredMenu from '@/components/layout/sidebar/AnchoredMenu';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
@@ -100,10 +100,7 @@ const CommentCard: React.FC<CommentCardProps> = ({
       ? `${highlight.content.slice(0, QUOTE_MAX)}...`
       : highlight.content
     : null;
-  const accent =
-    highlight.metadata?.kind === 'comment'
-      ? 'var(--info)'
-      : displayHighlightColor(highlight.metadata?.color || DEFAULT_HIGHLIGHT_COLOR);
+  const accent = highlightAccent(highlight);
 
   return (
     <div
@@ -119,6 +116,7 @@ const CommentCard: React.FC<CommentCardProps> = ({
         color: active || editing ? 'var(--fg-primary)' : 'var(--fg-secondary)',
         fontSize: 13,
         lineHeight: 1.5,
+        transition: 'background-color 120ms ease-out, border-color 120ms ease-out, box-shadow 120ms ease-out, color 120ms ease-out',
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 24, marginBottom: 4 }}>
@@ -145,7 +143,7 @@ const CommentCard: React.FC<CommentCardProps> = ({
                     setMenuAnchor(null);
                     onDelete();
                   }}
-                  className={`w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
+                  className={`w-full px-3 py-1.5 text-left text-xs flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
                   style={{ color: 'var(--danger)' }}
                 >
                   <Trash size={12} strokeWidth={1.75} />
@@ -252,6 +250,9 @@ const CardButton: React.FC<CardButtonProps> = ({
       e.stopPropagation();
       onClick(e);
     }}
+    className={`transition-colors ${
+      disabled ? '' : primary ? 'hover:brightness-110' : 'hover:bg-[color-mix(in_srgb,var(--fg-primary)_10%,transparent)]'
+    }`}
     style={{
       display: 'inline-flex',
       alignItems: 'center',
@@ -261,7 +262,8 @@ const CardButton: React.FC<CardButtonProps> = ({
       border: primary || icon ? 'none' : '1px solid var(--border)',
       borderRadius: 4,
       cursor: disabled ? 'default' : 'pointer',
-      background: primary ? 'var(--accent)' : 'transparent',
+      // No inline transparent: it would override the hover class.
+      background: primary ? 'var(--accent)' : undefined,
       color: primary ? 'white' : 'var(--fg-secondary)',
       opacity: disabled ? 0.6 : 1,
     }}

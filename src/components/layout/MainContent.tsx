@@ -70,6 +70,7 @@ const MainContent: React.FC<MainContentProps> = ({ activeTab, isFocused = true, 
         borderStyle: 'solid',
         borderColor: isFocused ? 'var(--pane-focus)' : 'var(--border-light)',
         opacity: isDimmed ? 0.92 : 1,
+        transition: 'border-color 150ms ease-out, opacity 150ms ease-out',
       }}
     >
       <div className="flex-1 min-h-0">

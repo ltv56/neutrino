@@ -13,6 +13,7 @@ import { getDisplayValue, rebuildQueryWithFilters, buildFilterQuery, deleteBadge
 import { documentService, noteService } from '@/services';
 import { buildRecentItems, type RecentPaletteItem } from '@/lib/commandPalette';
 import type { CommandPaletteProps } from './types';
+import { useExitFade } from '@/lib/useExitFade';
 
 const CommandPalette: React.FC<CommandPaletteProps> = ({
   isOpen,
@@ -28,6 +29,8 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
   const [filterDropdownPosition, setFilterDropdownPosition] = useState({ top: 0, right: 0 });
 
   const inputRef = useRef<HTMLInputElement>(null);
+  const backdropExitRef = useExitFade<HTMLDivElement>();
+  const panelExitRef = useExitFade<HTMLDivElement>();
   const filterButtonRef = useRef<HTMLButtonElement>(null);
 
   const suggestions = useSuggestions(query);
@@ -121,10 +124,10 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   return (
     <>
-      <div className="command-palette-backdrop motion-modal-backdrop fixed inset-0 z-50"
+      <div ref={backdropExitRef} className="motion-modal-backdrop fixed inset-0 z-50"
            style={{ backgroundColor: 'rgba(0, 0, 0, 0.55)', backdropFilter: 'blur(2px)' }}
            onClick={onClose} />
-      <div className="command-palette-content motion-palette-panel fixed top-24 left-1/2 z-50 w-full max-w-2xl rounded-xl shadow-2xl overflow-hidden"
+      <div ref={panelExitRef} className="command-palette-content motion-palette-panel fixed top-24 left-1/2 z-50 w-full max-w-2xl rounded-xl shadow-2xl overflow-hidden"
            style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)' }}>
         <div className="flex items-center gap-2 px-4 py-3 relative" style={{ borderBottom: '1px solid var(--border)' }}>
           <Search size={20} style={{ color: isSearching ? 'var(--fg-primary)' : 'var(--fg-secondary)' }}

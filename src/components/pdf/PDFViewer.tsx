@@ -1,4 +1,5 @@
-import React, { useId, useEffect, useRef, useState, useCallback } from 'react';
+import React, { useId, useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
+import { flushSync } from 'react-dom';
 import * as pdfjsLib from 'pdfjs-dist';
 import { TextLayer } from 'pdfjs-dist';
 import { documentService, documentPositionTracker, indexDocumentPages, pdfService } from '@/services';
@@ -10,11 +11,14 @@ import PDFToolbar from './PDFToolbar';
 import { useHighlights } from '@/hooks/useHighlights';
 import { useLinkCount } from '@/hooks/useLinkCount';
 import { useTextSelection } from '@/hooks/useTextSelection';
-import { ZOOM_STEP, MIN_ZOOM, MAX_ZOOM } from '@/constants/pdfZoom';
-import { COMMENT_COLUMN_WIDTH, COMMENT_COLUMN_MIN_CONTAINER, COMMENT_FIT_MIN_CONTAINER } from '@/constants/comments';
+import { ZOOM_STEP, MIN_ZOOM, MAX_ZOOM, PDF_TOOLBAR_HEIGHT } from '@/constants/pdfZoom';
+import { COMMENT_COLUMN_WIDTH, COMMENT_COLUMN_MIN_CONTAINER } from '@/constants/comments';
 import CommentColumn from './CommentColumn';
+import CommentDock from './CommentDock';
 import { countComments, hasComment } from '@/lib/comments';
+import { anchorRects, scaleRects } from '@/lib/highlightGeometry';
 import BacklinksSlidePanel from '@/components/links/BacklinksSlidePanel';
+import { useExitFade, type ExitOptions } from '@/lib/useExitFade';
 import SelectionToolbar from './SelectionToolbar';
 import { usePdfKeyboardShortcuts } from '@/hooks/usePdfKeyboardShortcuts';
 import { usePdfReadingProgress } from '@/hooks/usePdfReadingProgress';
@@ -54,8 +58,12 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
  */
 
 const COMMENTS_OPEN_KEY = 'neutrino.commentsOpen';
-// Below this width the Links panel covers the PDF instead of docking beside it.
-const DOCK_MIN_WIDTH = 640;
+// The column is a flex child that takes the page's room, so its clone is pinned in place while it fades.
+const COLUMN_EXIT: ExitOptions = { overlay: true };
+// Picking a comment in the dock zooms in to this scale (unless already past it) and puts the highlight in the middle.
+const FOCUS_ZOOM = 1.5;
+// The Links panel floats over the viewer and is as wide as a comment, so at most it covers the comments.
+const LINKS_PANEL_MAX_WIDTH = 320;
 
 const syncNoteLinks = (noteId: string, content: string): Promise<void> =>
   noteLinkService
@@ -89,7 +97,6 @@ const toast = (type: 'info' | 'error', message: string): void => {
 };
 
 const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initialScrollPosition, isFocused = true }) => {
-  const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const textLayerRef = useRef<HTMLDivElement>(null);
@@ -105,10 +112,22 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   const [totalPages, setTotalPages] = useState(0);
   const [zoomMode, setZoomMode] = useState<'fit-page' | 'fit-width' | 'manual'>('fit-page');
   const [manualZoom, setManualZoom] = useState(1.0);
-  const [needsRender, setNeedsRender] = useState(false);
+  // Each request bumps a counter instead of raising a flag: a flag raised while the page could not be drawn yet
+  // stayed true, and every later request (a resize, say) was then ignored.
+  const [renderRequest, setRenderRequest] = useState(0);
+  const requestRender = useCallback(() => setRenderRequest((n) => n + 1), []);
+  const renderServedRef = useRef(0);
+  // the zoom to go back to once the comment picked in the dock is let go, and the highlight to bring into view after the zoom renders
+  const focusRestoreRef = useRef<{ mode: 'fit-page' | 'fit-width' | 'manual'; manual: number; id: string } | null>(null);
+  // where a highlight sat on screen before a focus zoom: the page grows or shrinks from that spot once the new scale has rendered
+  // ux/uy: the spot in page units. mode: 'keep' holds it where it was on screen, 'centre' brings it to the middle of the viewer, 'none' only animates.
+  const zoomAnchorRef = useRef<{ ux: number; uy: number; x: number; y: number; scale: number; mode: 'keep' | 'centre' | 'none'; at: number } | null>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
   const [canvasDimensions, setCanvasDimensions] = useState({ width: 0, height: 0 });
   const [currentScale, setCurrentScale] = useState(1.0); // Track current viewport scale
   const [isBacklinksPanelOpen, setIsBacklinksPanelOpen] = useState(false);
+  const columnExitRef = useExitFade<HTMLDivElement>(undefined, COLUMN_EXIT);
+  const overlayExitRef = useExitFade<HTMLDivElement>();
   const [isTextLayerReady, setIsTextLayerReady] = useState(false);
   const [commentsOpen, setCommentsOpen] = useState(() => {
     try {
@@ -118,10 +137,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     }
   });
   const [containerWidth, setContainerWidth] = useState(0);
-  const [canDockLinks, setCanDockLinks] = useState(true);
-  const [floatAll, setFloatAll] = useState(false);
-  // narrow viewer: the comments button shrinks the page so the column fits beside it
-  const [fitColumn, setFitColumn] = useState(false);
+  const [containerHeight, setContainerHeight] = useState(0);
   const linkCount = useLinkCount(documentId, 'document');
 
   const viewerId = useId();
@@ -132,20 +148,6 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   useEffect(() => () => setVisiblePage(viewerId, null), [viewerId]);
 
   useEffect(() => {
-    setFloatAll(false);
-  }, [currentPage]);
-
-  useEffect(() => {
-    const el = rootRef.current;
-    if (!el) return;
-    const update = () => setCanDockLinks(el.clientWidth >= DOCK_MIN_WIDTH);
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [loading]);
-
-  useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
     let rafId: number | null = null;
@@ -153,11 +155,12 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       const w = el.clientWidth;
       const h = el.clientHeight;
       setContainerWidth(w);
+      setContainerHeight(h);
       const prev = lastContainerSizeRef.current;
       const changed = prev.width !== 0 && (prev.width !== w || prev.height !== h);
       lastContainerSizeRef.current = { width: w, height: h };
       if (changed && zoomMode !== 'manual') {
-        setNeedsRender(true);
+        requestRender();
       }
     };
     const observer = new ResizeObserver(() => {
@@ -170,7 +173,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       observer.disconnect();
       if (rafId !== null) cancelAnimationFrame(rafId);
     };
-  }, [loading, zoomMode]);
+  }, [loading, zoomMode, requestRender]);
 
   const { textSelection, clearTextSelection } = useTextSelection({
     textLayerRef,
@@ -208,6 +211,47 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   }, [currentPage]);
 
   const hasPageComments = highlights.some((h) => h.id === editingId || hasComment(h));
+
+  const persistCommentsOpen = useCallback(
+    (next: boolean, remember = true) => {
+      setCommentsOpen(next);
+      requestRender();
+      if (!remember) return;
+      try {
+        window.localStorage.setItem(COMMENTS_OPEN_KEY, String(next));
+      } catch {
+        // storage is only a convenience
+      }
+    },
+    [requestRender]
+  );
+
+  // Where the comments go, decided by the pane's width and zoom, never by the dock itself: the dock shrinks a fitted page,
+  // so a test on the page size would flip with every change of the dock.
+  // - wide pane: the column beside the page; the fit modes make room for it, a fixed zoom needs the page to leave room
+  // - otherwise: the dock under the page
+  // +1: a page fitted next to the column can come out a fraction of a pixel too wide
+  // before the first measure the width is 0, which would read as a narrow pane and send the comments to the dock
+  const measured = containerWidth > 0;
+  const columnRoom = containerWidth + 1 >= canvasDimensions.width + 64 + COMMENT_COLUMN_WIDTH;
+  const columnCapable = containerWidth >= COMMENT_COLUMN_MIN_CONTAINER && (zoomMode !== 'manual' || columnRoom);
+  const wantsColumn = commentsOpen && hasPageComments && measured && columnCapable;
+  // a fitted page is still shrinking to the column for a moment: nothing shows yet, rather than a dock that flashes
+  const showColumn = wantsColumn && columnRoom;
+  // the dock stays on a page without comments too, at the same height, so turning the page does not move the PDF
+  const showDock = commentsOpen && measured && !columnCapable;
+
+  // Comments that were in the dock do not jump into the column when the pane or zoom gives it room: they close.
+  const lastPlacementRef = useRef<'column' | 'dock' | null>(null);
+  const placement = wantsColumn ? 'column' : showDock ? 'dock' : null;
+  useEffect(() => {
+    if (!placement) {
+      lastPlacementRef.current = null;
+      return;
+    }
+    if (lastPlacementRef.current === 'dock' && placement === 'column') persistCommentsOpen(false, false);
+    lastPlacementRef.current = placement;
+  }, [placement, persistCommentsOpen]);
 
   // PDF Cache
   const { getDocument: getCachedDocument, setDocument: cacheDocument, getPage: getCachedPage, setPage: cachePage } = usePDFCache();
@@ -251,7 +295,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     const scaleToFitHeight = availableHeight / baseViewport.height;
     // Wide viewers keep room for the comment column only when the page has comments to show.
     const reserveColumn =
-      commentsOpen && hasPageComments && (containerWidth >= COMMENT_COLUMN_MIN_CONTAINER || fitColumn);
+      commentsOpen && hasPageComments && containerWidth >= COMMENT_COLUMN_MIN_CONTAINER;
     const columnReserve = reserveColumn ? COMMENT_COLUMN_WIDTH : 0;
     const scaleToFitWidth = (containerWidth - 64 - columnReserve) / baseViewport.width;
 
@@ -295,8 +339,11 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       context.drawImage(buffer, 0, 0);
       canvas.classList.add('pdf-page-shown');
       // Store CSS canvas dimensions and current scale for highlight overlay
-      setCanvasDimensions({ width: viewport.width, height: viewport.height });
-      setCurrentScale(finalScale);
+      // committed now, in the same task as the canvas swap: the zoom animation must be set before the new size is ever painted
+      flushSync(() => {
+        setCanvasDimensions({ width: viewport.width, height: viewport.height });
+        setCurrentScale(finalScale);
+      });
 
       // Render text layer using PDF.js built-in TextLayer class
       if (textLayer) {
@@ -365,7 +412,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
         console.error('Render error:', err);
       }
     }
-  }, [zoomMode, manualZoom, commentsOpen, hasPageComments, fitColumn, documentId, getCachedPage, cachePage]);
+  }, [zoomMode, manualZoom, commentsOpen, hasPageComments, documentId, getCachedPage, cachePage]);
 
   // The backend knows which port it bound; probing could reach another running instance
   const getServerPort = useCallback(async (): Promise<number | null> => {
@@ -423,7 +470,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
         const startPage = chooseStartPage({ openAt, readingProgress: doc.reading_progress, numPages: pdf.numPages });
         setCurrentPage(startPage);
         setLoading(false);
-        setNeedsRender(true);
+        requestRender();
 
         if (tabId) {
           tabPositionTracker.updatePosition(tabId, { currentPage: startPage });
@@ -487,7 +534,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       setError(err instanceof Error ? err.message : 'Failed to load PDF');
       setLoading(false);
     }
-  }, [documentId, getCachedDocument, cacheDocument, getServerPort, tabId, openAt]);
+  }, [documentId, getCachedDocument, cacheDocument, getServerPort, tabId, openAt, requestRender]);
 
   useEffect(() => {
     const genRef = loadGenRef;
@@ -515,17 +562,16 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
 
   // Render page when canvas is ready and we have a PDF to render
   useEffect(() => {
-    if (needsRender && pdfDocRef.current && canvasRef.current) {
-      renderPage(pdfDocRef.current, currentPage);
-      setNeedsRender(false);
-    }
-  }, [needsRender, currentPage, renderPage]);
+    if (renderRequest === renderServedRef.current || !pdfDocRef.current || !canvasRef.current) return;
+    renderServedRef.current = renderRequest;
+    renderPage(pdfDocRef.current, currentPage);
+  }, [renderRequest, currentPage, renderPage]);
 
   // Page navigation handlers
   const goToPage = useCallback((pageNum: number) => {
     if (pageNum >= 1 && pageNum <= totalPages && pdfDocRef.current) {
       setCurrentPage(pageNum);
-      setNeedsRender(true);
+      requestRender();
 
       // Update centralized tracker immediately (single source of truth)
       if (document) {
@@ -550,7 +596,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
         }));
       }
     }
-  }, [totalPages, tabId, document]);
+  }, [totalPages, tabId, document, requestRender]);
 
   const goToPreviousPage = useCallback(() => {
     if (currentPage > 1) {
@@ -564,35 +610,158 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     }
   }, [currentPage, totalPages, goToPage]);
 
+  // The page point at the middle of the viewer stays put while the zoom changes.
+  const captureViewAnchor = useCallback((): void => {
+    const canvas = canvasRef.current;
+    const container = containerRef.current;
+    if (!canvas || !container) return;
+    const box = container.getBoundingClientRect();
+    const page = canvas.getBoundingClientRect();
+    const x = box.left + container.clientWidth / 2;
+    const y = box.top + container.clientHeight / 2;
+    zoomAnchorRef.current = {
+      ux: (x - page.left) / currentScale,
+      uy: (y - page.top) / currentScale,
+      x,
+      y,
+      scale: currentScale,
+      mode: 'keep',
+      at: performance.now(),
+    };
+  }, [currentScale]);
+
   const zoomIn = useCallback(() => {
+    focusRestoreRef.current = null;
+    captureViewAnchor();
     const base = zoomMode === 'manual' ? manualZoom : currentScale;
     setZoomMode('manual');
     setManualZoom(Math.min(Math.round((base + ZOOM_STEP) * 100) / 100, MAX_ZOOM));
-    setNeedsRender(true);
-  }, [zoomMode, manualZoom, currentScale]);
+    requestRender();
+  }, [zoomMode, manualZoom, currentScale, requestRender, captureViewAnchor]);
 
   const zoomOut = useCallback(() => {
+    focusRestoreRef.current = null;
+    captureViewAnchor();
     const base = zoomMode === 'manual' ? manualZoom : currentScale;
     setZoomMode('manual');
     setManualZoom(Math.max(Math.round((base - ZOOM_STEP) * 100) / 100, MIN_ZOOM));
-    setNeedsRender(true);
-  }, [zoomMode, manualZoom, currentScale]);
+    requestRender();
+  }, [zoomMode, manualZoom, currentScale, requestRender, captureViewAnchor]);
 
   const fitToPage = useCallback(() => {
+    focusRestoreRef.current = null;
+    captureViewAnchor();
     setZoomMode('fit-page');
-    setNeedsRender(true);
-  }, []);
+    requestRender();
+  }, [requestRender, captureViewAnchor]);
 
   const fitToWidth = useCallback(() => {
+    focusRestoreRef.current = null;
+    captureViewAnchor();
     setZoomMode('fit-width');
-    setNeedsRender(true);
-  }, []);
+    requestRender();
+  }, [requestRender, captureViewAnchor]);
 
   const setZoomLevel = useCallback((level: number) => {
+    focusRestoreRef.current = null;
+    captureViewAnchor();
     setZoomMode('manual');
     setManualZoom(level);
-    setNeedsRender(true);
-  }, []);
+    requestRender();
+  }, [requestRender, captureViewAnchor]);
+
+  // Scrolls the page so the highlight sits in the middle of the viewer. Waits a frame: opening a dock row resizes the dock.
+  const revealHighlight = useCallback(
+    (id: string) => {
+      const h = highlights.find((x) => x.id === id);
+      const rect = h && scaleRects(anchorRects(h.position_data), currentScale)[0];
+      requestAnimationFrame(() => {
+        const container = containerRef.current;
+        const canvas = canvasRef.current;
+        if (!rect || !container || !canvas) return;
+        const box = container.getBoundingClientRect();
+        const page = canvas.getBoundingClientRect();
+        container.scrollTo({
+          top: container.scrollTop + page.top - box.top + rect.y + rect.height / 2 - container.clientHeight / 2,
+          left: container.scrollLeft + page.left - box.left + rect.x + rect.width / 2 - container.clientWidth / 2,
+          behavior: 'smooth',
+        });
+      });
+    },
+    [highlights, currentScale]
+  );
+
+  const captureZoomAnchor = useCallback((id: string, mode: 'centre' | 'none'): void => {
+    const h = highlights.find((x) => x.id === id);
+    const rect = h && anchorRects(h.position_data)[0];
+    const canvas = canvasRef.current;
+    if (!rect || !canvas) return;
+    const box = canvas.getBoundingClientRect();
+    const ux = rect.x + rect.width / 2;
+    const uy = rect.y + rect.height / 2;
+    zoomAnchorRef.current = {
+      ux,
+      uy,
+      x: box.left + ux * currentScale,
+      y: box.top + uy * currentScale,
+      scale: currentScale,
+      mode,
+      at: performance.now(),
+    };
+  }, [highlights, currentScale]);
+
+  // The new scale is on screen: place the spot (kept where it was, or in the middle), then let the page grow or shrink from there.
+  useLayoutEffect(() => {
+    const anchor = zoomAnchorRef.current;
+    const wrap = pageRef.current;
+    const canvas = canvasRef.current;
+    const container = containerRef.current;
+    if (!anchor || !wrap || !canvas || !container || Math.abs(currentScale - anchor.scale) < 0.001) return;
+    zoomAnchorRef.current = null;
+    if (performance.now() - anchor.at > 2000) return;
+    const cx = anchor.ux * currentScale;
+    const cy = anchor.uy * currentScale;
+    let page = canvas.getBoundingClientRect();
+    if (anchor.mode !== 'none') {
+      const box = container.getBoundingClientRect();
+      const targetX = anchor.mode === 'centre' ? box.left + container.clientWidth / 2 : anchor.x;
+      const targetY = anchor.mode === 'centre' ? box.top + container.clientHeight / 2 : anchor.y;
+      container.scrollTop += page.top + cy - targetY;
+      container.scrollLeft += page.left + cx - targetX;
+      page = canvas.getBoundingClientRect();
+    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const wrapBox = wrap.getBoundingClientRect();
+    wrap.style.transformOrigin = `${page.left - wrapBox.left + cx}px ${page.top - wrapBox.top + cy}px`;
+    // The scale moves in log steps so the zoom speed feels even: a straight scale ramp rushes the first moments of a 4x jump.
+    const ratio = anchor.scale / currentScale;
+    const dx = anchor.x - (page.left + cx);
+    const dy = anchor.y - (page.top + cy);
+    const steps = 20;
+    const frames = Array.from({ length: steps + 1 }, (_, i) => {
+      const t = i / steps;
+      const left = Math.pow(1 - t, 3);
+      return { offset: t, transform: `translate(${dx * left}px, ${dy * left}px) scale(${Math.exp(Math.log(ratio) * left)})` };
+    });
+    const anim = wrap.animate(frames, {
+      duration: 280 + 130 * Math.min(Math.abs(Math.log(ratio)), 1.4),
+      easing: 'linear',
+    });
+    anim.onfinish = anim.oncancel = () => {
+      wrap.style.transformOrigin = '';
+    };
+  }, [currentScale]);
+
+  // the comment was let go (Esc, a click elsewhere, the same row again): back to the zoom it came from
+  useEffect(() => {
+    const prev = focusRestoreRef.current;
+    if (!prev || activeId || editingId) return;
+    focusRestoreRef.current = null;
+    captureZoomAnchor(prev.id, 'none');
+    setZoomMode(prev.mode);
+    setManualZoom(prev.manual);
+    requestRender();
+  }, [activeId, editingId, requestRender, captureZoomAnchor]);
 
   usePdfKeyboardShortcuts({ isFocused, containerRef, goToPreviousPage, goToNextPage, zoomIn, zoomOut, fitToPage });
   // page 1 before the document has loaded is not a position: saving it would wipe the real one
@@ -737,45 +906,39 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     );
   }
 
-  // +1: a page fitted next to the column can come out a fraction of a pixel too wide
-  const wide = containerWidth + 1 >= canvasDimensions.width + 64 + COMMENT_COLUMN_WIDTH;
-  const showColumn = commentsOpen && hasPageComments && wide;
   // A card shows on its own when it is the active (or edited) one, even with the column closed
   const activeCardVisible = highlights.some(
     (h) => h.id === editingId || (h.id === activeId && hasComment(h))
   );
-  const commentsVisible = showColumn || (!wide && floatAll) || activeCardVisible;
+  const commentsVisible = showColumn || showDock || activeCardVisible;
 
-  const persistCommentsOpen = (next: boolean) => {
-    if (next === commentsOpen) return;
-    setCommentsOpen(next);
-    setNeedsRender(true);
-    try {
-      window.localStorage.setItem(COMMENTS_OPEN_KEY, String(next));
-    } catch {
-      // storage is only a convenience
+  // A row of the dock was picked. The page zooms to the highlight, and the same comment picked again lets it go.
+  const focusHighlight = (id: string) => {
+    if (id === activeId && id !== editingId) {
+      activateFromCard(null);
+      return;
+    }
+    activateFromCard(id);
+    if (currentScale + 0.01 < FOCUS_ZOOM) {
+      focusRestoreRef.current ??= { mode: zoomMode, manual: manualZoom, id };
+      focusRestoreRef.current.id = id;
+      captureZoomAnchor(id, 'centre');
+      setZoomMode('manual');
+      setManualZoom(FOCUS_ZOOM);
+      requestRender();
+    } else {
+      if (focusRestoreRef.current) focusRestoreRef.current.id = id;
+      revealHighlight(id);
     }
   };
 
   const toggleComments = () => {
     if (editingId) return;
     if (commentsVisible) {
-      if (fitColumn) {
-        setFitColumn(false);
-        setNeedsRender(true);
-      } else if (wide) persistCommentsOpen(false);
-      setFloatAll(false);
+      persistCommentsOpen(false);
       activateFromCard(null);
-    } else if (wide) {
-      persistCommentsOpen(true);
-    } else if (containerWidth >= COMMENT_FIT_MIN_CONTAINER) {
-      // shrink the page to make room; a manual zoom would keep it too wide
-      if (zoomMode === 'manual') setZoomMode('fit-page');
-      persistCommentsOpen(true);
-      setFitColumn(true);
-      setNeedsRender(true);
     } else {
-      setFloatAll(true);
+      persistCommentsOpen(true);
     }
   };
 
@@ -786,7 +949,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       mode={mode}
       pageWidth={canvasDimensions.width}
       pageHeight={canvasDimensions.height}
-      showAll={mode === 'overlay' && !wide && floatAll}
+      // A page that fits the viewer has no scrolling, so the column can stack from the top.
+      pack={canvasDimensions.height <= containerHeight}
       activeId={activeId}
       editingId={editingId}
       onActivate={activateFromCard}
@@ -800,7 +964,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   );
 
   return (
-    <div ref={rootRef} className="relative flex h-full overflow-hidden">
+    <div className="relative flex h-full overflow-hidden">
       <div className="relative flex flex-1 min-w-0 flex-col overflow-hidden">
         {/* Scrollable canvas area */}
         {/* stable gutter: a scrollbar showing up must not shrink the width the column check uses */}
@@ -808,6 +972,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
           <div className="min-h-full flex items-center">
             <div className="flex items-start" style={{ margin: '0 auto' }}>
               <div
+                ref={pageRef}
                 style={{
                   position: 'relative',
                   flexShrink: 0,
@@ -850,8 +1015,10 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
                     onQuoteToNote={(choose) => void handleQuoteToNote(choose)}
                   />
                 )}
-                {!showColumn && (
+                {/* A floating Links panel sits under the cards (z 1000), so they step aside while it is open */}
+                {!showColumn && !showDock && !isBacklinksPanelOpen && (
                   <div
+                    ref={overlayExitRef}
                     style={{
                       position: 'absolute',
                       top: 0,
@@ -867,6 +1034,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
                 )}
                 {showColumn && (containerWidth - canvasDimensions.width) / 2 >= COMMENT_COLUMN_WIDTH + 16 && (
                   <div
+                    ref={columnExitRef}
                     style={{
                       position: 'absolute',
                       top: 0,
@@ -880,13 +1048,29 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
                 )}
               </div>
               {showColumn && (containerWidth - canvasDimensions.width) / 2 < COMMENT_COLUMN_WIDTH + 16 && (
-                <div style={{ position: 'relative', width: COMMENT_COLUMN_WIDTH, height: canvasDimensions.height, flexShrink: 0 }}>
+                <div ref={columnExitRef} style={{ position: 'relative', width: COMMENT_COLUMN_WIDTH, height: canvasDimensions.height, flexShrink: 0 }}>
                   {commentColumn('column')}
                 </div>
               )}
             </div>
           </div>
         </div>
+
+        {showDock && (
+          <CommentDock
+            highlights={highlights}
+            activeId={activeId}
+            editingId={editingId}
+            pulse={cardPulse}
+            onActivate={activateFromCard}
+            onPick={focusHighlight}
+            onStartEdit={startEdit}
+            onSave={saveNote}
+            onCancel={cancelEdit}
+            onDraftChange={setEditingDraft}
+            onDelete={deleteHighlight}
+          />
+        )}
 
         <PDFToolbar
           zoomMode={zoomMode}
@@ -913,7 +1097,9 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       {/* Backlinks Slide Panel */}
       <BacklinksSlidePanel
         isOpen={isBacklinksPanelOpen}
-        docked={canDockLinks}
+        defaultWidth={COMMENT_COLUMN_WIDTH}
+        maxWidth={LINKS_PANEL_MAX_WIDTH}
+        bottomInset={PDF_TOOLBAR_HEIGHT}
         onClose={() => setIsBacklinksPanelOpen(false)}
         documentId={documentId}
         onNoteSelect={(noteId, title) => {

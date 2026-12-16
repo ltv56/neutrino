@@ -1,6 +1,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { FileUp, LibraryBig } from 'lucide-react';
+import { useExitFade } from '@/lib/useExitFade';
 import type { DropTarget } from '@/lib/dropImport';
 
 interface DropTargetOverlayProps {
@@ -16,6 +17,8 @@ export const DropTargetOverlay: React.FC<DropTargetOverlayProps> = ({
   activeTarget,
   libraryZoneRef,
 }) => {
+  const exitRef = useExitFade<HTMLDivElement>();
+
   if (!visible) return null;
 
   const sessionActive = Boolean(sessionTitle) && activeTarget === 'session';
@@ -35,6 +38,7 @@ export const DropTargetOverlay: React.FC<DropTargetOverlayProps> = ({
 
   return createPortal(
     <div
+      ref={exitRef}
       className="fixed inset-0 flex items-center justify-center pointer-events-none drop-overlay-enter"
       style={{
         zIndex: 9500,
@@ -46,7 +50,7 @@ export const DropTargetOverlay: React.FC<DropTargetOverlayProps> = ({
       <div className="w-full max-w-sm px-4 flex flex-col gap-2.5 drop-overlay-card-enter">
         {sessionTitle && (
           <div
-            className="rounded-xl px-5 py-6 text-center transition-all duration-150 ease-out"
+            className="rounded-xl px-5 py-6 text-center transition-[background-color,border-color,opacity,transform,box-shadow] duration-150 ease-out motion-reduce:transition-none"
             style={zoneStyle(sessionActive)}
           >
             <div
@@ -69,7 +73,7 @@ export const DropTargetOverlay: React.FC<DropTargetOverlayProps> = ({
 
         <div
           ref={libraryZoneRef}
-          className="rounded-xl px-4 py-3.5 flex items-center gap-3 transition-all duration-150 ease-out"
+          className="rounded-xl px-4 py-3.5 flex items-center gap-3 transition-[background-color,border-color,opacity,transform,box-shadow] duration-150 ease-out motion-reduce:transition-none"
           style={zoneStyle(libraryActive)}
         >
           <div

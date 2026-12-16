@@ -3,6 +3,7 @@ import Tooltip from '@/components/common/Tooltip';
 import { currentTarget } from '@/lib/noteTargets';
 import { Highlighter, MessageSquarePlus, Quote } from 'lucide-react';
 import { placeSelectionToolbar } from '@/lib/selectionToolbarPosition';
+import { useExitFade } from '@/lib/useExitFade';
 
 interface SelectionToolbarProps {
   position: { x: number; top: number; bottom: number };
@@ -45,6 +46,7 @@ const SelectionToolbar: React.FC<SelectionToolbarProps> = ({
   onComment,
   onQuoteToNote,
 }) => {
+  const exitRef = useExitFade<HTMLDivElement>();
   const { left, top } = placeSelectionToolbar({
     x: position.x,
     top: position.top,
@@ -57,6 +59,7 @@ const SelectionToolbar: React.FC<SelectionToolbarProps> = ({
 
   return (
     <div
+      ref={exitRef}
       role="toolbar"
       aria-label="Selection actions"
       className="motion-popover origin-bottom"
