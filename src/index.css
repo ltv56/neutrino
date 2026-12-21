@@ -793,6 +793,11 @@
   animation: fadeIn 180ms ease-out both;
 }
 
+/* a page fading in inside a sliding pane reads as arriving after it */
+.split-pane-enter .pdf-page-shown {
+  animation: none;
+}
+
 .loading-late {
   animation: fadeIn 150ms ease-out 400ms both;
 }

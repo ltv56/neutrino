@@ -5,6 +5,7 @@ const EXIT_MS = 140;
 export interface ExitOptions {
   ms?: number;
   easing?: string;
+  id?: string; // to find the running animation and move other things with it
   // Replaces the default fade, e.g. to slide a panel out.
   keyframes?: Keyframe[];
   // For a flex child: the clone is pinned over the spot the element left, so it takes no layout space.
@@ -51,7 +52,12 @@ const exitGhost = (el: HTMLElement, options: ExitOptions): void => {
   parent.insertBefore(ghost, el.nextSibling);
 
   const keyframes = options.keyframes ?? [{ opacity: getComputedStyle(el).opacity }, { opacity: '0' }];
-  const exit = ghost.animate(keyframes, { duration: options.ms ?? EXIT_MS, easing: options.easing ?? 'ease-in', fill: 'forwards' });
+  const exit = ghost.animate(keyframes, {
+    id: options.id,
+    duration: options.ms ?? EXIT_MS,
+    easing: options.easing ?? 'ease-in',
+    fill: 'forwards',
+  });
   exit.onfinish = () => ghost.remove();
   exit.oncancel = () => ghost.remove();
 };

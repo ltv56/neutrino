@@ -20,6 +20,7 @@ import { anchorRects, scaleRects } from '@/lib/highlightGeometry';
 import BacklinksSlidePanel from '@/components/links/BacklinksSlidePanel';
 import { useExitFade, type ExitOptions } from '@/lib/useExitFade';
 import SelectionToolbar from './SelectionToolbar';
+import { useSplitRefit } from '@/hooks/useSplitRefit';
 import { usePdfKeyboardShortcuts } from '@/hooks/usePdfKeyboardShortcuts';
 import { usePdfReadingProgress } from '@/hooks/usePdfReadingProgress';
 import { usePdfJumpEvents } from '@/hooks/usePdfJumpEvents';
@@ -110,6 +111,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   // ux/uy: the spot in page units. mode: 'keep' holds it where it was on screen, 'centre' brings it to the middle of the viewer, 'none' only animates.
   const zoomAnchorRef = useRef<{ ux: number; uy: number; x: number; y: number; scale: number; mode: 'keep' | 'centre' | 'none'; at: number } | null>(null);
   const pageRef = useRef<HTMLDivElement>(null);
+  const drawnPageRef = useRef<pdfjsLib.PDFPageProxy | null>(null);
+  const scaleForRef = useRef<(page: pdfjsLib.PDFPageProxy) => number>(() => 1);
   const pane = useContext(PaneContext);
   // the view Back or Forward asked for: its spot is scrolled to once its page is drawn
   const restoringRef = useRef<PdfView | null>(null);
@@ -137,6 +140,18 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   }, [viewerId, documentId, currentPage, loading]);
   useEffect(() => () => setVisiblePage(viewerId, null), [viewerId]);
 
+  const { follow: followSplit, release: releaseSplit } = useSplitRefit({
+    containerRef,
+    canvasRef,
+    pageRef,
+    targetSize: () => {
+      const page = drawnPageRef.current;
+      if (!page) return undefined;
+      const { width, height } = page.getViewport({ scale: scaleForRef.current(page) });
+      return { width, height };
+    },
+  });
+
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -150,10 +165,14 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       const changed = prev.width !== 0 && (prev.width !== w || prev.height !== h);
       lastContainerSizeRef.current = { width: w, height: h };
       if (changed && zoomMode !== 'manual') {
-        requestRender();
+        const sliding = followSplit(prev);
+        if (sliding) void sliding.then(requestRender, requestRender);
+        else requestRender();
       }
     };
     const observer = new ResizeObserver(() => {
+      // the split changes the width before this paints: waiting a frame would show the page jump
+      if (window.document.querySelector('.split-pane-enter')?.getAnimations().length) return sync();
       if (rafId !== null) cancelAnimationFrame(rafId);
       rafId = requestAnimationFrame(sync);
     });
@@ -163,7 +182,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       observer.disconnect();
       if (rafId !== null) cancelAnimationFrame(rafId);
     };
-  }, [loading, zoomMode, requestRender]);
+  }, [loading, zoomMode, requestRender, followSplit]);
 
   const { textSelection, clearTextSelection } = useTextSelection({
     textLayerRef,
@@ -246,6 +265,19 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   // PDF Cache
   const { getDocument: getCachedDocument, addDocument: cacheDocument } = usePDFCache();
 
+  // Figma-style: full height, the nav bar overlays. Reads the container as it is now.
+  scaleForRef.current = (page) => {
+    const container = containerRef.current;
+    if (!container || zoomMode === 'manual') return manualZoom;
+    const base = page.getViewport({ scale: 1.0 });
+    const verticalPadding = 32;
+    // Wide viewers keep room for the comment column only when the page has comments to show.
+    const reserveColumn = commentsOpen && hasPageComments && container.clientWidth >= COMMENT_COLUMN_MIN_CONTAINER;
+    const toWidth = (container.clientWidth - 64 - (reserveColumn ? COMMENT_COLUMN_WIDTH : 0)) / base.width;
+    if (zoomMode === 'fit-width') return toWidth;
+    return Math.min((container.clientHeight - verticalPadding) / base.height, toWidth);
+  };
+
   const renderPage = useCallback(async (pdf: pdfjsLib.PDFDocumentProxy, pageNumber: number) => {
     const gen = ++renderGenRef.current;
 
@@ -264,33 +296,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
 
     const context = canvas.getContext('2d');
     if (!context) return;
-    // Calculate scale to fit page in container (Figma-style: full height, nav bar overlays)
-    const containerHeight = container.clientHeight;
-    const containerWidth = container.clientWidth;
-
-    // Get page dimensions at scale 1.0
-    const baseViewport = page.getViewport({ scale: 1.0 });
-
-    // Calculate scale based on zoom mode
-    const verticalPadding = 32; // Top + bottom padding (p-4 = 16px each)
-    const availableHeight = containerHeight - verticalPadding;
-    const scaleToFitHeight = availableHeight / baseViewport.height;
-    // Wide viewers keep room for the comment column only when the page has comments to show.
-    const reserveColumn =
-      commentsOpen && hasPageComments && containerWidth >= COMMENT_COLUMN_MIN_CONTAINER;
-    const columnReserve = reserveColumn ? COMMENT_COLUMN_WIDTH : 0;
-    const scaleToFitWidth = (containerWidth - 64 - columnReserve) / baseViewport.width;
-
-    let finalScale: number;
-    if (zoomMode === 'manual') {
-      finalScale = manualZoom;
-    } else if (zoomMode === 'fit-width') {
-      finalScale = scaleToFitWidth;
-    } else {
-      // fit-page: fit both dimensions
-      finalScale = Math.min(scaleToFitHeight, scaleToFitWidth);
-    }
-
+    const finalScale = scaleForRef.current(page);
     const viewport = page.getViewport({ scale: finalScale });
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
 
@@ -320,6 +326,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       canvas.style.height = `${viewport.height}px`;
       context.drawImage(buffer, 0, 0);
       canvas.classList.add('pdf-page-shown');
+      drawnPageRef.current = page;
+      releaseSplit(); // same task as the swap, so the shrunk picture never shows on the new size
       // Store CSS canvas dimensions and current scale for highlight overlay
       // committed now, in the same task as the canvas swap: the zoom animation must be set before the new size is ever painted
       flushSync(() => {
@@ -402,7 +410,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
         console.error('Render error:', err);
       }
     }
-  }, [zoomMode, manualZoom, commentsOpen, hasPageComments, documentId]);
+  }, [releaseSplit]);
 
   // The backend knows which port it bound; probing could reach another running instance
   const getServerPort = useCallback(async (): Promise<number | null> => {
