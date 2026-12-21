@@ -79,7 +79,7 @@ const TabBar: React.FC<TabBarProps> = ({
     }
   }, [tabs]);
 
-  // Keep the active tab in view when it changes or the pane narrows (split view).
+  // Keep the active tab in view when it changes, the pane narrows (split view) or the scroll arrows take room.
   useEffect(() => {
     const container = scrollContainerRef.current;
     if (!container) return;
@@ -87,8 +87,9 @@ const TabBar: React.FC<TabBarProps> = ({
       const tab = container.querySelector<HTMLElement>('.tab-active');
       if (!tab) return;
       // Scroll only this strip; scrollIntoView would also move clipped ancestors.
-      const left = tab.offsetLeft;
-      const right = left + tab.offsetWidth;
+      // 10: the strip's side padding, where the active tab's curves sit
+      const left = tab.offsetLeft - 10;
+      const right = tab.offsetLeft + tab.offsetWidth + 10;
       if (left < container.scrollLeft) {
         container.scrollLeft = left;
       } else if (right > container.scrollLeft + container.clientWidth) {
@@ -96,11 +97,11 @@ const TabBar: React.FC<TabBarProps> = ({
       }
     };
     reveal();
-    // Watch the whole bar: the scroll arrows appearing resize the strip and must not pull it back to the active tab.
+    // Watch the whole bar, not the strip: scrolling by the arrows must not be pulled back to the active tab.
     const observer = new ResizeObserver(reveal);
     if (navRef.current) observer.observe(navRef.current);
     return () => observer.disconnect();
-  }, [activeTabId, tabs.length]);
+  }, [activeTabId, tabs.length, hasOverflow]);
 
   // Vertical wheel scrolls the strip sideways, like a browser tab bar.
   useEffect(() => {
