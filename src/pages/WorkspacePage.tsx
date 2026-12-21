@@ -15,6 +15,7 @@ import { useSessionContextTracking } from '@/hooks/useSessionContextTracking';
 import { useToast } from '@/contexts/ToastContext';
 import Tooltip from '@/components/common/Tooltip';
 import { PaneContext } from '@/contexts/PaneContext';
+import { paneShowing } from '@/lib/shownPane';
 
 interface WorkspacePageProps {
   splitViewOpen: boolean;
@@ -251,15 +252,26 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
 
     const handleOpenDocumentSplitView = (e: CustomEvent) => {
       const { documentId, title, page, highlightId } = e.detail;
+      const jump = (): void => {
+        if (typeof page !== 'number' || page < 1) return;
+        window.dispatchEvent(new CustomEvent('pdf:jump-to-page', { detail: { documentId, page, highlightId } }));
+      };
+
+      // a PDF already on screen is moved where it is: a second copy would cover the note beside it
+      const shown = paneShowing(
+        documentId,
+        { tabs, activeId: activeTabId },
+        splitViewOpen ? { tabs: secondaryTabs, activeId: activeSecondaryTabId } : undefined
+      );
+      if (shown) {
+        setFocusedPanel(shown);
+        jump();
+        return;
+      }
+
       if (highlightId) setPendingPulse(documentId, highlightId);
       openInSplitView(createDocumentTab(documentId, title, page));
-      if (typeof page === 'number' && page >= 1) {
-        setTimeout(() => {
-          window.dispatchEvent(
-            new CustomEvent('pdf:jump-to-page', { detail: { documentId, page, highlightId } })
-          );
-        }, 0);
-      }
+      setTimeout(jump, 0);
     };
 
     window.addEventListener('open-note-split-view', handleOpenNoteSplitView as EventListener);
@@ -269,7 +281,7 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
       window.removeEventListener('open-note-split-view', handleOpenNoteSplitView as EventListener);
       window.removeEventListener('open-document-split-view', handleOpenDocumentSplitView as EventListener);
     };
-  }, [openInSplitView]);
+  }, [openInSplitView, tabs, activeTabId, secondaryTabs, activeSecondaryTabId, splitViewOpen]);
 
   const addNewTab = useCallback(() => {
     const newTab = createEmptyTab();
