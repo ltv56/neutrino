@@ -20,6 +20,7 @@ import { anchorRects, scaleRects } from '@/lib/highlightGeometry';
 import BacklinksSlidePanel from '@/components/links/BacklinksSlidePanel';
 import { useExitFade, type ExitOptions } from '@/lib/useExitFade';
 import SelectionToolbar from './SelectionToolbar';
+import PageSkeleton from './PageSkeleton';
 import { useSplitRefit } from '@/hooks/useSplitRefit';
 import { usePdfKeyboardShortcuts } from '@/hooks/usePdfKeyboardShortcuts';
 import { usePdfReadingProgress } from '@/hooks/usePdfReadingProgress';
@@ -929,8 +930,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-full">
-        <div className="text-secondary loading-late">Loading PDF...</div>
+      <div className="relative h-full">
+        <PageSkeleton />
       </div>
     );
   }
@@ -1018,7 +1019,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
               >
                 <canvas
                   ref={canvasRef}
-                  className="shadow-lg"
+                  className="pdf-canvas shadow-lg"
                   style={{
                     backgroundColor: 'white',
                     display: 'block'
@@ -1092,6 +1093,9 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
             </div>
           </div>
         </div>
+
+        {/* until the first page is drawn */}
+        {canvasDimensions.width === 0 && <PageSkeleton />}
 
         {showDock && (
           <CommentDock
