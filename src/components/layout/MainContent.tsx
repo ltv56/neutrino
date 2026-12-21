@@ -1,4 +1,4 @@
-import React, { lazy, Suspense } from 'react';
+import React, { lazy, Suspense, useLayoutEffect, useRef } from 'react';
 import type { Tab } from './TabBar';
 import SessionsPage from '@/pages/SessionsPage';
 import LibraryTab from '@/components/library/LibraryTab';
@@ -18,6 +18,16 @@ interface MainContentProps {
 
 const MainContent: React.FC<MainContentProps> = ({ activeTab, isFocused = true, isDimmed = false }) => {
   const { currentSession } = useSessionsContext();
+
+  // Animated in place: a keyed wrapper would remount the note editor on every switch
+  const contentRef = useRef<HTMLDivElement>(null);
+  const shownTabRef = useRef(activeTab?.id);
+  useLayoutEffect(() => {
+    if (shownTabRef.current === activeTab?.id) return;
+    shownTabRef.current = activeTab?.id;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    contentRef.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: 'ease-out' });
+  }, [activeTab?.id]);
 
   const renderTabContent = () => {
     if (!activeTab) return null;
@@ -73,7 +83,7 @@ const MainContent: React.FC<MainContentProps> = ({ activeTab, isFocused = true, 
         transition: 'border-color 150ms ease-out, opacity 150ms ease-out',
       }}
     >
-      <div className="flex-1 min-h-0">
+      <div ref={contentRef} className="flex-1 min-h-0">
         {renderTabContent()}
       </div>
     </div>
