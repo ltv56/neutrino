@@ -1,4 +1,4 @@
-use crate::database::repositories::{PageHit, PageText};
+use crate::database::repositories::{DocumentScope, PageHit, PageText};
 use crate::database::Database;
 
 #[tauri::command]
@@ -72,13 +72,35 @@ pub async fn get_document_page(
 }
 
 #[tauri::command]
+// mirrors the palette filter syntax one-to-one
+#[allow(clippy::too_many_arguments)]
 pub async fn search_document_pages(
     database: tauri::State<'_, Database>,
     query: String,
     limit: Option<u32>,
+    path_filter: Option<String>,
+    path_negate: Option<bool>,
+    type_filter: Option<String>,
+    type_negate: Option<bool>,
+    in_filter: Option<String>,
+    in_negate: Option<bool>,
+    current_session_id: Option<String>,
 ) -> Result<Vec<PageHit>, String> {
+    let current_session_id = match current_session_id {
+        Some(id) => Some(uuid::Uuid::parse_str(&id).map_err(|e| e.to_string())?),
+        None => None,
+    };
+    let scope = DocumentScope {
+        path: path_filter.as_deref(),
+        path_negate: path_negate.unwrap_or(false),
+        type_: type_filter.as_deref(),
+        type_negate: type_negate.unwrap_or(false),
+        location: in_filter.as_deref(),
+        location_negate: in_negate.unwrap_or(false),
+        current_session_id,
+    };
     database.document_pages()
-        .search(&query, limit.unwrap_or(20).min(100))
+        .search(&query, scope, limit.unwrap_or(20).min(100))
         .await
         .map_err(|e| e.to_string())
 }
