@@ -111,15 +111,13 @@ const Layout: React.FC = () => {
         else void importPdf();
       }
 
-      // ESC key - close what's open (priority order: modal owns Esc, then palette, then split, then floating sidebar)
+      // ESC key - close what's open (priority order: modal owns Esc, then palette, then floating sidebar; never the split, which holds what is being read)
       if (e.key === 'Escape' && !e.defaultPrevented) {
         if (document.querySelector('[aria-modal="true"]') !== null) {
           return;
         }
         if (commandPaletteOpen) {
           setCommandPaletteOpen(false);
-        } else if (splitViewOpen) {
-          setSplitViewOpen(false);
         } else if (
           sidebarMode === 'floating' &&
           sidebarVisible &&
@@ -132,7 +130,7 @@ const Layout: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [splitViewOpen, commandPaletteOpen, sidebarMode, sidebarVisible, setSidebarVisible, handleTogglePin, importPdf]);
+  }, [commandPaletteOpen, sidebarMode, sidebarVisible, setSidebarVisible, handleTogglePin, importPdf]);
 
   const refetchSessionsRef = useRef(refetchSessions);
   refetchSessionsRef.current = refetchSessions;
