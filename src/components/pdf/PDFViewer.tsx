@@ -41,22 +41,6 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
   import.meta.url
 ).toString();
 
-/**
- * PDF Viewer with optimized memory usage:
- *
- * Two-level cache strategy (similar to Chrome/Firefox):
- * 1. Document Cache: 5-10 PDF documents (lightweight metadata only)
- * 2. Page Cache: 20 rendered pages with auto-cleanup (LRU eviction)
- *
- * Memory optimizations:
- * - disableAutoFetch: Load pages on-demand only (no prefetch)
- * - Page cleanup: Old pages automatically destroyed when cache full
- * - Canvas reuse: Single canvas for all renders
- * - Streaming: 64KB chunks with HTTP Range requests
- *
- * Result: ~70% less memory vs naive approach
- */
-
 const COMMENTS_OPEN_KEY = 'neutrino.commentsOpen';
 // The column is a flex child that takes the page's room, so its clone is pinned in place while it fades.
 const COLUMN_EXIT: ExitOptions = { overlay: true };
@@ -254,7 +238,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   }, [placement, persistCommentsOpen]);
 
   // PDF Cache
-  const { getDocument: getCachedDocument, setDocument: cacheDocument, getPage: getCachedPage, setPage: cachePage } = usePDFCache();
+  const { getDocument: getCachedDocument, addDocument: cacheDocument } = usePDFCache();
 
   const renderPage = useCallback(async (pdf: pdfjsLib.PDFDocumentProxy, pageNumber: number) => {
     const gen = ++renderGenRef.current;
@@ -265,15 +249,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       renderTaskRef.current = null;
     }
 
-    let page = getCachedPage(documentId, pageNumber);
-
-    if (!page) {
-      // Load page from PDF
-      page = await pdf.getPage(pageNumber);
-      if (gen !== renderGenRef.current) return;
-      // Cache the page
-      cachePage(documentId, pageNumber, page);
-    }
+    const page = await pdf.getPage(pageNumber);
 
     const canvas = canvasRef.current;
     const container = containerRef.current;
@@ -412,7 +388,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
         console.error('Render error:', err);
       }
     }
-  }, [zoomMode, manualZoom, commentsOpen, hasPageComments, documentId, getCachedPage, cachePage]);
+  }, [zoomMode, manualZoom, commentsOpen, hasPageComments, documentId]);
 
   // The backend knows which port it bound; probing could reach another running instance
   const getServerPort = useCallback(async (): Promise<number | null> => {
@@ -523,11 +499,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
         return;
       }
 
-      // 4. Cache the loaded PDF
-      cacheDocument(documentId, pdf);
-
-      // 5. Store PDF and prepare to render
-      finishLoad(pdf);
+      // 5. Cache it, then store PDF and prepare to render
+      finishLoad(cacheDocument(documentId, pdf));
     } catch (err) {
       if (gen !== loadGenRef.current) return;
       console.error('Failed to load PDF:', err);
