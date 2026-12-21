@@ -92,7 +92,7 @@ interface PDFViewerProps {
   isFocused?: boolean; // Only the focused split pane handles keyboard navigation
 }
 
-const toast = (type: 'info' | 'error', message: string): void => {
+const toast = (type: 'error', message: string): void => {
   window.dispatchEvent(new CustomEvent('app:toast', { detail: { type, message } }));
 };
 
@@ -772,14 +772,6 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   const { currentSession } = useSessionsContext();
   const { success: showSuccess } = useToast();
 
-  const cancelQuote = useCallback(() => {
-    if (!pendingQuote) return;
-    setPendingQuote(null);
-    if (pendingQuote.from) return; // closing a move changes nothing
-    void navigator.clipboard.writeText(pendingQuote.markdown).catch(() => {});
-    toast('info', 'Quote copied to clipboard');
-  }, [pendingQuote]);
-
   // Writes the quote into a note that is not open, then shows it beside the PDF
   const addQuote = useCallback(
     async (quote: Quote, target: { id: string } | { newTitle: string }): Promise<boolean> => {
@@ -1121,7 +1113,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
           defaultTitle={document?.title.replace(/\.pdf$/i, '') ?? 'Quotes'}
           onPick={(note) => sendQuote({ id: note.id })}
           onCreate={(newTitle) => sendQuote({ newTitle })}
-          onClose={cancelQuote}
+          onClose={() => setPendingQuote(null)}
         />
       )}
     </div>
