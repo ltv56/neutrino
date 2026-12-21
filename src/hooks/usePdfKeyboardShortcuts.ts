@@ -40,6 +40,8 @@ export function usePdfKeyboardShortcuts({
         return;
       }
 
+      if (e.altKey) return; // Alt+arrows are Back and Forward
+
       // Navigation shortcuts
       if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
         e.preventDefault();

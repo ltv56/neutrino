@@ -15,6 +15,8 @@ import { useSessionContextTracking } from '@/hooks/useSessionContextTracking';
 import { useToast } from '@/contexts/ToastContext';
 import Tooltip from '@/components/common/Tooltip';
 import { PaneContext } from '@/contexts/PaneContext';
+import { navHistory } from '@/lib/navHistory';
+import { restoreView } from '@/lib/pdfViews';
 import { paneShowing } from '@/lib/shownPane';
 
 interface WorkspacePageProps {
@@ -151,6 +153,7 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
   useEffect(() => {
     const handleNoteDeleted = (e: CustomEvent) => {
       const { noteId } = e.detail;
+      navHistory.forget(`note-${noteId}`);
 
       setTabs(prevTabs => {
         const tabToClose = prevTabs.find(tab => tab.noteId === noteId);
@@ -195,6 +198,7 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
   useEffect(() => {
     const handleDocumentDeleted = (e: CustomEvent) => {
       const { documentId } = e.detail;
+      navHistory.forget(`doc-${documentId}`);
 
       setTabs(prevTabs => {
         const tabToClose = prevTabs.find(tab => tab.documentId === documentId);
@@ -242,6 +246,51 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
       readingBehaviorTracker.endDocument();
     }
   }, [activeTabId, activeSecondaryTabId, focusedPanel, splitViewOpen, tabs, secondaryTabs]);
+
+  // Back and Forward
+  useEffect(() => {
+    navHistory.visit('primary', tabs.find((tab) => tab.id === activeTabId));
+    navHistory.visit('secondary', splitViewOpen ? secondaryTabs.find((tab) => tab.id === activeSecondaryTabId) : undefined);
+  }, [tabs, activeTabId, secondaryTabs, activeSecondaryTabId, splitViewOpen]);
+
+  useEffect(() => {
+    const go = (direction: 'back' | 'forward'): void => {
+      const place = navHistory[direction]();
+      if (!place) return;
+      const { pane, tab, view } = place;
+      // the tab may have been closed since
+      const withTab = (prev: Tab[]): Tab[] => (prev.some((t) => t.id === tab.id) ? prev : [...prev, tab]);
+      if (view) restoreView(pane, tab.id, view);
+      if (pane === 'secondary') {
+        setSecondaryTabs(withTab);
+        setActiveSecondaryTabId(tab.id);
+        onSplitViewChange(true);
+      } else {
+        setTabs(withTab);
+        setActiveTabId(tab.id);
+      }
+      setFocusedPanel(pane);
+    };
+    const goBack = (): void => go('back');
+    const goForward = (): void => go('forward');
+    const handleKeyDown = (e: KeyboardEvent): void => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+      if (document.querySelector('[aria-modal="true"], .command-palette-content')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      go(e.key === 'ArrowLeft' ? 'back' : 'forward');
+    };
+
+    window.addEventListener('workspace:go-back', goBack);
+    window.addEventListener('workspace:go-forward', goForward);
+    // capture: the note editor has its own Alt+arrows
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => {
+      window.removeEventListener('workspace:go-back', goBack);
+      window.removeEventListener('workspace:go-forward', goForward);
+      window.removeEventListener('keydown', handleKeyDown, true);
+    };
+  }, [onSplitViewChange]);
 
   // Listen for split view requests
   useEffect(() => {

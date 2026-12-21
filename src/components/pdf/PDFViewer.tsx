@@ -1,4 +1,4 @@
-import React, { useId, useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
+import React, { useContext, useId, useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import { flushSync } from 'react-dom';
 import * as pdfjsLib from 'pdfjs-dist';
 import { TextLayer } from 'pdfjs-dist';
@@ -26,6 +26,9 @@ import { usePdfJumpEvents } from '@/hooks/usePdfJumpEvents';
 import { chooseStartPage, type OpenAt } from '@/lib/pdfStartPage';
 import { formatQuoteBlock } from '@/lib/quoteToNote';
 import { setVisiblePage } from '@/lib/visiblePages';
+import { navHistory } from '@/lib/navHistory';
+import { mountView, takeWaitingView, type PdfView } from '@/lib/pdfViews';
+import { PaneContext } from '@/contexts/PaneContext';
 import { appendToNote } from '@/lib/clipboardInsert';
 import { highlightService, noteService, noteLinkService } from '@/services';
 import { useToast } from '@/contexts/ToastContext';
@@ -107,6 +110,9 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   // ux/uy: the spot in page units. mode: 'keep' holds it where it was on screen, 'centre' brings it to the middle of the viewer, 'none' only animates.
   const zoomAnchorRef = useRef<{ ux: number; uy: number; x: number; y: number; scale: number; mode: 'keep' | 'centre' | 'none'; at: number } | null>(null);
   const pageRef = useRef<HTMLDivElement>(null);
+  const pane = useContext(PaneContext);
+  // the view Back or Forward asked for: its spot is scrolled to once its page is drawn
+  const restoringRef = useRef<PdfView | null>(null);
   const [canvasDimensions, setCanvasDimensions] = useState({ width: 0, height: 0 });
   const [currentScale, setCurrentScale] = useState(1.0); // Track current viewport scale
   const [isBacklinksPanelOpen, setIsBacklinksPanelOpen] = useState(false);
@@ -320,6 +326,14 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
         setCanvasDimensions({ width: viewport.width, height: viewport.height });
         setCurrentScale(finalScale);
       });
+      const restoring = restoringRef.current;
+      restoringRef.current = null;
+      if (restoring?.page === pageNumber) {
+        const box = container.getBoundingClientRect();
+        const drawn = canvas.getBoundingClientRect();
+        container.scrollTop += drawn.top + restoring.y * finalScale - (box.top + container.clientHeight / 2);
+        container.scrollLeft += drawn.left + restoring.x * finalScale - (box.left + container.clientWidth / 2);
+      }
 
       // Render text layer using PDF.js built-in TextLayer class
       if (textLayer) {
@@ -400,6 +414,14 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     }
   }, []);
 
+  const showView = useCallback((view: PdfView): void => {
+    focusRestoreRef.current = null;
+    zoomAnchorRef.current = null;
+    restoringRef.current = view;
+    setZoomMode(view.zoomMode);
+    setManualZoom(view.manualZoom);
+  }, []);
+
   const loadGenRef = useRef(0);
 
   const loadDocument = useCallback(async () => {
@@ -443,7 +465,9 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       const finishLoad = (pdf: pdfjsLib.PDFDocumentProxy) => {
         pdfDocRef.current = pdf;
         setTotalPages(pdf.numPages);
-        const startPage = chooseStartPage({ openAt, readingProgress: doc.reading_progress, numPages: pdf.numPages });
+        const waiting = takeWaitingView(pane, tabId);
+        if (waiting) showView(waiting);
+        const startPage = waiting?.page ?? chooseStartPage({ openAt, readingProgress: doc.reading_progress, numPages: pdf.numPages });
         setCurrentPage(startPage);
         setLoading(false);
         requestRender();
@@ -507,7 +531,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       setError(err instanceof Error ? err.message : 'Failed to load PDF');
       setLoading(false);
     }
-  }, [documentId, getCachedDocument, cacheDocument, getServerPort, tabId, openAt, requestRender]);
+  }, [documentId, getCachedDocument, cacheDocument, getServerPort, tabId, pane, showView, openAt, requestRender]);
 
   useEffect(() => {
     const genRef = loadGenRef;
@@ -570,6 +594,46 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       }
     }
   }, [totalPages, tabId, document, requestRender]);
+
+  // A link, a search hit or a typed page number: Back returns from it
+  const jumpToPage = useCallback((pageNum: number) => {
+    if (pageNum !== currentPage && pageNum >= 1 && pageNum <= totalPages) navHistory.jump(pane);
+    goToPage(pageNum);
+  }, [currentPage, totalPages, goToPage, pane]);
+
+  const captureView = (): PdfView | undefined => {
+    const canvas = canvasRef.current;
+    const container = containerRef.current;
+    if (loading || error || !canvas || !container || canvasDimensions.width === 0) return undefined;
+    const box = container.getBoundingClientRect();
+    const drawn = canvas.getBoundingClientRect();
+    return {
+      page: currentPage,
+      zoomMode,
+      manualZoom,
+      x: (box.left + container.clientWidth / 2 - drawn.left) / currentScale,
+      y: (box.top + container.clientHeight / 2 - drawn.top) / currentScale,
+    };
+  };
+  const restoreView = (view: PdfView): boolean => {
+    if (loading || error) return false;
+    showView(view);
+    goToPage(view.page);
+    return true;
+  };
+  const viewHandleRef = useRef({ capture: captureView, restore: restoreView });
+  useLayoutEffect(() => {
+    viewHandleRef.current = { capture: captureView, restore: restoreView };
+  });
+  // a layout effect: its cleanup runs while the page is still in the document, so the scroll can be read
+  useLayoutEffect(
+    () =>
+      mountView(pane, tabId, {
+        capture: () => viewHandleRef.current.capture(),
+        restore: (view) => viewHandleRef.current.restore(view),
+      }),
+    [pane, tabId]
+  );
 
   const goToPreviousPage = useCallback(() => {
     if (currentPage > 1) {
@@ -739,7 +803,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   usePdfKeyboardShortcuts({ isFocused, containerRef, goToPreviousPage, goToNextPage, zoomIn, zoomOut, fitToPage });
   // page 1 before the document has loaded is not a position: saving it would wipe the real one
   usePdfReadingProgress(!loading && !error && document?.id === documentId ? documentId : undefined, currentPage);
-  usePdfJumpEvents(documentId, goToPage, pulseHighlight);
+  usePdfJumpEvents(documentId, jumpToPage, pulseHighlight);
 
   const [pendingQuote, setPendingQuote] = useState<Quote | null>(null);
   const { currentSession } = useSessionsContext();
@@ -1055,7 +1119,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
           totalPages={totalPages}
           onPrevPage={goToPreviousPage}
           onNextPage={goToNextPage}
-          onGoToPage={goToPage}
+          onGoToPage={jumpToPage}
         />
       </div>
 
