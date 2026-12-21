@@ -11,6 +11,16 @@ export interface PageHit {
   snippet: string;
 }
 
+export interface PageSearchScope {
+  pathFilter?: string;
+  pathNegate?: boolean;
+  typeFilter?: string;
+  typeNegate?: boolean;
+  inFilter?: string;
+  inNegate?: boolean;
+  currentSessionId?: string;
+}
+
 export const documentPageService = {
   async savePages(documentId: string, pages: PageText[]): Promise<void> {
     await invoke('save_document_pages', { documentId, pages });
@@ -20,7 +30,7 @@ export const documentPageService = {
     return await invoke<PageText | null>('get_document_page', { documentId, pageNumber });
   },
 
-  async search(query: string, limit?: number): Promise<PageHit[]> {
-    return await invoke<PageHit[]>('search_document_pages', { query, limit });
+  async search(query: string, limit?: number, scope: PageSearchScope = {}): Promise<PageHit[]> {
+    return await invoke<PageHit[]>('search_document_pages', { query, limit, ...scope });
   },
 };

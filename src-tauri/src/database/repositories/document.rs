@@ -5,6 +5,120 @@ use sqlx::{SqlitePool, Row};
 use std::sync::Arc;
 use uuid::Uuid;
 
+/// The palette filters that pick documents: `path:`, `type:` and `in:`, each with a negated form.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct DocumentScope<'a> {
+    pub path: Option<&'a str>,
+    pub path_negate: bool,
+    pub type_: Option<&'a str>,
+    pub type_negate: bool,
+    pub location: Option<&'a str>,
+    pub location_negate: bool,
+    pub current_session_id: Option<Uuid>,
+}
+
+impl DocumentScope<'_> {
+    /// WHERE clauses over `documents d`, `session_documents sd` and `research_sessions s`, with their
+    /// parameters in order. None when no document can match.
+    pub(super) fn clauses(&self) -> Option<(Vec<String>, Vec<String>)> {
+        let mut where_clauses = Vec::new();
+        let mut params: Vec<String> = Vec::new();
+
+        // Path filter (match file_path)
+        if let Some(path) = self.path {
+            if self.path_negate {
+                where_clauses.push("d.file_path NOT LIKE ?".to_string());
+            } else {
+                where_clauses.push("d.file_path LIKE ?".to_string());
+            }
+            params.push(format!("%{}%", path));
+        }
+
+        // Type filter (match content_type)
+        if let Some(type_val) = self.type_ {
+            if self.type_negate {
+                where_clauses.push("d.content_type != ?".to_string());
+            } else {
+                where_clauses.push("d.content_type = ?".to_string());
+            }
+            params.push(type_val.to_string());
+        }
+
+        // In filter (location filter - replaces session filter)
+        if let Some(in_val) = self.location {
+            match in_val {
+                "current" => {
+                    // Documents in current session
+                    if let Some(current_id) = self.current_session_id {
+                        if self.location_negate {
+                            where_clauses.push("(sd.session_id IS NULL OR sd.session_id != ?)".to_string());
+                        } else {
+                            where_clauses.push("sd.session_id = ?".to_string());
+                        }
+                        params.push(current_id.to_string());
+                    } else {
+                        // No current session
+                        if self.location_negate {
+                            // -in:current with no session → show all (no filter)
+                        } else {
+                            // in:current with no session → return empty
+                            return None;
+                        }
+                    }
+                }
+                "other" => {
+                    // Documents in other sessions (not current)
+                    if let Some(current_id) = self.current_session_id {
+                        if self.location_negate {
+                            // NOT in other → in current OR in vault
+                            where_clauses.push("(sd.session_id IS NULL OR sd.session_id = ?)".to_string());
+                            params.push(current_id.to_string());
+                        } else {
+                            // in other → in a session AND not current
+                            where_clauses.push("(sd.session_id IS NOT NULL AND sd.session_id != ?)".to_string());
+                            params.push(current_id.to_string());
+                        }
+                    } else {
+                        // No current session → "other" means any session
+                        if self.location_negate {
+                            where_clauses.push("sd.session_id IS NULL".to_string());
+                        } else {
+                            where_clauses.push("sd.session_id IS NOT NULL".to_string());
+                        }
+                    }
+                }
+                "vault" => {
+                    // Documents NOT in any session
+                    if self.location_negate {
+                        where_clauses.push("sd.session_id IS NOT NULL".to_string());
+                    } else {
+                        where_clauses.push("sd.session_id IS NULL".to_string());
+                    }
+                }
+                "sessions" => {
+                    // Documents in any session (≥1)
+                    if self.location_negate {
+                        where_clauses.push("sd.session_id IS NULL".to_string());
+                    } else {
+                        where_clauses.push("sd.session_id IS NOT NULL".to_string());
+                    }
+                }
+                _ => {
+                    // Match session by name
+                    if self.location_negate {
+                        where_clauses.push("(sd.session_id IS NULL OR s.title NOT LIKE ?)".to_string());
+                    } else {
+                        where_clauses.push("s.title LIKE ?".to_string());
+                    }
+                    params.push(format!("%{}%", in_val));
+                }
+            }
+        }
+
+        Some((where_clauses, params))
+    }
+}
+
 #[derive(Clone)]
 pub struct DocumentRepository {
     pool: Arc<SqlitePool>,
@@ -373,96 +487,12 @@ impl DocumentRepository {
             params.push(pattern);
         }
 
-        // Path filter (match file_path)
-        if let Some(path) = path_filter {
-            if path_negate {
-                where_clauses.push("d.file_path NOT LIKE ?".to_string());
-            } else {
-                where_clauses.push("d.file_path LIKE ?".to_string());
-            }
-            params.push(format!("%{}%", path));
-        }
-
-        // Type filter (match content_type)
-        if let Some(type_val) = type_filter {
-            if type_negate {
-                where_clauses.push("d.content_type != ?".to_string());
-            } else {
-                where_clauses.push("d.content_type = ?".to_string());
-            }
-            params.push(type_val.to_string());
-        }
-
-        // In filter (location filter - replaces session filter)
-        if let Some(in_val) = in_filter {
-            match in_val {
-                "current" => {
-                    // Documents in current session
-                    if let Some(current_id) = current_session_id {
-                        if in_negate {
-                            where_clauses.push("(sd.session_id IS NULL OR sd.session_id != ?)".to_string());
-                        } else {
-                            where_clauses.push("sd.session_id = ?".to_string());
-                        }
-                        params.push(current_id.to_string());
-                    } else {
-                        // No current session
-                        if in_negate {
-                            // -in:current with no session → show all (no filter)
-                        } else {
-                            // in:current with no session → return empty
-                            return Ok(Vec::new());
-                        }
-                    }
-                }
-                "other" => {
-                    // Documents in other sessions (not current)
-                    if let Some(current_id) = current_session_id {
-                        if in_negate {
-                            // NOT in other → in current OR in vault
-                            where_clauses.push("(sd.session_id IS NULL OR sd.session_id = ?)".to_string());
-                            params.push(current_id.to_string());
-                        } else {
-                            // in other → in a session AND not current
-                            where_clauses.push("(sd.session_id IS NOT NULL AND sd.session_id != ?)".to_string());
-                            params.push(current_id.to_string());
-                        }
-                    } else {
-                        // No current session → "other" means any session
-                        if in_negate {
-                            where_clauses.push("sd.session_id IS NULL".to_string());
-                        } else {
-                            where_clauses.push("sd.session_id IS NOT NULL".to_string());
-                        }
-                    }
-                }
-                "vault" => {
-                    // Documents NOT in any session
-                    if in_negate {
-                        where_clauses.push("sd.session_id IS NOT NULL".to_string());
-                    } else {
-                        where_clauses.push("sd.session_id IS NULL".to_string());
-                    }
-                }
-                "sessions" => {
-                    // Documents in any session (≥1)
-                    if in_negate {
-                        where_clauses.push("sd.session_id IS NULL".to_string());
-                    } else {
-                        where_clauses.push("sd.session_id IS NOT NULL".to_string());
-                    }
-                }
-                _ => {
-                    // Match session by name
-                    if in_negate {
-                        where_clauses.push("(sd.session_id IS NULL OR s.title NOT LIKE ?)".to_string());
-                    } else {
-                        where_clauses.push("s.title LIKE ?".to_string());
-                    }
-                    params.push(format!("%{}%", in_val));
-                }
-            }
-        }
+        let scope = DocumentScope { path: path_filter, path_negate, type_: type_filter, type_negate, location: in_filter, location_negate: in_negate, current_session_id };
+        let Some((scope_clauses, scope_params)) = scope.clauses() else {
+            return Ok(Vec::new());
+        };
+        where_clauses.extend(scope_clauses);
+        params.extend(scope_params);
 
         let where_sql = if where_clauses.is_empty() {
             "1=1".to_string()

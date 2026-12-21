@@ -1,3 +1,4 @@
+use super::document::DocumentScope;
 use super::DbResult;
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
@@ -91,26 +92,44 @@ impl DocumentPageRepository {
             .collect())
     }
 
-    pub async fn search(&self, query: &str, limit: u32) -> DbResult<Vec<PageHit>> {
+    pub async fn search(&self, query: &str, scope: DocumentScope<'_>, limit: u32) -> DbResult<Vec<PageHit>> {
         let fts_query = crate::core::fts::to_prefix_query(query);
         if fts_query.is_empty() {
             return Ok(vec![]);
         }
+        let Some((clauses, params)) = scope.clauses() else {
+            return Ok(vec![]);
+        };
+        // a subquery, so a document in two sessions does not repeat its pages
+        let scope_sql = if clauses.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "AND d.id IN (
+                     SELECT d.id FROM documents d
+                     LEFT JOIN session_documents sd ON d.id = sd.document_id
+                     LEFT JOIN research_sessions s ON sd.session_id = s.id
+                     WHERE {})",
+                clauses.join(" AND ")
+            )
+        };
 
         // join on document_pages and documents hides index rows left behind by deleted documents
-        let rows: Vec<(String, String, i64, String)> = sqlx::query_as(
+        let sql = format!(
             "SELECT f.document_id, d.title, f.page_number, snippet(document_pages_fts, 2, '', '', '...', 12)
              FROM document_pages_fts f
              JOIN document_pages p ON p.document_id = f.document_id AND p.page_number = f.page_number
              JOIN documents d ON d.id = p.document_id
-             WHERE document_pages_fts MATCH ?
+             WHERE document_pages_fts MATCH ? {scope_sql}
              ORDER BY rank
-             LIMIT ?",
-        )
-        .bind(fts_query)
-        .bind(limit as i64)
-        .fetch_all(&*self.pool)
-        .await?;
+             LIMIT ?"
+        );
+        // sql is built from fixed fragments only; user input goes through bind
+        let mut search = sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(fts_query);
+        for param in params {
+            search = search.bind(param);
+        }
+        let rows: Vec<(String, String, i64, String)> = search.bind(limit as i64).fetch_all(&*self.pool).await?;
 
         Ok(rows
             .into_iter()
@@ -176,7 +195,7 @@ mod tests {
             .await
             .unwrap();
 
-        let hits = repo.search("transf", 10).await.unwrap();
+        let hits = repo.search("transf", DocumentScope::default(), 10).await.unwrap();
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].document_id, doc.to_string());
         assert_eq!(hits[0].document_title, "Paper");
@@ -198,12 +217,12 @@ mod tests {
         .await
         .unwrap();
 
-        let hyphen_hits = repo.search("self-attention", 10).await.unwrap();
+        let hyphen_hits = repo.search("self-attention", DocumentScope::default(), 10).await.unwrap();
         assert_eq!(hyphen_hits.len(), 1);
         assert_eq!(hyphen_hits[0].page_number, 1);
         assert_eq!(hyphen_hits[0].document_title, "Attention & Toán");
 
-        let vn_hits = repo.search("dinh ly", 10).await.unwrap();
+        let vn_hits = repo.search("dinh ly", DocumentScope::default(), 10).await.unwrap();
         assert_eq!(vn_hits.len(), 1);
         assert_eq!(vn_hits[0].page_number, 2);
     }
@@ -215,8 +234,8 @@ mod tests {
         repo.replace_pages(doc, vec![page(1, "old words"), page(2, "more old")]).await.unwrap();
         repo.replace_pages(doc, vec![page(1, "fresh words")]).await.unwrap();
 
-        assert!(repo.search("old", 10).await.unwrap().is_empty());
-        assert_eq!(repo.search("fresh", 10).await.unwrap().len(), 1);
+        assert!(repo.search("old", DocumentScope::default(), 10).await.unwrap().is_empty());
+        assert_eq!(repo.search("fresh", DocumentScope::default(), 10).await.unwrap().len(), 1);
         assert_eq!(repo.get_page(doc, 2).await.unwrap(), None);
     }
 
@@ -228,8 +247,8 @@ mod tests {
         repo.replace_pages(a, vec![page(1, "attention is key"), page(2, "attention again")]).await.unwrap();
         repo.replace_pages(b, vec![page(1, "attention elsewhere")]).await.unwrap();
 
-        assert_eq!(repo.search("attention", 10).await.unwrap().len(), 3);
-        assert_eq!(repo.search("attention", 2).await.unwrap().len(), 2);
+        assert_eq!(repo.search("attention", DocumentScope::default(), 10).await.unwrap().len(), 3);
+        assert_eq!(repo.search("attention", DocumentScope::default(), 2).await.unwrap().len(), 2);
     }
 
     #[tokio::test]
@@ -243,12 +262,82 @@ mod tests {
             .await
             .unwrap();
 
-        assert!(repo.search("ephemeral", 10).await.unwrap().is_empty());
+        assert!(repo.search("ephemeral", DocumentScope::default(), 10).await.unwrap().is_empty());
     }
 
     #[tokio::test]
     async fn punctuation_only_query_returns_nothing_instead_of_failing() {
         let (_pool, repo) = setup().await;
-        assert!(repo.search("\"-*", 10).await.unwrap().is_empty());
+        assert!(repo.search("\"-*", DocumentScope::default(), 10).await.unwrap().is_empty());
+    }
+
+    async fn add_session(pool: &SqlitePool, title: &str) -> Uuid {
+        let id = Uuid::new_v4();
+        sqlx::query("INSERT INTO research_sessions (id, title, created_at, updated_at) VALUES (?, ?, 'now', 'now')")
+            .bind(id.to_string())
+            .bind(title)
+            .execute(pool)
+            .await
+            .unwrap();
+        id
+    }
+
+    async fn link(pool: &SqlitePool, session: Uuid, doc: Uuid) {
+        sqlx::query("INSERT INTO session_documents (session_id, document_id, added_at) VALUES (?, ?, 'now')")
+            .bind(session.to_string())
+            .bind(doc.to_string())
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+
+    async fn titles(repo: &DocumentPageRepository, scope: DocumentScope<'_>) -> Vec<String> {
+        let mut found: Vec<String> =
+            repo.search("retention", scope, 10).await.unwrap().into_iter().map(|h| h.document_title).collect();
+        found.sort();
+        found
+    }
+
+    #[tokio::test]
+    async fn search_respects_location_path_and_type() {
+        let (pool, repo) = setup().await;
+        let mine = add_document(&pool, "Mine").await;
+        let theirs = add_document(&pool, "Theirs").await;
+        let loose = add_document(&pool, "Loose").await;
+        for doc in [mine, theirs, loose] {
+            repo.replace_pages(doc, vec![page(1, "retention of facts")]).await.unwrap();
+        }
+        sqlx::query("UPDATE documents SET file_path = 'thesis/loose.pdf' WHERE id = ?")
+            .bind(loose.to_string())
+            .execute(&*pool)
+            .await
+            .unwrap();
+        let current = add_session(&pool, "Memory").await;
+        let other = add_session(&pool, "Sleep").await;
+        link(&pool, current, mine).await;
+        link(&pool, other, mine).await;
+        link(&pool, other, theirs).await;
+
+        let at = |location, location_negate| DocumentScope {
+            location: Some(location),
+            location_negate,
+            current_session_id: Some(current),
+            ..Default::default()
+        };
+        assert_eq!(titles(&repo, at("current", false)).await, ["Mine"]);
+        // in two sessions, still one hit
+        assert_eq!(titles(&repo, at("sessions", false)).await, ["Mine", "Theirs"]);
+        assert_eq!(titles(&repo, at("sessions", true)).await, ["Loose"]);
+        assert_eq!(titles(&repo, at("vault", false)).await, ["Loose"]);
+        assert_eq!(titles(&repo, at("sleep", false)).await, ["Mine", "Theirs"]);
+        let no_session = DocumentScope { location: Some("current"), ..Default::default() };
+        assert!(titles(&repo, no_session).await.is_empty());
+
+        let path = |path_negate| DocumentScope { path: Some("thesis"), path_negate, ..Default::default() };
+        assert_eq!(titles(&repo, path(false)).await, ["Loose"]);
+        assert_eq!(titles(&repo, path(true)).await, ["Mine", "Theirs"]);
+
+        let markdown = DocumentScope { type_: Some("md"), ..Default::default() };
+        assert!(titles(&repo, markdown).await.is_empty());
     }
 }
