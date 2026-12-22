@@ -246,33 +246,34 @@ fn is_context_monitor_enabled() -> bool {
 }
 
 #[tauri::command]
-fn start_clipboard_monitor(app: tauri::AppHandle, interval_ms: Option<u64>) -> Result<(), String> {
-    let monitor = get_clipboard_monitor().lock().unwrap();
-    monitor.start(app, interval_ms.unwrap_or(1000));
-    Ok(())
+fn get_capture_settings(app: tauri::AppHandle) -> Result<services::clipboard_monitor::CaptureConfig, String> {
+    let data_dir = documents::storage::data_dir(&app).map_err(|e| e.to_string())?;
+    Ok(services::clipboard_monitor::load_config(&data_dir))
 }
 
 #[tauri::command]
-fn stop_clipboard_monitor() -> Result<(), String> {
+fn update_capture_settings(
+    app: tauri::AppHandle,
+    config: services::clipboard_monitor::CaptureConfig,
+) -> Result<(), String> {
+    let data_dir = documents::storage::data_dir(&app).map_err(|e| e.to_string())?;
+    // one lock for file and listener, so quick toggles cannot leave them disagreeing
     let monitor = get_clipboard_monitor().lock().unwrap();
-    monitor.stop();
-    Ok(())
-}
-
-#[tauri::command]
-fn is_clipboard_monitor_enabled() -> bool {
-    let monitor = get_clipboard_monitor().lock().unwrap();
-    monitor.is_enabled()
-}
-
-#[tauri::command]
-fn get_current_clipboard() -> Result<Option<String>, String> {
-    use arboard::Clipboard;
-    let mut clipboard = Clipboard::new().map_err(|e| e.to_string())?;
-    match clipboard.get_text() {
-        Ok(text) => Ok(Some(text)),
-        Err(_) => Ok(None),
+    // turning off stops first: a failed save must not keep the clipboard watched
+    if !config.clipboard_enabled {
+        monitor.stop();
     }
+    services::clipboard_monitor::save_config(&data_dir, &config).map_err(|e| {
+        if config.clipboard_enabled {
+            e
+        } else {
+            format!("Stopped for now, but it will start again at next launch. {e}")
+        }
+    })?;
+    if config.clipboard_enabled {
+        monitor.start(app);
+    }
+    Ok(())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -385,10 +386,8 @@ pub fn run() {
             start_context_monitor,
             stop_context_monitor,
             is_context_monitor_enabled,
-            start_clipboard_monitor,
-            stop_clipboard_monitor,
-            is_clipboard_monitor_enabled,
-            get_current_clipboard,
+            get_capture_settings,
+            update_capture_settings,
 
             // ========== Session Management ==========
             commands::create_research_session,
@@ -610,10 +609,9 @@ pub fn run() {
             // Start it manually from Debug Overlay for testing
             log::info!("[Setup] Context monitor available (start from Debug Overlay)");
 
-            // Start clipboard monitor automatically (real-time event-driven)
-            let clipboard_monitor = get_clipboard_monitor().lock().unwrap();
-            clipboard_monitor.start(app.handle().clone(), 1000);
-            log::info!("[Setup] Clipboard monitor started (real-time)");
+            if services::clipboard_monitor::load_config(&app_data_dir).clipboard_enabled {
+                get_clipboard_monitor().lock().unwrap().start(app.handle().clone());
+            }
 
             log::info!("[Setup] Complete in {}ms", setup_start.elapsed().as_millis());
             Ok(())

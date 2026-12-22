@@ -50,3 +50,13 @@ Restore: quit Neutrino from the tray, move `neutrino.db`, `neutrino.db-wal` and 
 - Deleting a document permanently (or emptying the Trash, or auto-empty) removes its PDF from the app data folder.
 - Importing a PDF that is in the Trash asks first: `Restore` brings it back, `Import as new` adds an empty copy and leaves the Trash as it is, ✕ / `Esc` skips the file.
 - Two trashed PDFs in one drop or multi-select are asked about one at a time.
+
+## Clipboard capture (by hand)
+
+Off by default. The setting is `capture.json` in the app data dir.
+
+1. First start: the log has no `Clipboard listener started`; text copied in another app shows no card in an open note.
+2. Settings > Reader & Editor > Offer copied text in notes: on. Copy in another app: the card appears.
+3. Turn it off: the log says `Clipboard listener stopped`; copying shows nothing.
+4. Restart with each state: the switch and the listener keep it.
+5. Put invalid JSON in `capture.json` and restart: the switch is off.

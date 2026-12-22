@@ -6,14 +6,13 @@ import NoteTest from './NoteTest';
 import VaultArchitectureTest from './VaultArchitectureTest';
 import FTSDebug from './FTSDebug';
 import ContextMonitorDebug from './ContextMonitorDebug';
-import ClipboardDebug from './ClipboardDebug';
 import GeminiDebug from './GeminiDebug';
 import TimeTrackingDebug from './TimeTrackingDebug';
 import SnapshotDebug from './SnapshotDebug';
 import AIContextDebug from './AIContextDebug';
 import ConceptsDebug from './ConceptsDebug';
 
-type DebugOption = 'database' | 'pdf' | 'notes' | 'integrity' | 'vault' | 'fts' | 'context' | 'clipboard' | 'ai' | 'time' | 'snapshot' | 'aicontext' | 'concepts' | null;
+type DebugOption = 'database' | 'pdf' | 'notes' | 'integrity' | 'vault' | 'fts' | 'context' | 'ai' | 'time' | 'snapshot' | 'aicontext' | 'concepts' | null;
 
 const DebugOverlay = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -40,7 +39,6 @@ const DebugOverlay = () => {
     { id: 'time' as const, label: '⏱️ Time Track', description: 'Reading time tracking' },
     { id: 'ai' as const, label: '🧠 Gemini AI', description: 'Test AI connection' },
     { id: 'context' as const, label: '🎯 Context', description: 'Window context tracking' },
-    { id: 'clipboard' as const, label: '📋 Clipboard', description: 'Clipboard monitoring' },
     { id: 'fts' as const, label: '🔎 FTS', description: 'Full-text search' },
     { id: 'database' as const, label: '🗄️ Database', description: 'DB operations' },
     { id: 'integrity' as const, label: '🔍 Integrity', description: 'Check DB health' },
@@ -69,8 +67,6 @@ const DebugOverlay = () => {
         return <FTSDebug />;
       case 'context':
         return <ContextMonitorDebug />;
-      case 'clipboard':
-        return <ClipboardDebug />;
       case 'vault':
         return <VaultArchitectureTest />;
       case 'pdf':
