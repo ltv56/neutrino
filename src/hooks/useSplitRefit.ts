@@ -21,12 +21,10 @@ const place = (box: DOMRect, pane: Size, page: Size): { left: number; top: numbe
   top: box.top + Math.max(PADDING, (pane.height - page.height) / 2),
 });
 
-// the pane sliding in (CSS) or back out (the exit clone)
-const isSlide = (a: Animation): boolean =>
-  a.id === 'split-slide' || (a instanceof CSSAnimation && a.animationName === 'splitPaneIn');
+const isSlide = (a: Animation): boolean => a instanceof CSSAnimation && a.animationName === 'splitPaneIn';
 
 /**
- * While the split slides, the drawn page resizes along with it by transform only: drawing it again then would
+ * While the split slides in, the drawn page resizes along with it by transform only: drawing it again then would
  * stall the slide. The caller redraws when `follow` resolves and calls `release` once the new page is on screen.
  */
 export function useSplitRefit({ containerRef, canvasRef, pageRef, targetSize }: SplitRefitOptions): {
@@ -68,8 +66,8 @@ export function useSplitRefit({ containerRef, canvasRef, pageRef, targetSize }: 
       const left = Number(timing.duration) - Number(slide.currentTime ?? 0);
       const animation = wrap.animate(
         [{ transform: at(from.left, from.top, from.width) }, { transform: at(to.left, to.top, size.width) }],
-        // a CSS animation keeps its curve on the keyframes, so its own easing reads as linear
-        { duration: Math.max(left, 0), easing: slide.id ? timing.easing : 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' }
+        // the curve of splitPaneIn: a CSS animation's own easing reads as linear
+        { duration: Math.max(left, 0), easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' }
       );
       animation.oncancel = () => {
         wrap.style.transformOrigin = '';
