@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 #[derive(Clone)]
 pub struct ReadingEventRepository {
-    pool: Arc<SqlitePool>,
+    pub(super) pool: Arc<SqlitePool>,
 }
 
 impl ReadingEventRepository {

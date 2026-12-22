@@ -1,10 +1,15 @@
 import { invoke } from '@tauri-apps/api/core';
+import { highlightService, type Removal } from './highlights';
 
 export interface TrashItem {
   id: string;
+  kind: 'note' | 'highlight';
   title: string;
   deleted_at: string;
   session_title: string | null;
+  document_id: string | null;
+  document_title: string | null;
+  page: number | null;
 }
 
 export interface TrashConfig {
@@ -34,9 +39,26 @@ export const trashService = {
     }
   },
 
-  async deleteForever(noteId: string): Promise<void> {
+  async moveHighlight(id: string): Promise<Removal> {
+    const removal = await highlightService.delete(id, true);
+    if (removal === 'trashed') changed();
+    return removal;
+  },
+
+  async restoreHighlight(id: string): Promise<void> {
     try {
-      await invoke('delete_trashed_note', { noteId });
+      const { document_id: documentId, linked_note_id: noteId } =
+        await invoke<{ document_id: string; linked_note_id: string | null }>('restore_highlight', { id });
+      window.dispatchEvent(new CustomEvent('highlights-changed', { detail: { documentId } }));
+      if (noteId) window.dispatchEvent(new CustomEvent('links-updated', { detail: { noteId } }));
+    } finally {
+      changed();
+    }
+  },
+
+  async deleteForever(id: string): Promise<void> {
+    try {
+      await invoke('delete_trashed_item', { id });
     } finally {
       changed();
     }

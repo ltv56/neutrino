@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { highlightService } from '@/services';
+import { trashService } from '@/services/trash';
 import type { Highlight, HighlightPosition } from '@/types';
 import { mergeLineRects } from '@/lib/highlightGeometry';
 import { DEFAULT_HIGHLIGHT_COLOR } from '@/constants/highlight';
@@ -107,6 +108,15 @@ export function useHighlights({
     loadHighlights();
   }, [loadHighlights]);
 
+  // A highlight can come back from the Trash while its page is on screen.
+  useEffect(() => {
+    const reload = (e: Event): void => {
+      if ((e as CustomEvent<{ documentId: string }>).detail.documentId === documentId) void loadHighlights(false);
+    };
+    window.addEventListener('highlights-changed', reload);
+    return () => window.removeEventListener('highlights-changed', reload);
+  }, [documentId, loadHighlights]);
+
   const addHighlight = useCallback(
     async (position: HighlightPosition, content?: string, kind?: 'comment') => {
       const created = await highlightService.create(
@@ -202,12 +212,24 @@ export function useHighlights({
     async (highlight: Highlight, options?: { undoable?: boolean }) => {
       const undoable = options?.undoable ?? true;
       try {
-        if (await highlightService.delete(highlight.id)) {
+        const removal = undoable
+          ? await trashService.moveHighlight(highlight.id)
+          : await highlightService.delete(highlight.id);
+        if (removal !== 'missing') {
           announceLinks(highlight.linked_note_id);
           setHighlights((prev) => prev.filter((h) => h.id !== highlight.id));
           setActiveId((id) => (id === highlight.id ? null : id));
           setEditingId((id) => (id === highlight.id ? null : id));
-          if (undoable) {
+          if (removal === 'trashed') {
+            toast.showToast('Moved to Trash', 'trash', 8000, {
+              label: 'Undo',
+              onClick: () =>
+                void trashService.restoreHighlight(highlight.id).catch((err) => {
+                  console.error('Failed to restore highlight:', err);
+                  toast.error('Failed to undo highlight deletion');
+                }),
+            });
+          } else if (undoable) {
             let undone = false;
             toast.info('Highlight deleted', 5000, {
               label: 'Undo',

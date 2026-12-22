@@ -27,6 +27,9 @@ export interface HighlightAnchorResolution {
   resolution: ResolvedAnchor;
 }
 
+/** 'trashed' only for a highlight with a comment or a note link. */
+export type Removal = 'trashed' | 'deleted' | 'missing';
+
 export const highlightService = {
   /**
    * Create a new highlight
@@ -106,8 +109,8 @@ export const highlightService = {
   /**
    * Delete a highlight
    */
-  async delete(id: string): Promise<boolean> {
-    return await invoke<boolean>('delete_highlight', { id });
+  async delete(id: string, keepInTrash = false): Promise<Removal> {
+    return await invoke<Removal>('delete_highlight', { id, keepInTrash });
   },
 
   /**

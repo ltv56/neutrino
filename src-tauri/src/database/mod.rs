@@ -24,7 +24,7 @@ mod orphan_notes_tests;
 #[cfg(test)]
 mod trash_tests;
 
-use repositories::{SessionRepository, DocumentRepository, NoteRepository, ReadingEventRepository, SessionDocumentRepository, NoteLinkRepository, FolderRepository, DocumentPageRepository};
+use repositories::{SessionRepository, DocumentRepository, NoteRepository, ReadingEventRepository, SessionDocumentRepository, NoteLinkRepository, FolderRepository, DocumentPageRepository, TrashRepository};
 use transactions::*;
 
 #[derive(Clone)]
@@ -34,6 +34,7 @@ pub struct Database {
     documents: DocumentRepository,
     notes: NoteRepository,
     reading_events: ReadingEventRepository,
+    trash_items: TrashRepository,
     session_documents: SessionDocumentRepository,
     note_links: NoteLinkRepository,
     folders: FolderRepository,
@@ -126,6 +127,7 @@ impl Database {
             documents: DocumentRepository::new(pool.clone()),
             notes: NoteRepository::new(pool.clone()),
             reading_events: ReadingEventRepository::new(pool.clone()),
+            trash_items: TrashRepository::new(pool.clone()),
             session_documents: SessionDocumentRepository::new(pool.clone()),
             note_links: NoteLinkRepository::new(pool.clone()),
             folders: FolderRepository::new(pool.clone()),
@@ -145,6 +147,10 @@ impl Database {
 
     pub fn notes(&self) -> &NoteRepository {
         &self.notes
+    }
+
+    pub fn trash_items(&self) -> &TrashRepository {
+        &self.trash_items
     }
 
     pub fn reading_events(&self) -> &ReadingEventRepository {
