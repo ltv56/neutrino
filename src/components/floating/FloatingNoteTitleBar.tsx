@@ -104,7 +104,7 @@ export const FloatingNoteTitleBar: React.FC<FloatingNoteTitleBarProps> = ({
           </button>
         </Tooltip>
 
-        <Tooltip content="Hide (Ctrl+Shift+F)" placement="bottom-left">
+        <Tooltip content="Hide" placement="bottom-left">
           <button
             type="button"
             aria-label="Close"
