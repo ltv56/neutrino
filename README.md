@@ -1,106 +1,81 @@
 # Neutrino
 
-**Context-Aware Research Intelligence Platform**
+[![CI](https://github.com/ltv56/neutrino/actions/workflows/ci.yml/badge.svg)](https://github.com/ltv56/neutrino/actions/workflows/ci.yml)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 
-*"Superhuman Research Intelligence for Academic Workflows"*
+A local-first reading workspace for researchers: read PDFs, take linked notes next to them and find anything again with full-text search. Desktop app built with Tauri 2 (Rust) and React 19. Early version (0.x), in active development.
 
-## Overview
+![Neutrino: a note with wiki links on the left, the cited PDF on the right](docs/images/screenshot.png)
 
-Neutrino is a desktop application designed to eliminate information overload in academic research. Instead of passive document storage like traditional PKM tools, Neutrino actively understands and enhances research workflows through real-time cognitive assistance with context-aware AI.
+## Features
 
-## Key Features
+- **PDF reading:** tabs, split view, highlights with comments, page navigation (pdf.js).
+- **Linked notes:** Markdown notes (CodeMirror 6) with wiki links to notes and PDF pages (`[[Note]]`, `[[doc:Paper#5]]`) and a backlinks panel.
+- **Search:** full-text search over notes and your document library (SQLite FTS5), from a command palette (`Ctrl+K`).
+- **Research sessions:** group documents and notes by topic.
+- **Smart Capture:** while Neutrino is running it watches the clipboard and offers text copied in other apps to the open note, with the source app and content type.
+- **Always at hand:** system tray, floating note window and global shortcuts (`Ctrl+Alt+N` main window, `Ctrl+Alt+Q` floating note, both configurable in Settings).
 
-### 🧠 Context-Aware AI
-- Understands what you're reading and where you are in documents
-- Provides intelligent suggestions based on current context
-- Tracks research sessions and maintains mental state
+## Architecture
 
-### 📝 Smart Knowledge Capture
-- Capture information from any application (Copy/Paste intervention)
-- Automatically categorize and link to current research
-- Voice notes and image processing capabilities
+```mermaid
+flowchart LR
+  UI["React 19 UI<br/>components, contexts, services"] -- "invoke" --> CMD["Rust commands"]
+  CMD --> REPO["Repositories (sqlx)"] --> DB[("SQLite + FTS5")]
+  CMD --> CORE["core/<br/>pure, unit-tested logic"]
+  CLIP["Clipboard and window monitors"] -- "events" --> UI
+  HTTP["Loopback PDF server"] -- "range requests" --> UI
+  CMD --> AI["Gemini client (disabled)"]
+```
 
-### 🔗 Interactive Reference System
-- Smart linking system with split view interface
-- Bi-directional links and instant previews
-- Context-aware connection suggestions
+- All data stays on the machine: one SQLite file in WAL mode, migrations run at startup, FTS tables kept in sync by triggers.
+- PDFs are streamed to pdf.js from a loopback server (`127.0.0.1` only, Origin check, Range support).
+- Only `src/services/*` may call the backend; ESLint enforces it.
+- PDFs and AI output are treated as untrusted: no raw HTML rendering, narrow Tauri capabilities, strict CSP.
 
-### 🔍 Built-in Contextual Search
-- In-app search with context awareness
-- Results ranked by research session relevance
-- Full-text search with FTS5
+Details: [Architecture](docs/architecture.md).
 
-## Tech Stack
+## Getting started
 
-| Layer | Technology |
-|-------|------------|
-| Frontend | React 19, TypeScript, Vite, TailwindCSS |
-| Backend | Rust, Tauri 2.0 |
-| Database | SQLite with FTS5 (Full-Text Search) |
-| AI | Google Gemini API |
-| Editor | CodeMirror 6 |
-| PDF | PDF.js, react-pdf |
-
-## System Requirements
-
-- Node.js 18+
-- Rust (install via https://rustup.rs/)
-- Visual Studio Build Tools (Windows) or Xcode (macOS)
-
-## Installation & Development
+Requirements: Windows, Node.js 20.19+ or 22.12+, Rust 1.94+, Visual Studio C++ Build Tools, WebView2. Step-by-step setup: [INSTALLATION_GUIDE.txt](INSTALLATION_GUIDE.txt).
 
 ```bash
-# Install dependencies
 npm install
-
-# Start development server (desktop app)
-npm run tauri:dev
-
-# Build for production
-npm run tauri:build
+npm run tauri:dev     # run the desktop app
+npm run tauri:build   # build an installer
 ```
 
-### API Configuration (Optional)
+AI features are disabled in this release.
 
-To enable AI features, create `src-tauri/.env`:
-```
-GEMINI_API_KEY=your_api_key_here
-```
-Get a free API key at: https://aistudio.google.com/app/apikey
+## Testing
 
-The `.env` file is only read in development. For a built/installed app, set `GEMINI_API_KEY` as a system environment variable.
-
-See [INSTALLATION_GUIDE.txt](INSTALLATION_GUIDE.txt) for detailed setup and troubleshooting.
-
-## Keyboard Shortcuts
-
-| Shortcut | Action |
-|----------|--------|
-| `Ctrl+Alt+N` | Show/hide the main window (global) |
-| `Ctrl+Shift+F` | Show/hide the floating note (global) |
-
-## Project Structure
-
-```
-neutrino/
-├── src/                    # React frontend
-│   ├── components/         # UI components
-│   ├── pages/              # Page components
-│   ├── services/           # Business logic
-│   └── hooks/              # Custom React hooks
-├── src-tauri/              # Rust backend
-│   ├── src/                # Rust source code
-│   └── migrations/         # Database migrations
-├── INSTALLATION_GUIDE.txt  # Detailed setup guide
-└── public/                 # Static assets
+```bash
+npm run lint && npm run lint:eslint && npm test   # TypeScript, ESLint, Vitest
+cd src-tauri && cargo test                        # Rust tests
+npm run build:e2e && npm run e2e                  # end-to-end smoke test on the real app
 ```
 
-## Target Users
+CI on Windows runs lint, tests, the build and dependency audits (`npm audit`, `cargo audit`) for pushes to `develop` or `master` and every pull request. End-to-end tests drive the real app through WebDriver on a scratch data directory. See [Testing](docs/testing.md) and the [performance baseline](docs/performance.md).
 
-- PhD students and Postdocs
-- STEM researchers
-- Professionals requiring deep technical learning
-- Anyone working with large document collections
+## Project structure
+
+```
+src/                React UI
+  components/       feature folders (pdf, notes, links, sessions, smartcapture, ...)
+  services/         the only callers of the Rust backend
+  lib/, utils/      pure logic
+src-tauri/
+  src/commands/     Tauri commands, thin
+  src/database/     repositories (sqlx)
+  src/core/         pure logic, no Tauri imports
+  src/services/     clipboard, window context, keychain, shortcuts
+  migrations/       SQLite migrations
+e2e/                WebDriver tests on the real app
+```
+
+## Status
+
+Windows only for now; macOS is not supported yet. In progress: notes anchored to exact PDF passages and text search across every PDF page. Neither is in this release.
 
 ## License
 

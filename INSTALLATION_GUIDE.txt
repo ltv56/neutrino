@@ -4,7 +4,7 @@
 
 1. SYSTEM REQUIREMENTS
 --------------------------------------------------------------------------------
-   - Node.js version 18 or higher
+   - Node.js 20.19+ or 22.12+
    - Rust (install via https://rustup.rs/)
    - Visual Studio Build Tools (Windows) or Xcode (macOS)
    - Git
@@ -43,24 +43,9 @@
    Step 3: Install dependencies:
    npm install
 
-4. API KEY CONFIGURATION (OPTIONAL - FOR AI FEATURES)
+4. AI FEATURES
 --------------------------------------------------------------------------------
-   To use AI features (Smart Resume, AI Insights):
-   
-   Step 1: Create a .env file in the src-tauri folder
-   
-   Step 2: Add the following content:
-   GEMINI_API_KEY=your_api_key_here
-   
-   Step 3: Get a free API key at:
-   https://aistudio.google.com/app/apikey
-
-   NOTE: The application works normally without an API key,
-         only AI features will be unavailable.
-
-   NOTE: The .env file is only picked up in development (npm run tauri:dev).
-         For an installed/built app, set GEMINI_API_KEY as a system
-         environment variable instead, then restart the app.
+   AI features are disabled in this release. No API key is needed.
 
 5. RUNNING THE APPLICATION
 --------------------------------------------------------------------------------
@@ -79,7 +64,7 @@
 
    Global shortcuts (work even when the window is hidden):
    Ctrl+Alt+N      - show/hide the main window
-   Ctrl+Shift+F    - show/hide the floating note
+   Ctrl+Alt+Q      - show/hide the floating note
 
 6. USEFUL COMMANDS
 --------------------------------------------------------------------------------
@@ -107,10 +92,6 @@
    -> Solution: Close other applications using port 3000,
                 or change the port in vite.config.ts and devUrl in
                 src-tauri/tauri.conf.json
-
-   Error: AI features say GEMINI_API_KEY not found
-   -> Solution: Check src-tauri/.env (dev) or set the GEMINI_API_KEY
-                system environment variable (installed app)
 
 ================================================================================
                               GOOD LUCK!
