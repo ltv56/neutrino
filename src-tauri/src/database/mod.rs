@@ -1,5 +1,6 @@
 use anyhow::Result;
 use sqlx::{SqlitePool, sqlite::SqliteConnectOptions};
+use std::path::Path;
 use std::str::FromStr;
 use std::sync::Arc;
 
@@ -7,6 +8,7 @@ pub mod errors;
 pub mod models;
 pub mod repositories;
 pub mod transactions;
+mod backup;
 
 #[cfg(test)]
 mod folder_session_tests;
@@ -52,6 +54,7 @@ impl Database {
             // Optimize for better performance
             .pragma("cache_size", "-64000") // 64MB cache
             .pragma("temp_store", "memory");
+        let db_dir = options.get_filename().parent().map(Path::to_path_buf).unwrap_or_default();
 
         let pool = SqlitePool::connect_with(options).await?;
 
@@ -61,15 +64,29 @@ impl Database {
         log::info!("  - Synchronous: NORMAL");
         log::info!("  - Cache size: 64MB");
 
-        // Get migrations before running
-        let migrations_before: Vec<i64> =
+        // Get migrations before running. A read error must not look like a new database,
+        // which would skip the backup.
+        let has_history: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name = '_sqlx_migrations')",
+        )
+        .fetch_one(&pool)
+        .await?;
+        let migrations_before: Vec<i64> = if has_history {
             sqlx::query_scalar("SELECT version FROM _sqlx_migrations ORDER BY version")
                 .fetch_all(&pool)
-                .await
-                .unwrap_or_default();
+                .await?
+        } else {
+            Vec::new()
+        };
+
+        let migrator = sqlx::migrate!("./migrations");
+        let has_pending = migrator.iter().any(|m| !migrations_before.contains(&m.version));
+        let today = chrono::Local::now().date_naive();
+        let applied = migrations_before.last().copied();
+        backup::backup_if_due(&pool, &db_dir, today, applied, has_pending).await?;
 
         // Run migrations
-        sqlx::migrate!("./migrations").run(&pool).await?;
+        migrator.run(&pool).await?;
 
         // Get migrations after running
         let migrations_after: Vec<i64> =

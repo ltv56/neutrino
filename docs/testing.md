@@ -26,3 +26,12 @@ E2E_DRIVER_PORT=4600 npm run e2e  # when Windows reserves 4444 (netsh int ipv4 s
 `NEUTRINO_DATA_DIR` points the app at a scratch directory (never the real app data) and skips the single-instance check, so it runs next to a normal app.
 
 Rust 1.94 or newer is required (sqlx 0.9). Update with `rustup update stable`.
+
+## Database backups
+
+Written at app start to `backups/` next to `neutrino.db` (in the app data dir):
+
+- `daily-YYYY-MM-DD.db`: at the first start of each day, newest 7 kept. Closing the window only hides Neutrino to the tray, which is not a start.
+- `premigrate-<version>.db`: before a schema migration, newest 3 kept. `<version>` is the schema being left.
+
+Restore: quit Neutrino from the tray, move `neutrino.db`, `neutrino.db-wal` and `neutrino.db-shm` to another folder (keep them until the restore is checked), copy the chosen backup in as `neutrino.db`, start the app. A `premigrate` backup restored into the same app version is migrated again.
