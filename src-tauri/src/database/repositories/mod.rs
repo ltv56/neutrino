@@ -11,6 +11,7 @@ mod document_page;
 pub use session::SessionRepository;
 pub use document::{DocumentRepository, DocumentScope};
 pub use note::NoteRepository;
+pub use note_trash::TrashItem;
 pub use reading_event::ReadingEventRepository;
 pub use session_document::SessionDocumentRepository;
 pub use note_link::NoteLinkRepository;

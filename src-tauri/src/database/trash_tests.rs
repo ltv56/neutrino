@@ -1,4 +1,6 @@
 use super::repositories::{NoteLinkRepository, NoteRepository, SessionRepository};
+use super::trash::{self, TrashConfig};
+use chrono::{Duration, Utc};
 use sqlx::sqlite::SqlitePoolOptions;
 use sqlx::SqlitePool;
 use std::sync::Arc;
@@ -208,4 +210,89 @@ async fn restore_takes_back_a_link_that_moved_to_a_namesake() {
     let outgoing = env.links.get_backlinks(source).await.unwrap().outgoing;
     assert_eq!(outgoing.len(), 1);
     assert_eq!(outgoing[0].link.target_note_id, Some(target));
+}
+
+#[tokio::test]
+async fn trash_lists_newest_first_with_the_session_name() {
+    let env = env().await;
+    let s = env.sessions.create("Research".into(), None).await.unwrap().id;
+    let gone = env.sessions.create("Gone".into(), None).await.unwrap().id;
+    let first = note(&env, s, "First", "body").await;
+    let second = note(&env, gone, "Second", "body").await;
+    env.notes.delete(first).await.unwrap();
+    env.notes.delete(second).await.unwrap();
+    env.sessions.delete(gone).await.unwrap();
+
+    let items = env.notes.list_trash().await.unwrap();
+
+    let rows: Vec<_> = items.iter().map(|i| (i.title.as_str(), i.session_title.as_deref())).collect();
+    assert_eq!(rows, [("Second", None), ("First", Some("Research"))]);
+}
+
+#[tokio::test]
+async fn a_broken_payload_does_not_hide_the_rest_of_the_trash() {
+    let env = env().await;
+    sqlx::query("INSERT INTO trash (id, kind, title, payload, deleted_at) VALUES ('x', 'note', 'Broken', 'not json', '2026-01-01T00:00:00+00:00')")
+        .execute(&*env.pool)
+        .await
+        .unwrap();
+
+    let items = env.notes.list_trash().await.unwrap();
+
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].session_title, None);
+}
+
+#[tokio::test]
+async fn delete_forever_and_empty_trash_remove_for_good() {
+    let env = env().await;
+    let s = env.sessions.create("Research".into(), None).await.unwrap().id;
+    let a = note(&env, s, "A", "body").await;
+    let b = note(&env, s, "B", "body").await;
+    let kept = note(&env, s, "Kept", "body").await;
+    env.notes.delete(a).await.unwrap();
+    env.notes.delete(b).await.unwrap();
+
+    assert!(env.notes.delete_forever(a).await.unwrap());
+    assert!(!env.notes.delete_forever(a).await.unwrap());
+    assert!(env.notes.restore(a).await.is_err());
+    assert_eq!(env.notes.empty_trash().await.unwrap(), 1);
+    assert!(env.notes.list_trash().await.unwrap().is_empty());
+    assert!(env.notes.find_by_id(kept).await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn purge_removes_only_what_is_past_the_limit() {
+    let env = env().await;
+    let now = Utc::now();
+    for (id, age) in [("fresh", Duration::days(29)), ("old", Duration::days(30) + Duration::minutes(1))] {
+        sqlx::query("INSERT INTO trash (id, kind, title, payload, deleted_at) VALUES (?1, 'note', ?1, '{}', ?2)")
+            .bind(id)
+            .bind((now - age).to_rfc3339())
+            .execute(&*env.pool)
+            .await
+            .unwrap();
+    }
+
+    assert_eq!(env.notes.purge_expired(now, None).await.unwrap(), 0);
+    assert_eq!(env.notes.purge_expired(now, Some(30)).await.unwrap(), 1);
+    assert_eq!(env.notes.list_trash().await.unwrap()[0].title, "fresh");
+}
+
+#[test]
+fn trash_settings_default_to_30_days_and_never_purge_when_unreadable() {
+    let dir = std::env::temp_dir().join(format!("neutrino-trash-{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+
+    assert_eq!(trash::load_config(&dir).auto_empty_days, Some(30));
+    trash::save_config(&dir, &TrashConfig { auto_empty_days: None }).unwrap();
+    assert_eq!(trash::load_config(&dir).auto_empty_days, None);
+    trash::save_config(&dir, &TrashConfig { auto_empty_days: Some(7) }).unwrap();
+    assert_eq!(trash::load_config(&dir).auto_empty_days, Some(7));
+    trash::save_config(&dir, &TrashConfig { auto_empty_days: Some(0) }).unwrap();
+    assert_eq!(trash::load_config(&dir).auto_empty_days, None);
+    std::fs::write(dir.join("trash.json"), "{").unwrap();
+    assert_eq!(trash::load_config(&dir).auto_empty_days, None);
+
+    std::fs::remove_dir_all(&dir).unwrap();
 }

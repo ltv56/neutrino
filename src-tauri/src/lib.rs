@@ -442,6 +442,11 @@ pub fn run() {
             commands::update_note,
             commands::delete_note,
             commands::restore_note,
+            commands::list_trash,
+            commands::delete_trashed_note,
+            commands::empty_trash,
+            commands::get_trash_settings,
+            commands::update_trash_settings,
             commands::search_notes,
             commands::search_note_titles,
 
@@ -530,10 +535,17 @@ pub fn run() {
                     .expect("Failed to initialize database")
             });
             let backfill_db = db.clone();
+            let purge_db = db.clone();
+            let purge_app = app.handle().clone();
             app.manage(db);
             tauri::async_runtime::spawn(async move {
                 documents::import::backfill_hashes(&backfill_db).await;
                 documents::import::repair_garbled_pdf_titles(&backfill_db).await;
+            });
+            tauri::async_runtime::spawn(async move {
+                if let Err(e) = commands::purge(&purge_db, &purge_app).await {
+                    log::warn!("[Trash] Auto-empty failed: {e}");
+                }
             });
             log::info!("[Setup] Database initialized in {}ms", db_start.elapsed().as_millis());
 
