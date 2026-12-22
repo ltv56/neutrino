@@ -1,7 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Plus } from 'lucide-react';
-import { StatusIcon } from '@/components/ui/StatusIcon';
 import { noteService } from '@/services';
 import { useExitFade } from '@/lib/useExitFade';
 
@@ -21,6 +20,7 @@ interface QuoteTargetDialogProps {
 }
 
 const LIMIT = 5;
+const MIN_MOVE_WIDTH = 260; // a short toast is too narrow for a list
 
 /** Asks where a quote goes: when no note is open, or to move it from the "Added to" toast. */
 const QuoteTargetDialog: React.FC<QuoteTargetDialogProps> = ({ anchor, from, defaultTitle, sessionId, onPick, onCreate, onClose }) => {
@@ -74,6 +74,7 @@ const QuoteTargetDialog: React.FC<QuoteTargetDialogProps> = ({ anchor, from, def
     });
   }, [anchor, notes]);
 
+  const moveWidth = from ? Math.max(from.box.width, MIN_MOVE_WIDTH) : 0;
   const newTitle = search.trim() || defaultTitle;
   // a note that already has the title "Create" would use
   const same = existing.find((n) => n.title === newTitle && (n.session_id ?? undefined) === sessionId);
@@ -132,7 +133,7 @@ const QuoteTargetDialog: React.FC<QuoteTargetDialogProps> = ({ anchor, from, def
           className={`fixed rounded-lg ${from ? 'toast-expand' : 'w-60 motion-popover'}`}
           style={{
             ...(from
-              ? { right: window.innerWidth - from.box.right, bottom: window.innerHeight - from.box.bottom, width: from.box.width }
+              ? { right: window.innerWidth - from.box.right, bottom: window.innerHeight - from.box.bottom, width: moveWidth }
               : position),
             background: 'var(--bg-popup)', border: '1px solid var(--pane-focus)', boxShadow: 'var(--shadow-popup)',
           }}
@@ -156,13 +157,13 @@ const QuoteTargetDialog: React.FC<QuoteTargetDialogProps> = ({ anchor, from, def
             row(found.length, <Plus size={13} />, <>{same ? 'Add to' : 'Create'} <strong>{newTitle}</strong></>, 'var(--link-text)')}
           </div>
           {from && (
-            <div className="flex min-h-12 items-center gap-2.5 px-3" style={{ borderTop: '1px solid var(--pane-focus)' }}>
-              <StatusIcon kind="success" />
+            <div className="flex min-h-9 items-center gap-2 pl-3.5 pr-1" style={{ borderTop: '1px solid var(--pane-focus)' }}>
+              <Check size={15} strokeWidth={1.75} className="shrink-0" style={{ color: 'var(--success)' }} />
               <span className="min-w-0 flex-1 truncate text-[13px]">Added to {from.title}</span>
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-md border border-[var(--pane-focus)] bg-[var(--bg-popup-hover)] px-2.5 py-1 text-xs font-medium hover:brightness-110"
+                className="rounded-md border border-[var(--pane-focus)] bg-[var(--bg-popup-hover)] px-2.5 py-0.5 text-xs font-medium hover:brightness-110"
               >
                 Done
               </button>

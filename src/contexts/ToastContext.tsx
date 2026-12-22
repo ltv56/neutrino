@@ -22,28 +22,37 @@ interface ToastContextType {
 const ToastContext = createContext<ToastContextType | undefined>(undefined);
 
 const MAX_VISIBLE_STACK = 3;
-const TOAST_HEIGHT = 48; // Toast's min height, used until one is measured
+const TOAST_HEIGHT = 36; // Toast's min height, used until one is measured
 const STACK_GAP = 8;
 
-// One slot of the stack; leaves a fading clone behind when its toast goes.
+interface Size {
+  width: number;
+  height: number;
+}
+
+// One toast of the stack; leaves a fading clone behind when it goes.
 const ToastSlot: React.FC<{
   id: string;
   measure: (id: string, el: HTMLDivElement | null) => void;
   style: React.CSSProperties;
+  boxStyle: React.CSSProperties;
+  behind: boolean;
   children: ReactNode;
-}> = ({ id, measure, style, children }) => {
+}> = ({ id, measure, style, boxStyle, behind, children }) => {
   const exitFadeRef = useExitFade<HTMLDivElement>();
   // Stable: a new ref function on every render would run the exit fade each time.
-  const setRef = useCallback(
-    (el: HTMLDivElement | null) => {
-      measure(id, el);
-      return exitFadeRef(el);
-    },
-    [id, measure, exitFadeRef]
-  );
+  const setRef = useCallback((el: HTMLDivElement | null) => exitFadeRef(el), [exitFadeRef]);
+  const boxRef = useCallback((el: HTMLDivElement | null) => measure(id, el), [id, measure]);
   return (
-    <div ref={setRef} style={style}>
-      {children}
+    <div ref={setRef} className="absolute inset-x-0 bottom-0 flex justify-end" style={style}>
+      {/* the strip under it keeps the pointer inside the open stack */}
+      <div
+        ref={boxRef}
+        className={`relative flex after:absolute after:inset-x-0 after:top-full after:h-2 ${behind ? '[&>*]:flex-1 [&>*]:overflow-hidden [&>*>*]:invisible' : ''}`}
+        style={boxStyle}
+      >
+        {children}
+      </div>
     </div>
   );
 };
@@ -51,12 +60,13 @@ const ToastSlot: React.FC<{
 export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [expanded, setExpanded] = useState(false);
-  const [heights, setHeights] = useState<Record<string, number>>({});
+  const [sizes, setSizes] = useState<Record<string, Size>>({});
 
-  // A toast never changes after it appears, so one measurement is enough
+  // A toast never changes after it appears, and it first shows in front at its own size
   const measure = useCallback((id: string, el: HTMLDivElement | null) => {
+    const width = el?.offsetWidth;
     const height = el?.offsetHeight;
-    if (height) setHeights((prev) => (prev[id] === height ? prev : { ...prev, [id]: height }));
+    if (width && height) setSizes((prev) => (prev[id] ? prev : { ...prev, [id]: { width, height } }));
   }, []);
 
   const showToast = useCallback(
@@ -68,11 +78,9 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   );
 
   const removeToast = useCallback((id: string) => {
-    setToasts((prev) => {
-      const next = prev.filter((toast) => toast.id !== id);
-      if (next.length === 0) setExpanded(false);
-      return next;
-    });
+    setToasts((prev) => prev.filter((toast) => toast.id !== id));
+    // A removed toast fires no pointerout.
+    setExpanded(false);
   }, []);
 
   const success = useCallback((message: string, duration = 4000, action?: ToastAction | ToastAction[]) => {
@@ -99,29 +107,23 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   }, [showToast]);
 
   const total = toasts.length;
-  const stack = stackOffsets(toasts.map((t) => heights[t.id] ?? TOAST_HEIGHT), STACK_GAP);
+  const stack = stackOffsets(toasts.map((t) => sizes[t.id]?.height ?? TOAST_HEIGHT), STACK_GAP);
+  const front = sizes[toasts[total - 1]?.id];
 
   return (
     <ToastContext.Provider value={{ showToast, success, error, info }}>
       {children}
       {createPortal(
         <div
-          onMouseEnter={() => setExpanded(true)}
-          onMouseLeave={() => setExpanded(false)}
-          style={{
-            position: 'fixed',
-            // Above the reader's bottom toolbar, clear of panel headers at the top
-            bottom: '72px',
-            right: '16px',
-            zIndex: 10000,
-            width: '360px',
-            height: expanded ? `${stack.height}px` : '56px',
-            pointerEvents: total > 0 ? 'auto' : 'none',
-            transition: 'height 260ms cubic-bezier(0.22, 1, 0.36, 1)',
-          }}
+          className="pointer-events-none fixed right-4"
+          // above the reader's bottom toolbar
+          style={{ bottom: '72px', zIndex: 10000, width: 'min(480px, calc(100vw - 32px))' }}
+          onPointerOver={() => setExpanded(true)}
+          onPointerOut={() => setExpanded(false)}
         >
           {toasts.map((toast, idx) => {
             const indexFromFront = total - 1 - idx;
+            const behind = !expanded && indexFromFront > 0;
             const hidden = !expanded && indexFromFront >= MAX_VISIBLE_STACK;
             const translateY = expanded ? -stack.offsets[idx] : -(indexFromFront * 10);
             const scale = expanded ? 1 : Math.max(0.86, 1 - indexFromFront * 0.05);
@@ -132,19 +134,18 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
                 key={toast.id}
                 id={toast.id}
                 measure={measure}
+                behind={behind}
                 style={{
-                  position: 'absolute',
-                  bottom: 0,
-                  right: 0,
-                  width: '100%',
                   zIndex: 100 - indexFromFront,
                   transform: `translateY(${translateY}px) scale(${scale})`,
-                  transformOrigin: 'bottom center',
+                  // the middle of the front toast, which hugs the right edge
+                  transformOrigin: `calc(100% - ${(front?.width ?? 0) / 2}px) bottom`,
                   opacity,
-                  pointerEvents: hidden ? 'none' : 'auto',
                   transition:
                     'transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease',
                 }}
+                // the ones behind take the front toast's size, so none sticks out
+                boxStyle={{ ...(behind ? front : undefined), pointerEvents: hidden ? 'none' : 'auto' }}
               >
                 <Toast
                   message={toast.message}
