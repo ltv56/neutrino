@@ -127,7 +127,13 @@ const PDFImportTest = () => {
         return;
       }
 
-      const { document } = await documentService.importPDF(selected, currentSession.id);
+      const outcome = await documentService.importPDF(selected, currentSession.id);
+      if (!outcome) {
+        setResult('❌ Skipped');
+        setLoading(false);
+        return;
+      }
+      const { document } = outcome;
 
       setResult(
         `✅ Document imported and linked to current session!\n` +
@@ -153,7 +159,13 @@ const PDFImportTest = () => {
         return;
       }
 
-      const { document } = await documentService.importPDF(selected);
+      const outcome = await documentService.importPDF(selected);
+      if (!outcome) {
+        setResult('❌ Skipped');
+        setLoading(false);
+        return;
+      }
+      const { document } = outcome;
 
       setResult(
         `✅ Document created (not linked to any session)!\n` +

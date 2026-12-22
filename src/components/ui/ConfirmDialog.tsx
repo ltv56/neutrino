@@ -83,7 +83,8 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   return (
     <Dialog
       isOpen={isOpen}
-      onClose={onCancel}
+      // Esc and the backdrop mean "close" when the dialog has a way to close
+      onClose={onClose ?? onCancel}
       ariaLabel={title}
       dismissible={dismissible}
       zIndex={9999}
@@ -110,6 +111,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             )}
           </div>
           <p
+            className="break-words"
             style={{
               color: 'var(--fg-secondary)',
               lineHeight: '1.4',

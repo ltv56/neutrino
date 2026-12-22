@@ -44,6 +44,7 @@ export const PDFDropZone: React.FC<PDFDropZoneProps> = ({
 
         try {
           const outcome = await documentService.importPDF(sourcePath, sessionId || null);
+          if (!outcome) continue;
 
           if (outcome.created) imported.push(fileName);
           else toast.info(alreadyInLibraryMessage(outcome));

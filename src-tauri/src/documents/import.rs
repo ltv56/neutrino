@@ -2,7 +2,7 @@
 //!
 //! The source file is hashed before anything is copied, so a duplicate leaves no orphan file.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
@@ -14,6 +14,22 @@ pub struct ImportOutcome {
     pub document: Document,
     pub created: bool,
     pub added_to_session: bool,
+    pub restored: bool,
+}
+
+/// What to do when the only match for a PDF is in the Trash.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OnTrashed {
+    Restore,
+    New,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub enum ImportResult {
+    Imported(Box<ImportOutcome>),
+    Trashed { trashed_title: String },
 }
 
 async fn hash_file(path: &Path) -> Result<String, String> {
@@ -31,15 +47,24 @@ pub async fn import_pdf(
     docs_dir: &Path,
     source: &Path,
     session_id: Option<Uuid>,
-) -> Result<ImportOutcome, String> {
+    on_trashed: Option<OnTrashed>,
+) -> Result<ImportResult, String> {
     let hash = hash_file(source).await?;
 
     let mut existing = db.documents().find_by_hash(&hash).await.map_err(|e| e.to_string())?;
+    let mut restored = false;
     if existing.is_none()
-        && let Some(id) = db.documents().find_trashed_by_hash(&hash).await.map_err(|e| e.to_string())?
+        && let Some((id, title)) = db.documents().find_trashed_by_hash(&hash).await.map_err(|e| e.to_string())?
     {
-        db.documents().restore(id).await.map_err(|e| e.to_string())?;
-        existing = db.documents().find_by_id(id).await.map_err(|e| e.to_string())?;
+        match on_trashed {
+            None => return Ok(ImportResult::Trashed { trashed_title: title }),
+            Some(OnTrashed::Restore) => {
+                restored = true;
+                db.documents().restore(id).await.map_err(|e| e.to_string())?;
+                existing = db.documents().find_by_id(id).await.map_err(|e| e.to_string())?;
+            }
+            Some(OnTrashed::New) => {}
+        }
     }
     let (document, created) = match existing {
         Some(doc) => {
@@ -69,7 +94,7 @@ pub async fn import_pdf(
         None => false,
     };
 
-    Ok(ImportOutcome { document, created, added_to_session })
+    Ok(ImportResult::Imported(Box::new(ImportOutcome { document, created, added_to_session, restored })))
 }
 
 /// Copy, read metadata and register; the copy is removed again if any step fails.
@@ -279,6 +304,21 @@ mod tests {
         }
     }
 
+    async fn import(env: &Env, source: &Path, session: Option<Uuid>) -> Result<ImportOutcome, String> {
+        match import_pdf(&env.db, &env.docs_dir, source, session, None).await? {
+            ImportResult::Imported(outcome) => Ok(*outcome),
+            ImportResult::Trashed { .. } => Err("asked about the Trash".into()),
+        }
+    }
+
+    /// A PDF imported once and then moved to the Trash.
+    async fn trashed_paper(env: &Env) -> (PathBuf, Uuid) {
+        let src = env.source("paper.pdf", &pdf_bytes(Some("Paper")));
+        let id = import(env, &src, None).await.unwrap().document.id;
+        env.db.documents().trash(id).await.unwrap();
+        (src, id)
+    }
+
     impl Drop for Env {
         fn drop(&mut self) {
             std::fs::remove_dir_all(&self.root).ok();
@@ -290,7 +330,7 @@ mod tests {
         let env = Env::new().await;
         let src = env.source("paper.pdf", &pdf_bytes(Some("Attention Paper")));
 
-        let out = import_pdf(&env.db, &env.docs_dir, &src, None).await.unwrap();
+        let out = import(&env, &src, None).await.unwrap();
 
         assert!(out.created);
         assert!(!out.added_to_session);
@@ -305,7 +345,7 @@ mod tests {
         let env = Env::new().await;
         let src = env.source("my notes.pdf", &pdf_bytes(None));
 
-        let out = import_pdf(&env.db, &env.docs_dir, &src, None).await.unwrap();
+        let out = import(&env, &src, None).await.unwrap();
 
         assert_eq!(out.document.title, "my notes");
     }
@@ -314,9 +354,9 @@ mod tests {
     async fn same_bytes_under_another_name_is_not_imported_twice() {
         let env = Env::new().await;
         let bytes = pdf_bytes(Some("Same"));
-        let first = import_pdf(&env.db, &env.docs_dir, &env.source("a.pdf", &bytes), None).await.unwrap();
+        let first = import(&env, &env.source("a.pdf", &bytes), None).await.unwrap();
 
-        let second = import_pdf(&env.db, &env.docs_dir, &env.source("b.pdf", &bytes), None).await.unwrap();
+        let second = import(&env, &env.source("b.pdf", &bytes), None).await.unwrap();
 
         assert!(!second.created);
         assert_eq!(second.document.id, first.document.id);
@@ -329,8 +369,8 @@ mod tests {
         let session = env.db.sessions().create("S".into(), None).await.unwrap();
         let src = env.source("a.pdf", &pdf_bytes(Some("T")));
 
-        let first = import_pdf(&env.db, &env.docs_dir, &src, Some(session.id)).await.unwrap();
-        let second = import_pdf(&env.db, &env.docs_dir, &src, Some(session.id)).await.unwrap();
+        let first = import(&env, &src, Some(session.id)).await.unwrap();
+        let second = import(&env, &src, Some(session.id)).await.unwrap();
 
         assert!(first.created && first.added_to_session);
         assert!(!second.created && !second.added_to_session);
@@ -343,9 +383,9 @@ mod tests {
         let env = Env::new().await;
         let session = env.db.sessions().create("S".into(), None).await.unwrap();
         let src = env.source("a.pdf", &pdf_bytes(Some("T")));
-        import_pdf(&env.db, &env.docs_dir, &src, None).await.unwrap();
+        import(&env, &src, None).await.unwrap();
 
-        let out = import_pdf(&env.db, &env.docs_dir, &src, Some(session.id)).await.unwrap();
+        let out = import(&env, &src, Some(session.id)).await.unwrap();
 
         assert!(!out.created);
         assert!(out.added_to_session);
@@ -356,7 +396,7 @@ mod tests {
         let env = Env::new().await;
         let src = env.source("bad.pdf", b"this is not a pdf");
 
-        let res = import_pdf(&env.db, &env.docs_dir, &src, None).await;
+        let res = import(&env, &src, None).await;
 
         assert!(res.is_err());
         assert_eq!(env.stored_files(), 0);
@@ -386,7 +426,7 @@ mod tests {
     async fn reimporting_restores_missing_file_on_disk() {
         let env = Env::new().await;
         let src = env.source("paper.pdf", &pdf_bytes(Some("Paper")));
-        let first = import_pdf(&env.db, &env.docs_dir, &src, None).await.unwrap();
+        let first = import(&env, &src, None).await.unwrap();
         let stored_path = PathBuf::from(&first.document.file_path);
         assert!(stored_path.exists());
 
@@ -394,7 +434,7 @@ mod tests {
         std::fs::remove_file(&stored_path).unwrap();
         assert!(!stored_path.exists());
 
-        let second = import_pdf(&env.db, &env.docs_dir, &src, None).await.unwrap();
+        let second = import(&env, &src, None).await.unwrap();
         assert_eq!(second.document.id, first.document.id);
         assert!(stored_path.exists());
     }
@@ -403,7 +443,7 @@ mod tests {
     async fn only_files_inside_the_documents_folder_are_removed() {
         let env = Env::new().await;
         let outside = env.source("mine.pdf", &pdf_bytes(Some("Mine")));
-        let imported = import_pdf(&env.db, &env.docs_dir, &outside, None).await.unwrap();
+        let imported = import(&env, &outside, None).await.unwrap();
         let stored = imported.document.file_path.clone();
 
         remove_managed_files(&env.docs_dir, &[stored.clone(), outside.to_string_lossy().into_owned()]);
@@ -413,18 +453,44 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn reimporting_a_trashed_pdf_restores_it() {
+    async fn a_trashed_pdf_is_asked_about_and_nothing_changes() {
         let env = Env::new().await;
-        let src = env.source("paper.pdf", &pdf_bytes(Some("Paper")));
-        let first = import_pdf(&env.db, &env.docs_dir, &src, None).await.unwrap();
-        env.db.documents().trash(first.document.id).await.unwrap();
+        let (src, _) = trashed_paper(&env).await;
+        let session = env.db.sessions().create("S".into(), None).await.unwrap();
 
-        let again = import_pdf(&env.db, &env.docs_dir, &src, None).await.unwrap();
+        let out = import_pdf(&env.db, &env.docs_dir, &src, Some(session.id), None).await.unwrap();
 
-        assert!(!again.created);
-        assert_eq!(again.document.id, first.document.id);
-        assert_eq!(env.db.documents().find_all().await.unwrap().len(), 1);
+        assert!(matches!(out, ImportResult::Trashed { trashed_title } if trashed_title == "Paper"));
+        assert!(env.db.documents().find_all().await.unwrap().is_empty());
+        assert_eq!(env.db.trash_items().list().await.unwrap().len(), 1);
         assert_eq!(env.stored_files(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_trashed_pdf_can_be_restored_by_importing_it() {
+        let env = Env::new().await;
+        let (src, id) = trashed_paper(&env).await;
+
+        let out = import_pdf(&env.db, &env.docs_dir, &src, None, Some(OnTrashed::Restore)).await.unwrap();
+
+        assert!(matches!(out, ImportResult::Imported(o) if o.restored && !o.created && o.document.id == id));
+        assert!(env.db.trash_items().list().await.unwrap().is_empty());
+        assert_eq!(env.stored_files(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_trashed_pdf_can_be_imported_as_new() {
+        let env = Env::new().await;
+        let (src, id) = trashed_paper(&env).await;
+
+        let out = import_pdf(&env.db, &env.docs_dir, &src, None, Some(OnTrashed::New)).await.unwrap();
+
+        assert!(matches!(out, ImportResult::Imported(o) if o.created && !o.restored && o.document.id != id));
+        assert_eq!(env.db.trash_items().list().await.unwrap().len(), 1);
+        assert_eq!(env.stored_files(), 2);
+        // the new copy is live now, so a late "restore" answer restores nothing and says so
+        let late = import_pdf(&env.db, &env.docs_dir, &src, None, Some(OnTrashed::Restore)).await.unwrap();
+        assert!(matches!(late, ImportResult::Imported(o) if !o.created && !o.restored));
     }
 
     #[tokio::test]

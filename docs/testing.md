@@ -48,4 +48,5 @@ Restore: quit Neutrino from the tray, move `neutrino.db`, `neutrino.db-wal` and 
 - Library > `Delete from library` asks `Move to Trash?`; the toast `Undo` brings the document back. It leaves the Library, sessions, search and `[[` suggestions; its PDF stays on disk.
 - Restoring a document brings back highlights, comments and sessions. A trashed highlight of a trashed document is refused until the document is restored.
 - Deleting a document permanently (or emptying the Trash, or auto-empty) removes its PDF from the app data folder.
-- Importing a PDF that is in the Trash restores it.
+- Importing a PDF that is in the Trash asks first: `Restore` brings it back, `Import as new` adds an empty copy and leaves the Trash as it is, ✕ / `Esc` skips the file.
+- Two trashed PDFs in one drop or multi-select are asked about one at a time.

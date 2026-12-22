@@ -17,6 +17,7 @@ export interface DropImportOutcome {
   filePath: string;
   created: boolean;
   addedToSession: boolean;
+  restored?: boolean;
 }
 
 export interface DropUndoPlan {
@@ -76,6 +77,18 @@ export function summarizeDropOutcomes(
   const undoPlan: DropUndoPlan | null = hasUndoableWork
     ? { removeFromSessionIds, deleteDocuments }
     : null;
+
+  const restored = outcomes.filter((o) => o.restored);
+  if (restored.length > 0) {
+    const others = outcomes.filter((o) => !o.restored);
+    if (others.length > 0) {
+      const base = summarizeDropOutcomes(others, target, sessionTitle);
+      return { type: base.type, message: `${base.message}. Restored ${restored.length} from Trash`, undoPlan };
+    }
+    const what = restored.length === 1 ? 'Restored from Trash' : `Restored ${restored.length} PDFs from Trash`;
+    const added = target === 'session' && sessionTitle && removeFromSessionIds.length > 0;
+    return { type: 'info', message: added ? `${what}, added to "${sessionTitle}"` : what, undoPlan };
+  }
 
   if (!hasUndoableWork) {
     return {

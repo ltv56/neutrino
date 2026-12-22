@@ -14,6 +14,7 @@ import { documentService } from '@/services';
 import { SessionForm } from '@/components/sessions/SessionForm';
 import { SettingsModal } from '@/components/settings/SettingsModal';
 import { DropTargetOverlay } from './DropTargetOverlay';
+import TrashedImportDialog from '@/components/library/TrashedImportDialog';
 import {
   filterPdfPaths,
   resolveDropTarget,
@@ -198,17 +199,22 @@ const Layout: React.FC = () => {
       const targetSessionId = target === 'session' && activeSession ? activeSession.id : null;
       const effectiveTarget: DropTarget = targetSessionId ? 'session' : 'library';
 
+      // the overlay must not sit under a question about a trashed PDF
+      setIsDraggingFiles(false);
+
       try {
         const outcomes: DropImportOutcome[] = [];
         const failedNames: string[] = [];
         for (const path of pdfFiles) {
           try {
             const outcome = await documentService.importPDF(path, targetSessionId);
+            if (!outcome) continue;
             outcomes.push({
               documentId: outcome.document.id,
               filePath: outcome.document.file_path,
               created: outcome.created,
               addedToSession: outcome.added_to_session,
+              restored: outcome.restored,
             });
           } catch (err) {
             console.error(`Failed to import ${path}:`, err);
@@ -395,6 +401,7 @@ const Layout: React.FC = () => {
           />
         </div>
       </div>
+      <TrashedImportDialog />
       <CommandPalette
         isOpen={commandPaletteOpen}
         onClose={() => setCommandPaletteOpen(false)}

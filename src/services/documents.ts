@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { Document, SessionDocument } from '@/types';
 import { indexDocumentPages } from './pdfIndexing';
+import { askTrashedImport, type TrashedChoice } from '@/lib/trashedImport';
 
 export interface DocumentSearchResult {
   id: string;
@@ -22,12 +23,12 @@ export interface ImportOutcome {
   document: Document;
   created: boolean;
   added_to_session: boolean;
+  restored: boolean;
 }
 
 export function alreadyInLibraryMessage(outcome: ImportOutcome): string {
-  return outcome.added_to_session
-    ? 'Already in your library, added to this session'
-    : 'Already in your library';
+  const found = outcome.restored ? 'Restored from Trash' : 'Already in your library';
+  return outcome.added_to_session ? `${found}, added to this session` : found;
 }
 
 /**
@@ -116,12 +117,22 @@ export const documentService = {
 
   /**
    * Import a PDF, deduplicated by content hash (backend does copy, metadata and linking).
+   * Null when the PDF is in the Trash and the user skipped it.
    */
-  async importPDF(sourcePath: string, sessionId?: string | null): Promise<ImportOutcome> {
-    const outcome = await invoke<ImportOutcome>('import_document', {
-      sourcePath,
-      sessionId: sessionId ?? null,
-    });
+  async importPDF(sourcePath: string, sessionId?: string | null): Promise<ImportOutcome | null> {
+    const run = (onTrashed: TrashedChoice): Promise<ImportOutcome | { trashed_title: string }> =>
+      invoke('import_document', { sourcePath, sessionId: sessionId ?? null, onTrashed });
+
+    let outcome = await run(null);
+    if ('trashed_title' in outcome) {
+      const choice = await askTrashedImport(outcome.trashed_title);
+      if (!choice) return null;
+      outcome = await run(choice);
+      if ('trashed_title' in outcome) throw new Error('The PDF is still in the Trash');
+      if (outcome.restored) {
+        window.dispatchEvent(new CustomEvent('links-updated', { detail: {} }));
+      }
+    }
     // Index page text in the background so library FTS covers PDF contents
     void indexDocumentPages(outcome.document.id);
     return outcome;

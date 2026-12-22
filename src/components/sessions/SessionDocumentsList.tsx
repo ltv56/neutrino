@@ -128,6 +128,7 @@ const SessionDocumentsList: React.FC<SessionDocumentsListProps> = ({
       if (!selected || Array.isArray(selected)) return;
 
       const outcome = await documentService.importPDF(selected, currentSession.id);
+      if (!outcome) return;
       window.dispatchEvent(new Event('session:documents-changed'));
       window.dispatchEvent(new Event('vault:reload-documents'));
       if (outcome.created) toast.success(`Added to ${currentSession.title}`);

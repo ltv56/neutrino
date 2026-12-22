@@ -104,4 +104,24 @@ describe('summarizeDropOutcomes', () => {
       deleteDocuments: [{ id: 'd1', filePath: 'vault/a.pdf' }],
     });
   });
+
+  it('never deletes a restored document on undo, and says it was restored', () => {
+    const restored: DropImportOutcome = { documentId: 'd1', filePath: 'vault/a.pdf', created: false, addedToSession: false, restored: true };
+
+    expect(summarizeDropOutcomes([restored], 'library')).toEqual({ type: 'info', message: 'Restored from Trash', undoPlan: null });
+
+    const added = summarizeDropOutcomes([{ ...restored, addedToSession: true }], 'session', 'Study');
+    expect(added.message).toBe('Restored from Trash, added to "Study"');
+    expect(added.undoPlan).toEqual({ removeFromSessionIds: ['d1'], deleteDocuments: [] });
+  });
+
+  it('mentions restored files next to the others', () => {
+    const outcomes: DropImportOutcome[] = [
+      { documentId: 'd1', filePath: 'vault/a.pdf', created: false, addedToSession: true, restored: true },
+      { documentId: 'd2', filePath: 'vault/b.pdf', created: false, addedToSession: true },
+    ];
+    const summary = summarizeDropOutcomes(outcomes, 'session', 'Study');
+    expect(summary.message).toBe('Already in library, added to "Study". Restored 1 from Trash');
+    expect(summary.undoPlan).toEqual({ removeFromSessionIds: ['d1', 'd2'], deleteDocuments: [] });
+  });
 });

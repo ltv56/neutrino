@@ -101,11 +101,13 @@ const LibraryTab: React.FC = () => {
       if (!selected) return;
       const paths = Array.isArray(selected) ? selected : [selected];
       let imported = 0;
+      let skipped = 0;
       const failedNames: string[] = [];
       for (const path of paths) {
         try {
           const outcome = await documentService.importPDF(path, currentSession?.id ?? null);
-          if (outcome.created) imported += 1;
+          if (!outcome) skipped += 1;
+          else if (outcome.created) imported += 1;
           else toast.info(alreadyInLibraryMessage(outcome));
         } catch (err) {
           console.error(`Failed to import ${path}:`, err);
@@ -118,7 +120,7 @@ const LibraryTab: React.FC = () => {
       if (failedNames.length > 0) {
         toast.error(`Failed to import ${failedNames.length} file${failedNames.length > 1 ? 's' : ''}: ${failedNames.join(', ')}`);
       }
-      if (imported > 0 || failedNames.length < paths.length) {
+      if (failedNames.length + skipped < paths.length) {
         window.dispatchEvent(new Event('vault:reload-documents'));
         if (currentSession?.id) window.dispatchEvent(new Event('session:documents-changed'));
       }
