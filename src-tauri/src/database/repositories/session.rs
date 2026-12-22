@@ -10,7 +10,7 @@ const QUICK_NOTES_TITLE: &str = "Quick Notes";
 const QUICK_NOTES_GOAL: &str = "Default session for quick notes and standalone notes";
 
 /// `name`, or `name (2)`, `name (3)`... when it is already taken.
-fn unique_name(name: &str, taken: &std::collections::HashSet<String>) -> String {
+pub(super) fn unique_name(name: &str, taken: &std::collections::HashSet<String>) -> String {
     if !taken.contains(name) {
         return name.to_string();
     }
@@ -189,7 +189,7 @@ impl SessionRepository {
         Ok(moved)
     }
 
-    async fn adopt_orphan_notes_in_tx(
+    pub(super) async fn adopt_orphan_notes_in_tx(
         tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     ) -> DbResult<u64> {
         let orphans: Vec<(String, String)> = sqlx::query_as(

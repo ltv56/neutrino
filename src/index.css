@@ -53,7 +53,6 @@
   --on-accent-muted: #fafafa20;
 
   --success: #4da860;
-  --status-glyph: #202020;
   --danger: #ef4444;
   --danger-bg: rgba(220, 38, 38, 0.1);
   --danger-ring: rgba(220, 38, 38, 0.2);
@@ -116,7 +115,6 @@
   --selection-bg: color-mix(in srgb, #15803d 55%, transparent);
   /* the dark-theme amber and green are too pale on a light background */
   --success: #1a7f37;
-  --status-glyph: #ffffff;
   --danger: #dc2626;
   --warning: #b45309;
 
@@ -623,7 +621,7 @@
 
 @keyframes toastExpand {
   from {
-    clip-path: inset(calc(100% - 48px) 0 0 0 round 8px);
+    clip-path: inset(calc(100% - 36px) 0 0 0 round 8px);
   }
   to {
     clip-path: inset(-32px -32px -32px -32px round 8px);

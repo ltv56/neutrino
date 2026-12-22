@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 #[derive(Clone)]
 pub struct NoteRepository {
-    pool: Arc<SqlitePool>,
+    pub(super) pool: Arc<SqlitePool>,
 }
 
 impl NoteRepository {
@@ -340,7 +340,7 @@ impl NoteRepository {
         Ok(())
     }
 
-    async fn resolve_incoming_links(&self, note_id: Uuid, title: &str, now_str: &str) -> DbResult<()> {
+    pub(super) async fn resolve_incoming_links(&self, note_id: Uuid, title: &str, now_str: &str) -> DbResult<()> {
         if title.trim().is_empty() {
             return Ok(());
         }
@@ -359,15 +359,6 @@ impl NoteRepository {
         .execute(&*self.pool)
         .await?;
         Ok(())
-    }
-
-    pub async fn delete(&self, id: Uuid) -> DbResult<bool> {
-        let id_str = id.to_string();
-        let result = sqlx::query!("DELETE FROM notes WHERE id = ?", id_str)
-            .execute(&*self.pool)
-            .await?;
-
-        Ok(result.rows_affected() > 0)
     }
 
     /// Search notes using Full-Text Search (FTS5) with session context and filters

@@ -120,6 +120,10 @@ export const noteService = {
     return await invoke('delete_note', { noteId });
   },
 
+  async restore(noteId: string): Promise<void> {
+    await invoke('restore_note', { noteId });
+  },
+
   /**
    * Check database integrity
    */
