@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { BookOpen, CaseSensitive, Check, MoreHorizontal, type LucideIcon } from 'lucide-react';
+import { BookOpen, CaseSensitive, Check, FileDown, MoreHorizontal, type LucideIcon } from 'lucide-react';
 import AnchoredMenu from '@/components/layout/sidebar/AnchoredMenu';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 import type { SaveStatus } from '@/lib/noteSaveStatus';
@@ -14,23 +14,25 @@ interface NoteHeaderProps {
   onToggleReadingMode: () => void;
   showToolbar: boolean;
   onToggleToolbar: () => void;
+  onExport: () => void;
 }
 
-interface MenuToggleProps {
+interface MenuItemProps {
   icon: LucideIcon;
   iconSize?: number;
   label: string;
-  checked: boolean;
+  // set only for toggles
+  checked?: boolean;
   autoFocus?: boolean;
   onClick: () => void;
 }
 
 const BUTTON_CLASS = `rounded px-2 py-1 text-xs transition-colors hover:bg-[var(--bg-active)] ${FOCUS_RING_CLASS}`;
 
-const MenuToggle: React.FC<MenuToggleProps> = ({ icon: Icon, iconSize = 14, label, checked, autoFocus, onClick }) => (
+const MenuItem: React.FC<MenuItemProps> = ({ icon: Icon, iconSize = 14, label, checked, autoFocus, onClick }) => (
   <button
     type="button"
-    role="menuitemcheckbox"
+    role={checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
     aria-checked={checked}
     autoFocus={autoFocus}
     onClick={onClick}
@@ -41,7 +43,9 @@ const MenuToggle: React.FC<MenuToggleProps> = ({ icon: Icon, iconSize = 14, labe
       <Icon size={iconSize} strokeWidth={1.75} />
     </span>
     <span className="flex-1 whitespace-nowrap">{label}</span>
-    <Check size={12} className="ml-2" style={{ visibility: checked ? 'visible' : 'hidden' }} />
+    {checked !== undefined && (
+      <Check size={12} className="ml-2" style={{ visibility: checked ? 'visible' : 'hidden' }} />
+    )}
   </button>
 );
 
@@ -55,6 +59,7 @@ const NoteHeader: React.FC<NoteHeaderProps> = ({
   onToggleReadingMode,
   showToolbar,
   onToggleToolbar,
+  onExport,
 }) => {
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const closeMenu = useCallback(() => setMenuAnchor(null), []);
@@ -99,8 +104,9 @@ const NoteHeader: React.FC<NoteHeaderProps> = ({
       </button>
       {menuAnchor && (
         <AnchoredMenu anchor={menuAnchor} onClose={closeMenu}>
-          <MenuToggle icon={BookOpen} label="Reading mode" checked={readingMode} autoFocus onClick={choose(onToggleReadingMode)} />
-          <MenuToggle icon={CaseSensitive} iconSize={18} label="Show toolbar" checked={showToolbar} onClick={choose(onToggleToolbar)} />
+          <MenuItem icon={BookOpen} label="Reading mode" checked={readingMode} autoFocus onClick={choose(onToggleReadingMode)} />
+          <MenuItem icon={CaseSensitive} iconSize={18} label="Show toolbar" checked={showToolbar} onClick={choose(onToggleToolbar)} />
+          <MenuItem icon={FileDown} label="Export…" onClick={choose(onExport)} />
         </AnchoredMenu>
       )}
     </div>
