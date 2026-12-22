@@ -38,3 +38,10 @@ Written at app start to `backups/` next to `neutrino.db` (in the app data dir):
 Settings > Data can turn the daily copy off (the `premigrate` one is always made) and choose another folder. If that folder cannot be written, copies go to the default one. Two computers must not share one folder: their file names collide and each prunes the other's copies.
 
 Restore: quit Neutrino from the tray, move `neutrino.db`, `neutrino.db-wal` and `neutrino.db-shm` to another folder (keep them until the restore is checked), copy the chosen backup in as `neutrino.db`, start the app. A `premigrate` backup restored into the same app version is migrated again.
+
+## Trash (by hand)
+
+- Delete a note: the sidebar `Trash` count rises; the Trash tab lists it with its session and date.
+- `Restore` brings it back and the toast `Open` opens it. The trash icon (delete permanently) and `Empty Trash` ask first.
+- Settings > Data > `Empty Trash automatically` (7 / 30 / 90 days, Never): a shorter limit that would remove notes now asks first.
+- Auto-empty runs at app start and when the trash is read. An unreadable `trash.json` removes nothing.

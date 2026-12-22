@@ -140,6 +140,7 @@ const Sidebar: React.FC<SidebarProps> = ({
 
               <SidebarFooter
                 onOpenLibrary={() => window.dispatchEvent(new Event('workspace:open-library'))}
+                onOpenTrash={() => window.dispatchEvent(new Event('workspace:open-trash'))}
               />
             </div>
           </div>

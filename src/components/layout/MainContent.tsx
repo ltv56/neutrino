@@ -2,6 +2,7 @@ import React, { lazy, Suspense, useLayoutEffect, useRef } from 'react';
 import type { Tab } from './TabBar';
 import SessionsPage from '@/pages/SessionsPage';
 import LibraryTab from '@/components/library/LibraryTab';
+import TrashTab from '@/components/trash/TrashTab';
 import { NoteEditor } from '@/components/notes/NoteEditor';
 import { useSessionsContext } from '@/hooks';
 import './TabBar.css';
@@ -66,6 +67,7 @@ const MainContent: React.FC<MainContentProps> = ({ activeTab, isFocused = true, 
 
     if (activeTab.type === 'library') return <LibraryTab />;
     if (activeTab.type === 'sessions') return <SessionsPage />;
+    if (activeTab.type === 'trash') return <TrashTab />;
 
     return activeTab.content;
   };

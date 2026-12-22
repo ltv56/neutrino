@@ -6,7 +6,7 @@ import { log } from '../lib/logger';
 
 export interface TabState {
   id: string;
-  type: 'document' | 'note' | 'chat' | 'welcome' | 'library' | 'sessions';
+  type: 'document' | 'note' | 'chat' | 'welcome' | 'library' | 'sessions' | 'trash';
   title: string;
   documentId?: string;
   noteId?: string;

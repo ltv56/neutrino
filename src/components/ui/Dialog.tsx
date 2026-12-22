@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useExitFade } from '@/lib/useExitFade';
 
@@ -13,6 +13,9 @@ interface DialogProps {
   children: React.ReactNode;
 }
 
+// Open dialogs, newest last: Esc belongs to the top one only.
+const openDialogs: symbol[] = [];
+
 export const Dialog: React.FC<DialogProps> = ({
   isOpen,
   onClose,
@@ -25,17 +28,26 @@ export const Dialog: React.FC<DialogProps> = ({
 }) => {
   const exitFadeRef = useExitFade<HTMLDivElement>();
 
+  // Read through a ref: a new onClose must not move this dialog to the top.
+  const escapeRef = useRef<(() => void) | null>(null);
+  escapeRef.current = dismissible ? onClose : null;
+
   useEffect(() => {
-    if (!isOpen || !dismissible) return;
+    if (!isOpen) return;
+    const self = Symbol();
+    openDialogs.push(self);
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && openDialogs.at(-1) === self && escapeRef.current) {
         e.preventDefault();
-        onClose();
+        escapeRef.current();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, dismissible, onClose]);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      openDialogs.splice(openDialogs.indexOf(self), 1);
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
