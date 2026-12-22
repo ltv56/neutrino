@@ -180,7 +180,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
           />
         </div>
         <div className="flex items-center justify-between px-4 py-2 text-xs"
-             style={{ borderTop: '1px solid var(--border)', backgroundColor: 'var(--bg-tertiary)', color: 'var(--fg-secondary)' }}>
+             style={{ borderTop: '1px solid var(--border)', backgroundColor: 'var(--bg-card)', color: 'var(--fg-secondary)' }}>
           <div className="flex items-center gap-4">
             {[['↑↓', 'Navigate'], ['↵', 'Select'], ['ESC', 'Close']].map(([key, label]) => (
               <div key={label} className="flex items-center gap-1.5">
