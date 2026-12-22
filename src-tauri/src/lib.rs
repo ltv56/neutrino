@@ -374,6 +374,10 @@ pub fn run() {
             toggle_floating_note,
             get_global_shortcuts,
             update_global_shortcuts,
+            commands::get_backup_settings,
+            commands::update_backup_settings,
+            commands::back_up_now,
+            commands::open_backup_folder,
 
             // ========== Context Detection & Clipboard ==========
             get_window_context,

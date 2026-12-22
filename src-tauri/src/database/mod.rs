@@ -8,7 +8,7 @@ pub mod errors;
 pub mod models;
 pub mod repositories;
 pub mod transactions;
-mod backup;
+pub mod backup;
 
 #[cfg(test)]
 mod folder_session_tests;
