@@ -33,11 +33,21 @@ pub async fn backup_if_due(
     });
 
     if has_pending_migration {
-        let target = dir.join(format!("premigrate-{applied}.db"));
+        // An earlier copy of this version may predate work done after a restore.
+        let mut target = dir.join(format!("premigrate-{applied}.db"));
+        if target.exists() {
+            target = dir.join(format!("premigrate-{applied}-{today}.db"));
+        }
         copy_once(pool, &target).await.context("Backup before migration failed")?;
         prune(&dir, KEEP_PRE_MIGRATION, |name| {
-            let version = name.strip_prefix("premigrate-")?.strip_suffix(".db")?;
-            version.parse::<i64>().ok()
+            let stem = name.strip_prefix("premigrate-")?.strip_suffix(".db")?;
+            let (version, date) = match stem.split_once('-') {
+                Some((version, date)) => (version, Some(date.parse::<NaiveDate>().ok()?)),
+                None => (stem, None),
+            };
+            // After a restore, the copy just made can have the lowest version.
+            let just_made = target.file_name()?.to_str()? == name;
+            Some((just_made, version.parse::<i64>().ok()?, date))
         });
     }
     Ok(())
@@ -156,13 +166,33 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn pre_migration_copy_is_never_overwritten() {
+    async fn a_later_pre_migration_copy_does_not_replace_the_first() {
         let (dir, pool) = setup().await;
         backup_if_due(&pool, &dir.0, day(1), Some(21), true).await.unwrap();
-        sqlx::query("INSERT INTO t VALUES ('half migrated')").execute(&pool).await.unwrap();
+        sqlx::query("INSERT INTO t VALUES ('added after a restore')").execute(&pool).await.unwrap();
+        backup_if_due(&pool, &dir.0, day(2), Some(21), true).await.unwrap();
         backup_if_due(&pool, &dir.0, day(2), Some(21), true).await.unwrap();
 
+        let copies: Vec<String> = names(&dir.0).into_iter().filter(|n| n.starts_with("pre")).collect();
+        assert_eq!(copies, ["premigrate-21-2026-12-02.db", "premigrate-21.db"]);
         assert_eq!(rows(&dir.0.join("backups/premigrate-21.db")).await, 1);
+        assert_eq!(rows(&dir.0.join("backups/premigrate-21-2026-12-02.db")).await, 2);
+    }
+
+    // After a restore the schema can be older than the copies already there.
+    #[tokio::test]
+    async fn the_copy_just_made_is_not_pruned() {
+        let (dir, pool) = setup().await;
+        let backups = dir.0.join("backups");
+        std::fs::create_dir_all(&backups).unwrap();
+        for v in [23, 24, 25] {
+            std::fs::write(backups.join(format!("premigrate-{v}.db")), "old").unwrap();
+        }
+
+        backup_if_due(&pool, &dir.0, day(1), Some(21), true).await.unwrap();
+
+        let copies: Vec<String> = names(&dir.0).into_iter().filter(|n| n.starts_with("pre")).collect();
+        assert_eq!(copies, ["premigrate-21.db", "premigrate-24.db", "premigrate-25.db"]);
     }
 
     #[tokio::test]
