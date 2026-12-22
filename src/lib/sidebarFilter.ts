@@ -1,5 +1,5 @@
 // NFD does not decompose đ/Đ, so map them by hand.
-function fold(text: string): string {
+export function fold(text: string): string {
   return text
     .normalize('NFD')
     .replace(/\p{M}/gu, '')

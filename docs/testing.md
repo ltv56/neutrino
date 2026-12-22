@@ -60,3 +60,11 @@ Off by default. The setting is `capture.json` in the app data dir.
 3. Turn it off: the log says `Clipboard listener stopped`; copying shows nothing.
 4. Restart with each state: the switch and the listener keep it.
 5. Put invalid JSON in `capture.json` and restart: the switch is off.
+
+## Find in a PDF (by hand)
+
+- `Ctrl+F` in a PDF opens the bar; `Enter` / `Shift+Enter` move through the matches and wrap, `Esc` closes it and stays on the page. `Alt+Left` returns to where the search began.
+- `Ctrl+F` again selects the text in the bar. While writing in a note or a comment it does nothing.
+- Case, accents (`d` finds `đ`), line breaks and hyphens after a letter are ignored: `self-attention` is found when broken across lines, `GPT-3` also finds `GPT3`.
+- Split view: the bar opens in the focused pane. `Esc` closes an open comment first, then the bar, never the split.
+- A scanned PDF shows `No text in this PDF`.
