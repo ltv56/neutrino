@@ -22,6 +22,7 @@ import {
   type DropImportOutcome,
 } from '@/lib/dropImport';
 import WorkspacePage from '@/pages/WorkspacePage';
+import { trashService } from '@/services/trash';
 
 // Module-level unlisten function to prevent duplicate listener registration
 // (persists across component mount/unmount cycles and HMR reloads)
@@ -228,10 +229,9 @@ const Layout: React.FC = () => {
                       }
                     }
                     for (const doc of summary.undoPlan!.deleteDocuments) {
-                      await documentService.delete(doc.id);
-                      window.dispatchEvent(
-                        new CustomEvent('document-deleted', { detail: { documentId: doc.id } })
-                      );
+                      // undoing an import leaves nothing to keep
+                      await trashService.moveDocument(doc.id);
+                      await trashService.deleteForever(doc.id);
                     }
                     window.dispatchEvent(new Event('vault:reload-documents'));
                     window.dispatchEvent(new Event('session:documents-changed'));

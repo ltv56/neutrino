@@ -178,7 +178,7 @@ pub async fn get_cross_references(
             r#"
             SELECT cl.document_id, cl.relationship, d.title
             FROM concept_links cl
-            JOIN documents d ON cl.document_id = d.id
+            JOIN live_documents d ON cl.document_id = d.id
             WHERE cl.concept_id = ? AND cl.document_id != ? AND cl.document_id IS NOT NULL
             "#,
             concept_link.concept_id,

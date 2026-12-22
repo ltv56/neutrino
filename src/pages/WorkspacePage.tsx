@@ -202,7 +202,13 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
 
       setTabs(prevTabs => {
         const tabToClose = prevTabs.find(tab => tab.documentId === documentId);
-        if (!tabToClose || prevTabs.length === 1) return prevTabs;
+        if (!tabToClose) return prevTabs;
+
+        if (prevTabs.length === 1) {
+          const empty = createEmptyTab();
+          setActiveTabId(empty.id);
+          return [empty];
+        }
 
         const newTabs = prevTabs.filter(tab => tab.id !== tabToClose.id);
         setActiveTabId(prevActiveId =>

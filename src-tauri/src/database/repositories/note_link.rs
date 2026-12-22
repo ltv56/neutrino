@@ -230,8 +230,8 @@ impl NoteLinkRepository {
                     d.title as target_doc_title
              FROM note_links nl
              LEFT JOIN notes n ON nl.target_note_id = n.id
-             LEFT JOIN documents d ON nl.target_document_id = d.id
-             WHERE nl.source_note_id = ?
+             LEFT JOIN live_documents d ON nl.target_document_id = d.id
+             WHERE nl.source_note_id = ? AND (nl.target_document_id IS NULL OR d.id IS NOT NULL)
              ORDER BY nl.created_at DESC"
         )
         .bind(&note_id_str)
@@ -358,7 +358,7 @@ impl NoteLinkRepository {
         // Search documents
         let doc_query = if let Some(session_id) = session_id {
             sqlx::query(
-                "SELECT d.id, d.title FROM documents d
+                "SELECT d.id, d.title FROM live_documents d
                  INNER JOIN session_documents sd ON d.id = sd.document_id
                  WHERE sd.session_id = ? AND LOWER(d.title) LIKE ?
                  ORDER BY
@@ -375,7 +375,7 @@ impl NoteLinkRepository {
             .bind(format!("{}%", query_lower))
         } else {
             sqlx::query(
-                "SELECT id, title FROM documents
+                "SELECT id, title FROM live_documents
                  WHERE LOWER(title) LIKE ?
                  ORDER BY
                    CASE
@@ -456,7 +456,7 @@ impl NoteLinkRepository {
 
         // Search for matching document
         let doc_rows = sqlx::query(
-            "SELECT id FROM documents WHERE LOWER(title) = LOWER(?) LIMIT 1"
+            "SELECT id FROM live_documents WHERE LOWER(title) = LOWER(?) LIMIT 1"
         )
         .bind(link_text)
         .fetch_all(&*self.pool)

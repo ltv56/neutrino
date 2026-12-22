@@ -7,6 +7,7 @@ import { filterAndSortLibrary, type LibrarySortDir, type LibrarySortField } from
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import AnchoredMenu from '@/components/layout/sidebar/AnchoredMenu';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
+import { trashService } from '@/services/trash';
 import type { Document } from '@/types';
 
 const formatUpdated = (iso: string): string => {
@@ -150,15 +151,21 @@ const LibraryTab: React.FC = () => {
     const target = confirmDelete;
     setConfirmDelete(null);
     try {
-      await documentService.delete(target.id);
+      await trashService.moveDocument(target.id);
       setDocuments((prev) => prev.filter((d) => d.id !== target.id));
-      window.dispatchEvent(new CustomEvent('document-deleted', { detail: { documentId: target.id } }));
-      window.dispatchEvent(new Event('vault:reload-documents'));
-      window.dispatchEvent(new Event('session:documents-changed'));
-      toast.success(`Deleted "${target.title}"`);
+      toast.showToast('Moved to Trash', 'trash', 8000, { label: 'Undo', onClick: () => void restoreDocument(target.id) });
     } catch (error) {
       console.error('Failed to delete document:', error);
       toast.error('Failed to delete document');
+    }
+  };
+
+  const restoreDocument = async (id: string): Promise<void> => {
+    try {
+      await trashService.restoreDocument(id);
+    } catch (error) {
+      console.error('Failed to restore document:', error);
+      toast.error(`Failed to restore document: ${error instanceof Error ? error.message : String(error)}`);
     }
   };
 
@@ -409,9 +416,9 @@ const LibraryTab: React.FC = () => {
 
       <ConfirmDialog
         isOpen={confirmDelete !== null}
-        title="Delete document"
-        message={confirmDelete ? `Delete "${confirmDelete.title}" from your library? This cannot be undone.` : ''}
-        confirmLabel="Delete"
+        title="Move to Trash?"
+        message={confirmDelete ? `"${confirmDelete.title}" leaves your library and sessions. You can restore it from Trash.` : ''}
+        confirmLabel="Move to Trash"
         onConfirm={() => void handleConfirmDelete()}
         onCancel={() => setConfirmDelete(null)}
         variant="danger"

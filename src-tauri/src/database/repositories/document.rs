@@ -1,7 +1,7 @@
 use super::{DbResult, DatabaseError};
 use super::super::models::*;
 use chrono::{DateTime, Utc};
-use sqlx::{SqlitePool, Row};
+use sqlx::{Row, Sqlite, SqlitePool, Transaction};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -147,7 +147,7 @@ impl DocumentRepository {
     }
 
     pub async fn find_by_hash(&self, hash: &str) -> DbResult<Option<Document>> {
-        let row: Option<(String,)> = sqlx::query_as("SELECT id FROM documents WHERE doc_hash = ? LIMIT 1")
+        let row: Option<(String,)> = sqlx::query_as("SELECT id FROM live_documents WHERE doc_hash = ? LIMIT 1")
             .bind(hash)
             .fetch_optional(&*self.pool)
             .await?;
@@ -156,6 +156,53 @@ impl DocumentRepository {
         };
         let id = Uuid::parse_str(&id).map_err(|_| DatabaseError::InvalidUuid { value: id.clone() })?;
         self.find_by_id(id).await
+    }
+
+    pub async fn find_trashed_by_hash(&self, hash: &str) -> DbResult<Option<Uuid>> {
+        let id: Option<String> = sqlx::query_scalar(
+            "SELECT d.id FROM documents d JOIN trash t ON t.id = d.id AND t.kind = 'document'
+             WHERE d.doc_hash = ? LIMIT 1",
+        )
+        .bind(hash)
+        .fetch_optional(&*self.pool)
+        .await?;
+        id.map(|id| Uuid::parse_str(&id).map_err(|_| DatabaseError::InvalidUuid { value: id.clone() }))
+            .transpose()
+    }
+
+    /// Hides the document; nothing under it is touched until it is removed for good.
+    pub async fn trash(&self, id: Uuid) -> DbResult<bool> {
+        let done = sqlx::query(
+            "INSERT INTO trash (id, kind, title, payload, deleted_at)
+             SELECT id, 'document', title, '{}', ?2 FROM live_documents WHERE id = ?1",
+        )
+        .bind(id.to_string())
+        .bind(Utc::now().to_rfc3339())
+        .execute(&*self.pool)
+        .await?;
+        Ok(done.rows_affected() > 0)
+    }
+
+    pub async fn restore(&self, id: Uuid) -> DbResult<()> {
+        let id_str = id.to_string();
+        let mut tx = self.pool.begin().await?;
+        let done = sqlx::query("DELETE FROM trash WHERE kind = 'document' AND id = ?")
+            .bind(&id_str)
+            .execute(&mut *tx)
+            .await?;
+        if done.rows_affected() == 0 {
+            return Err(DatabaseError::InternalError { message: "Document is no longer in the Trash".into() });
+        }
+        // Notes saved meanwhile could not see it.
+        sqlx::query(
+            "UPDATE note_links SET target_document_id = ?1, resolved = 1
+             WHERE resolved = 0 AND LOWER(link_text) = (SELECT LOWER(title) FROM documents WHERE id = ?1)",
+        )
+        .bind(&id_str)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     /// Documents stored before migration 013, as (id, file_path)
@@ -210,7 +257,7 @@ impl DocumentRepository {
 
     pub async fn find_by_doi(&self, doi: &str) -> DbResult<Option<Document>> {
         let row: Option<(String,)> =
-            sqlx::query_as("SELECT id FROM documents WHERE doi = ? LIMIT 1")
+            sqlx::query_as("SELECT id FROM live_documents WHERE doi = ? LIMIT 1")
                 .bind(doi)
                 .fetch_optional(&*self.pool)
                 .await?;
@@ -223,7 +270,7 @@ impl DocumentRepository {
 
     pub async fn find_by_arxiv_id(&self, arxiv_id: &str) -> DbResult<Option<Document>> {
         let row: Option<(String,)> =
-            sqlx::query_as("SELECT id FROM documents WHERE arxiv_id = ? LIMIT 1")
+            sqlx::query_as("SELECT id FROM live_documents WHERE arxiv_id = ? LIMIT 1")
                 .bind(arxiv_id)
                 .fetch_optional(&*self.pool)
                 .await?;
@@ -282,7 +329,7 @@ impl DocumentRepository {
         let row = sqlx::query_as!(
             DocumentRow,
             "SELECT id, title, file_path, content_type, metadata, reading_progress, created_at, updated_at
-             FROM documents WHERE id = ?",
+             FROM live_documents WHERE id = ?",
             id_str
         )
         .fetch_optional(&*self.pool)
@@ -365,7 +412,7 @@ impl DocumentRepository {
         let rows = sqlx::query_as!(
             DocumentRow,
             "SELECT id, title, file_path, content_type, metadata, reading_progress, created_at, updated_at
-             FROM documents ORDER BY created_at DESC"
+             FROM live_documents ORDER BY created_at DESC"
         )
         .fetch_all(&*self.pool)
         .await?;
@@ -422,31 +469,14 @@ impl DocumentRepository {
 
     // Delete all documents (for testing/clearing data)
     pub async fn delete_all(&self) -> DbResult<u64> {
-        let result = sqlx::query!("DELETE FROM documents")
-            .execute(&*self.pool)
-            .await?;
-
-        Ok(result.rows_affected())
-    }
-
-    // Delete specific document by ID
-    pub async fn delete(&self, id: Uuid) -> DbResult<bool> {
-        let id_str = id.to_string();
         let mut tx = self.pool.begin().await?;
-        // Its trashed highlights could never be restored, and hold the user's text.
-        sqlx::query(
-            "DELETE FROM trash WHERE kind = 'highlight' AND json_valid(payload)
-               AND json_extract(payload, '$.highlight.document_id') = ?",
-        )
-        .bind(&id_str)
-        .execute(&mut *tx)
-        .await?;
-        let result = sqlx::query!("DELETE FROM documents WHERE id = ?", id_str)
+        sqlx::query("DELETE FROM trash WHERE kind = 'document'").execute(&mut *tx).await?;
+        let result = sqlx::query!("DELETE FROM documents")
             .execute(&mut *tx)
             .await?;
         tx.commit().await?;
 
-        Ok(result.rows_affected() > 0)
+        Ok(result.rows_affected())
     }
 
     /// Search documents with session context for command palette
@@ -517,7 +547,7 @@ impl DocumentRepository {
             SELECT DISTINCT d.id, d.title, d.content_type,
                    sd.session_id, s.title as session_name,
                    d.created_at
-            FROM documents d
+            FROM live_documents d
             {}
             LEFT JOIN session_documents sd ON d.id = sd.document_id
             LEFT JOIN research_sessions s ON sd.session_id = s.id
@@ -582,7 +612,7 @@ impl DocumentRepository {
             r#"
             SELECT d.id, d.title, d.file_path, d.content_type,
                    d.metadata, d.reading_progress, d.created_at, d.updated_at
-            FROM documents d
+            FROM live_documents d
             INNER JOIN documents_fts fts ON d.id = fts.id
             WHERE documents_fts MATCH ?
             ORDER BY rank
@@ -641,6 +671,27 @@ impl DocumentRepository {
 
         Ok(documents)
     }
+}
+
+/// Removes a document for good, with what only makes sense while it exists.
+pub(super) async fn delete_in_tx(tx: &mut Transaction<'_, Sqlite>, id: &str) -> DbResult<bool> {
+    // Its trashed highlights could never be restored, and hold the user's text.
+    sqlx::query(
+        "DELETE FROM trash WHERE kind = 'highlight' AND json_valid(payload)
+           AND json_extract(payload, '$.highlight.document_id') = ?",
+    )
+    .bind(id)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query("DELETE FROM trash WHERE kind = 'document' AND id = ?")
+        .bind(id)
+        .execute(&mut **tx)
+        .await?;
+    let result = sqlx::query("DELETE FROM documents WHERE id = ?")
+        .bind(id)
+        .execute(&mut **tx)
+        .await?;
+    Ok(result.rows_affected() > 0)
 }
 
 // Row structs so SQLx maps types correctly: all TEXT fields are Option<String>

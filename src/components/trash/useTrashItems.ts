@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { trashService, TRASH_CHANGED, type TrashItem } from '@/services/trash';
 
-const EVENTS = [TRASH_CHANGED, 'note-deleted', 'note-created'];
+const EVENTS = [TRASH_CHANGED, 'note-deleted', 'note-created', 'session:documents-changed', 'vault:reload-documents'];
 
 interface TrashItems {
   items: TrashItem[] | null;

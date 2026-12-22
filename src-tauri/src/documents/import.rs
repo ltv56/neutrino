@@ -34,7 +34,13 @@ pub async fn import_pdf(
 ) -> Result<ImportOutcome, String> {
     let hash = hash_file(source).await?;
 
-    let existing = db.documents().find_by_hash(&hash).await.map_err(|e| e.to_string())?;
+    let mut existing = db.documents().find_by_hash(&hash).await.map_err(|e| e.to_string())?;
+    if existing.is_none()
+        && let Some(id) = db.documents().find_trashed_by_hash(&hash).await.map_err(|e| e.to_string())?
+    {
+        db.documents().restore(id).await.map_err(|e| e.to_string())?;
+        existing = db.documents().find_by_id(id).await.map_err(|e| e.to_string())?;
+    }
     let (document, created) = match existing {
         Some(doc) => {
             let stored = PathBuf::from(&doc.file_path);
@@ -118,25 +124,15 @@ async fn register(db: &Database, dest: &Path, source: &Path, hash: &str) -> Resu
     Ok(document)
 }
 
-/// Delete a document from the database and remove its managed file inside `docs_dir`.
-pub async fn delete_document_and_file(
-    db: &Database,
-    docs_dir: &Path,
-    id: Uuid,
-) -> Result<bool, String> {
-    let existing = db.documents().find_by_id(id).await.map_err(|e| e.to_string())?;
-    let deleted = db.documents().delete(id).await.map_err(|e| e.to_string())?;
-
-    if deleted
-        && let Some(doc) = existing {
-            let path = PathBuf::from(&doc.file_path);
-            if path.starts_with(docs_dir) && path.exists()
-                && let Err(e) = std::fs::remove_file(&path) {
-                    log::warn!("[Documents] Failed to remove stored PDF {}: {}", doc.file_path, e);
-                }
-        }
-
-    Ok(deleted)
+/// Removes the PDFs of documents that are gone for good; files outside `docs_dir` are not ours.
+pub fn remove_managed_files(docs_dir: &Path, files: &[String]) {
+    for file in files {
+        let path = PathBuf::from(file);
+        if path.starts_with(docs_dir) && path.exists()
+            && let Err(e) = std::fs::remove_file(&path) {
+                log::warn!("[Documents] Failed to remove stored PDF {}: {}", file, e);
+            }
+    }
 }
 
 /// Detects titles corrupted by earlier `from_utf8_lossy` / Latin-1 decoding of UTF-16 PDF strings.
@@ -404,18 +400,31 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn delete_document_removes_managed_file_from_docs_dir() {
+    async fn only_files_inside_the_documents_folder_are_removed() {
+        let env = Env::new().await;
+        let outside = env.source("mine.pdf", &pdf_bytes(Some("Mine")));
+        let imported = import_pdf(&env.db, &env.docs_dir, &outside, None).await.unwrap();
+        let stored = imported.document.file_path.clone();
+
+        remove_managed_files(&env.docs_dir, &[stored.clone(), outside.to_string_lossy().into_owned()]);
+
+        assert!(!Path::new(&stored).exists());
+        assert!(outside.exists());
+    }
+
+    #[tokio::test]
+    async fn reimporting_a_trashed_pdf_restores_it() {
         let env = Env::new().await;
         let src = env.source("paper.pdf", &pdf_bytes(Some("Paper")));
-        let imported = import_pdf(&env.db, &env.docs_dir, &src, None).await.unwrap();
-        let stored_path = PathBuf::from(&imported.document.file_path);
-        assert!(stored_path.exists());
+        let first = import_pdf(&env.db, &env.docs_dir, &src, None).await.unwrap();
+        env.db.documents().trash(first.document.id).await.unwrap();
 
-        let deleted = delete_document_and_file(&env.db, &env.docs_dir, imported.document.id)
-            .await
-            .unwrap();
-        assert!(deleted);
-        assert!(!stored_path.exists());
+        let again = import_pdf(&env.db, &env.docs_dir, &src, None).await.unwrap();
+
+        assert!(!again.created);
+        assert_eq!(again.document.id, first.document.id);
+        assert_eq!(env.db.documents().find_all().await.unwrap().len(), 1);
+        assert_eq!(env.stored_files(), 1);
     }
 
     #[tokio::test]

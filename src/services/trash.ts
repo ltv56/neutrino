@@ -1,9 +1,10 @@
 import { invoke } from '@tauri-apps/api/core';
+import { documentService } from './documents';
 import { highlightService, type Removal } from './highlights';
 
 export interface TrashItem {
   id: string;
-  kind: 'note' | 'highlight';
+  kind: 'note' | 'highlight' | 'document';
   title: string;
   deleted_at: string;
   session_title: string | null;
@@ -23,6 +24,13 @@ const changed = (): void => {
   window.dispatchEvent(new Event(TRASH_CHANGED));
 };
 
+const documentsChanged = (): void => {
+  window.dispatchEvent(new Event('vault:reload-documents'));
+  window.dispatchEvent(new Event('session:documents-changed'));
+  window.dispatchEvent(new CustomEvent('links-updated', { detail: {} }));
+  changed();
+};
+
 export const trashService = {
   list(): Promise<TrashItem[]> {
     return invoke<TrashItem[]>('list_trash');
@@ -36,6 +44,21 @@ export const trashService = {
       window.dispatchEvent(new CustomEvent('note-created', { detail: { noteId } }));
       window.dispatchEvent(new CustomEvent('links-updated', { detail: { noteId } }));
       changed();
+    }
+  },
+
+  async moveDocument(documentId: string): Promise<void> {
+    await documentService.delete(documentId);
+    // closes its tabs
+    window.dispatchEvent(new CustomEvent('document-deleted', { detail: { documentId } }));
+    documentsChanged();
+  },
+
+  async restoreDocument(id: string): Promise<void> {
+    try {
+      await invoke('restore_document', { id });
+    } finally {
+      documentsChanged();
     }
   },
 

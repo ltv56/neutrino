@@ -45,3 +45,7 @@ Restore: quit Neutrino from the tray, move `neutrino.db`, `neutrino.db-wal` and 
 - `Restore` brings it back and the toast `Open` opens it. The trash icon (delete permanently) and `Empty Trash` ask first.
 - Settings > Data > `Empty Trash automatically` (7 / 30 / 90 days, Never): a shorter limit that would remove notes now asks first.
 - Auto-empty runs at app start and when the trash is read. An unreadable `trash.json` removes nothing.
+- Library > `Delete from library` asks `Move to Trash?`; the toast `Undo` brings the document back. It leaves the Library, sessions, search and `[[` suggestions; its PDF stays on disk.
+- Restoring a document brings back highlights, comments and sessions. A trashed highlight of a trashed document is refused until the document is restored.
+- Deleting a document permanently (or emptying the Trash, or auto-empty) removes its PDF from the app data folder.
+- Importing a PDF that is in the Trash restores it.
