@@ -1,5 +1,6 @@
 use arboard::Clipboard;
 use serde::{Deserialize, Serialize};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter};
 use super::context_detection::{self, WindowContext};
@@ -20,6 +21,27 @@ pub struct ClipboardContent {
     pub context: Option<WindowContext>,
 }
 
+/// Off by default: nothing reads the clipboard before the user turns this on.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct CaptureConfig {
+    pub clipboard_enabled: bool,
+}
+
+pub fn load_config(data_dir: &Path) -> CaptureConfig {
+    std::fs::read_to_string(data_dir.join("capture.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_config(data_dir: &Path, config: &CaptureConfig) -> Result<(), String> {
+    let raw = serde_json::to_string_pretty(config).map_err(|e| e.to_string())?;
+    let partial = data_dir.join("capture.json.tmp");
+    std::fs::write(&partial, raw)
+        .and_then(|()| std::fs::rename(&partial, data_dir.join("capture.json")))
+        .map_err(|e| format!("Could not save capture settings: {e}"))
+}
+
 pub struct ClipboardMonitor {
     last_content: Arc<Mutex<Option<String>>>,
     listener: Arc<Mutex<ListenerState<Shutdown>>>,
@@ -34,7 +56,7 @@ impl ClipboardMonitor {
     }
 
     #[cfg(target_os = "windows")]
-    pub fn start(&self, app: AppHandle, _interval_ms: u64) {
+    pub fn start(&self, app: AppHandle) {
         let epoch = match self.listener.lock().unwrap().begin() {
             Some(e) => e,
             None => {
@@ -73,7 +95,7 @@ impl ClipboardMonitor {
     }
 
     #[cfg(not(target_os = "windows"))]
-    pub fn start(&self, _app: AppHandle, _interval_ms: u64) {
+    pub fn start(&self, _app: AppHandle) {
         log::error!("[ClipboardMonitor] Not supported on this platform");
     }
 
@@ -81,10 +103,6 @@ impl ClipboardMonitor {
         // dropping the handle wakes the listener thread and ends its loop
         let handle = self.listener.lock().unwrap().stop();
         drop(handle);
-    }
-
-    pub fn is_enabled(&self) -> bool {
-        self.listener.lock().unwrap().is_running()
     }
 }
 
@@ -175,6 +193,27 @@ impl ClipboardHandler for ClipboardChangeHandler {
     fn on_clipboard_error(&mut self, error: std::io::Error) -> CallbackResult {
         log::error!("[ClipboardMonitor] Error: {}", error);
         CallbackResult::Next
+    }
+}
+
+#[cfg(test)]
+mod config_tests {
+    use super::{load_config, save_config, CaptureConfig};
+
+    #[test]
+    fn clipboard_capture_is_off_until_the_user_turns_it_on() {
+        let dir = std::env::temp_dir().join(format!("neutrino-capture-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        assert!(!load_config(&dir).clipboard_enabled);
+        std::fs::write(dir.join("capture.json"), "not json").unwrap();
+        assert!(!load_config(&dir).clipboard_enabled);
+
+        for enabled in [true, false] {
+            save_config(&dir, &CaptureConfig { clipboard_enabled: enabled }).unwrap();
+            assert_eq!(load_config(&dir).clipboard_enabled, enabled);
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
 

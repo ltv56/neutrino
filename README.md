@@ -13,7 +13,7 @@ A local-first reading workspace for researchers: read PDFs, take linked notes ne
 - **Linked notes:** Markdown notes (CodeMirror 6) with wiki links to notes and PDF pages (`[[Note]]`, `[[doc:Paper#5]]`) and a backlinks panel.
 - **Search:** full-text search over notes and your document library (SQLite FTS5), from a command palette (`Ctrl+K`).
 - **Research sessions:** group documents and notes by topic.
-- **Smart Capture:** while Neutrino is running it watches the clipboard and offers text copied in other apps to the open note, with the source app and content type.
+- **Smart Capture:** off by default. Turned on in Settings, Neutrino watches the clipboard while it runs and offers text copied in other apps to the open note, with the source app and content type.
 - **Always at hand:** system tray, floating note window and global shortcuts (`Ctrl+Alt+N` main window, `Ctrl+Alt+Q` floating note, both configurable in Settings).
 
 ## Architecture

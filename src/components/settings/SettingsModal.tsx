@@ -6,6 +6,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { withThemeTransition } from '@/lib/themeTransition';
 import { windowService, type GlobalShortcutsConfig } from '@/services';
 import { BackupSettings } from './BackupSettings';
+import { CaptureSettings } from './CaptureSettings';
 import { SettingToggleRow } from './SettingToggleRow';
 import { TrashSettings } from './TrashSettings';
 
@@ -264,6 +265,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                   checked={showToolbar}
                   onToggle={toggleToolbar}
                 />
+                <CaptureSettings />
               </>
             ) : category === 'data' ? (
               <>

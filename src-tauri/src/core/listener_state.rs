@@ -11,6 +11,7 @@ impl<S> ListenerState<S> {
         Self { running: false, epoch: 0, shutdown: None }
     }
 
+    #[cfg(test)]
     pub fn is_running(&self) -> bool {
         self.running
     }
