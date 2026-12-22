@@ -370,6 +370,7 @@ pub fn run() {
             greet,
             get_available_memory, // For future cache optimization
             show_main_window,
+            commands::export_note_markdown,
             toggle_window_visibility,
             toggle_floating_note,
             get_global_shortcuts,

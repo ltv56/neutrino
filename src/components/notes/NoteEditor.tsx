@@ -15,6 +15,7 @@ import { useToolbarPreference } from '@/hooks';
 import { useLinkCount } from '@/hooks/useLinkCount';
 import NoteHeader from './NoteHeader';
 import { saveStatus, titleForSave } from '@/lib/noteSaveStatus';
+import { toExportMarkdown } from '@/lib/exportMarkdown';
 import SmartCaptureCard from '@/components/smartcapture/SmartCaptureCard';
 import BacklinksSlidePanel from '@/components/links/BacklinksSlidePanel';
 import './markdown.css';
@@ -593,6 +594,16 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   }) : null;
   const titleHint = titleError || invalidCharWarning;
 
+  const exportMarkdown = async (): Promise<void> => {
+    try {
+      const path = await noteService.exportMarkdown(title, toExportMarkdown(content));
+      if (path) toast.success(`Exported to ${path}`);
+    } catch (error) {
+      log.error('Failed to export note:', error);
+      toast.error(String(error));
+    }
+  };
+
   return (
     <div ref={rootRef} className="flex h-full" style={{ position: 'relative' }}>
       <div className="flex flex-col flex-1 min-w-0">
@@ -606,6 +617,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         onToggleReadingMode={() => setReadingMode(!readingMode)}
         showToolbar={showToolbar}
         onToggleToolbar={toggleToolbar}
+        onExport={() => void exportMarkdown()}
       />
 
       {/* Content */}

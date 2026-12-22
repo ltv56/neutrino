@@ -13,6 +13,7 @@ mod folders;
 mod document_pages;
 mod http_port;
 mod trash;
+mod export;
 
 pub use backup::*;
 pub use sessions::*;
@@ -29,3 +30,4 @@ pub use note_links::*;
 pub use concepts::*;
 pub use folders::*;
 pub use trash::*;
+pub use export::*;

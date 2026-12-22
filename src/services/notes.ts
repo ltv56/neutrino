@@ -45,6 +45,11 @@ export interface DatabaseIntegrityCheck {
 }
 
 export const noteService = {
+  // Resolves to the written path, or null when the save dialog is cancelled.
+  async exportMarkdown(title: string, content: string): Promise<string | null> {
+    return invoke<string | null>('export_note_markdown', { title, content });
+  },
+
   /**
    * Create a new note
    */
