@@ -3,6 +3,7 @@ import { FilePenLine, Plus, Trash, FolderPlus, Folder as FolderIcon, FolderOpen,
 import { noteService, folderService, type Note, type Folder } from '@/services';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useToast } from '@/contexts/ToastContext';
+import { trashService } from '@/services/trash';
 import { useSidebarGroupCollapsed, useNewIds } from '@/hooks';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 import { matchesFilter } from '@/lib/sidebarFilter';
@@ -120,10 +121,7 @@ export const NotesList: React.FC<NotesListProps> = ({
 
   const restoreNote = async (noteId: string): Promise<void> => {
     try {
-      await noteService.restore(noteId);
-      // Every list that reloads on a new note has to show it again.
-      window.dispatchEvent(new CustomEvent('note-created', { detail: { noteId } }));
-      window.dispatchEvent(new CustomEvent('links-updated', { detail: { noteId } }));
+      await trashService.restore(noteId);
     } catch (err) {
       console.error('Failed to restore note:', err);
       toast.error(`Failed to restore note: ${err instanceof Error ? err.message : String(err)}`);

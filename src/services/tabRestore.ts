@@ -45,7 +45,7 @@ export async function restoreTabs(saved: TabState[], options: { keepWelcome: boo
       // older saved states can repeat an id
       const taken = restored.some((t) => t.id === state.id);
       restored.push(createEmptyTab(taken ? undefined : state.id));
-    } else if (state.type === 'library' || state.type === 'sessions') {
+    } else if (state.type === 'library' || state.type === 'sessions' || state.type === 'trash') {
       restored.push({ id: `tab-${state.type}`, title: state.title, type: state.type });
     }
   }

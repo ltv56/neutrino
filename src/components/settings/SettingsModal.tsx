@@ -7,6 +7,7 @@ import { withThemeTransition } from '@/lib/themeTransition';
 import { windowService, type GlobalShortcutsConfig } from '@/services';
 import { BackupSettings } from './BackupSettings';
 import { SettingToggleRow } from './SettingToggleRow';
+import { TrashSettings } from './TrashSettings';
 
 const COMMENTS_OPEN_KEY = 'neutrino.commentsOpen';
 
@@ -265,7 +266,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                 />
               </>
             ) : category === 'data' ? (
-              <BackupSettings />
+              <>
+                <BackupSettings />
+                <TrashSettings />
+              </>
             ) : (
               <>
                 {(

@@ -1,6 +1,6 @@
 use super::session::unique_name;
 use super::{DatabaseError, DbResult, NoteRepository, SessionRepository};
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{Sqlite, Transaction};
 use uuid::Uuid;
@@ -54,6 +54,14 @@ struct TrashedNote {
     links: Vec<LinkSnapshot>,
     concept_links: Vec<ConceptLinkSnapshot>,
     highlight_ids: Vec<String>,
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct TrashItem {
+    pub id: String,
+    pub title: String,
+    pub deleted_at: String,
+    pub session_title: Option<String>,
 }
 
 fn payload_error(e: serde_json::Error) -> DatabaseError {
@@ -116,6 +124,46 @@ impl NoteRepository {
 
         tx.commit().await?;
         Ok(true)
+    }
+
+    pub async fn list_trash(&self) -> DbResult<Vec<TrashItem>> {
+        // json_extract fails the whole query on one broken payload.
+        let items = sqlx::query_as(
+            "SELECT t.id, t.title, t.deleted_at, s.title AS session_title
+             FROM trash t
+             LEFT JOIN research_sessions s
+               ON s.id = CASE WHEN json_valid(t.payload) THEN json_extract(t.payload, '$.note.session_id') END
+             ORDER BY datetime(t.deleted_at) DESC, t.rowid DESC",
+        )
+        .fetch_all(&*self.pool)
+        .await?;
+        Ok(items)
+    }
+
+    pub async fn delete_forever(&self, id: Uuid) -> DbResult<bool> {
+        let done = sqlx::query("DELETE FROM trash WHERE id = ?")
+            .bind(id.to_string())
+            .execute(&*self.pool)
+            .await?;
+        Ok(done.rows_affected() > 0)
+    }
+
+    pub async fn empty_trash(&self) -> DbResult<u64> {
+        let done = sqlx::query("DELETE FROM trash").execute(&*self.pool).await?;
+        Ok(done.rows_affected())
+    }
+
+    /// Removes what has been in the trash for `days` or longer; `None` keeps everything.
+    pub async fn purge_expired(&self, now: DateTime<Utc>, days: Option<u32>) -> DbResult<u64> {
+        let Some(days) = days else {
+            return Ok(0);
+        };
+        let done = sqlx::query("DELETE FROM trash WHERE datetime(deleted_at) <= datetime(?, ?)")
+            .bind(now.to_rfc3339())
+            .bind(format!("-{days} days"))
+            .execute(&*self.pool)
+            .await?;
+        Ok(done.rows_affected())
     }
 
     pub async fn restore(&self, id: Uuid) -> DbResult<()> {

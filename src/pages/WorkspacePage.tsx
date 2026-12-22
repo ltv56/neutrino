@@ -503,10 +503,11 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
   }, [currentSession, refetch, selectSession, toast, activeTabId]);
 
   const openSingletonTab = useCallback(
-    (type: 'library' | 'sessions') => {
-      const titles: Record<'library' | 'sessions', string> = {
+    (type: 'library' | 'sessions' | 'trash') => {
+      const titles: Record<'library' | 'sessions' | 'trash', string> = {
         library: 'Library',
         sessions: 'Sessions',
+        trash: 'Trash',
       };
       const tabId = `tab-${type}`;
 
@@ -554,12 +555,14 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
 
     const handleOpenLibrary = () => openSingletonTab('library');
     const handleOpenSessions = () => openSingletonTab('sessions');
+    const handleOpenTrash = () => openSingletonTab('trash');
 
     window.addEventListener('workspace:open-document', handleOpenDocument as EventListener);
     window.addEventListener('workspace:open-note', handleOpenNote as EventListener);
     window.addEventListener('workspace:create-note', handleCreateNote as EventListener);
     window.addEventListener('workspace:open-library', handleOpenLibrary);
     window.addEventListener('workspace:open-sessions', handleOpenSessions);
+    window.addEventListener('workspace:open-trash', handleOpenTrash);
 
     return () => {
       window.removeEventListener('workspace:open-document', handleOpenDocument as EventListener);
@@ -567,6 +570,7 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
       window.removeEventListener('workspace:create-note', handleCreateNote as EventListener);
       window.removeEventListener('workspace:open-library', handleOpenLibrary);
       window.removeEventListener('workspace:open-sessions', handleOpenSessions);
+      window.removeEventListener('workspace:open-trash', handleOpenTrash);
     };
   }, [openDocumentTab, openNoteTab, createNewNote, openSingletonTab]);
 
