@@ -21,10 +21,13 @@ import BacklinksSlidePanel from '@/components/links/BacklinksSlidePanel';
 import { useExitFade, type ExitOptions } from '@/lib/useExitFade';
 import SelectionToolbar from './SelectionToolbar';
 import PageSkeleton from './PageSkeleton';
+import FindBar from './FindBar';
+import FindMarks, { type DrawnText } from './FindMarks';
 import { useSplitRefit } from '@/hooks/useSplitRefit';
 import { usePdfKeyboardShortcuts } from '@/hooks/usePdfKeyboardShortcuts';
 import { usePdfReadingProgress } from '@/hooks/usePdfReadingProgress';
 import { usePdfJumpEvents } from '@/hooks/usePdfJumpEvents';
+import { usePdfFind } from '@/hooks/usePdfFind';
 import { chooseStartPage, type OpenAt } from '@/lib/pdfStartPage';
 import { formatQuoteBlock } from '@/lib/quoteToNote';
 import { setVisiblePage } from '@/lib/visiblePages';
@@ -123,6 +126,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   const columnExitRef = useExitFade<HTMLDivElement>(undefined, COLUMN_EXIT);
   const overlayExitRef = useExitFade<HTMLDivElement>();
   const [isTextLayerReady, setIsTextLayerReady] = useState(false);
+  const [drawnText, setDrawnText] = useState<DrawnText | null>(null);
   const [commentsOpen, setCommentsOpen] = useState(() => {
     try {
       return window.localStorage.getItem(COMMENTS_OPEN_KEY) !== 'false';
@@ -334,6 +338,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       flushSync(() => {
         setCanvasDimensions({ width: viewport.width, height: viewport.height });
         setCurrentScale(finalScale);
+        // a zoom keeps the marks; another page must not show the old ones
+        setDrawnText((prev) => (prev?.page === pageNumber ? prev : null));
       });
       const restoring = restoringRef.current;
       restoringRef.current = null;
@@ -354,6 +360,9 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
           textLayer.style.setProperty('--scale-factor', viewport.scale.toString());
 
           const textContent = await page.getTextContent();
+          // a newer render owns the layer now: adding to it would double the text
+          if (gen !== renderGenRef.current) return;
+          setDrawnText({ page: pageNumber, content: textContent, viewport });
 
           if (!textContent || !textContent.items || textContent.items.length === 0) {
             console.warn('[PDFViewer] No text content available for this page');
@@ -368,6 +377,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
           });
 
           await pdfTextLayer.render();
+          if (gen !== renderGenRef.current) return;
 
           const endOfContent = window.document.createElement('div');
           endOfContent.className = 'endOfContent';
@@ -809,7 +819,24 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     requestRender();
   }, [activeId, editingId, requestRender, captureZoomAnchor]);
 
-  usePdfKeyboardShortcuts({ isFocused, containerRef, goToPreviousPage, goToNextPage, zoomIn, zoomOut, fitToPage });
+  const getPdf = useCallback(() => pdfDocRef.current, []);
+  const find = usePdfFind({ getPdf, currentPage, goToPage: (page, leaving) => (leaving ? jumpToPage(page) : goToPage(page)) });
+
+  // an open comment closes before the find bar, but only one that is on screen to be closed
+  const commentTakesEsc =
+    !editingId && highlights.some((h) => h.id === activeId) && (showColumn || showDock || !isBacklinksPanelOpen);
+
+  usePdfKeyboardShortcuts({
+    isFocused,
+    containerRef,
+    goToPreviousPage,
+    goToNextPage,
+    zoomIn,
+    zoomOut,
+    fitToPage,
+    openFind: find.open,
+    closeFind: find.isOpen && !commentTakesEsc ? find.close : undefined,
+  });
   // page 1 before the document has loaded is not a position: saving it would wipe the real one
   usePdfReadingProgress(!loading && !error && document?.id === documentId ? documentId : undefined, currentPage);
   usePdfJumpEvents(documentId, jumpToPage, pulseHighlight);
@@ -1043,6 +1070,17 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
                   onHighlightDelete={deleteHighlight}
                 />
 
+                {find.isOpen && drawnText && (
+                  <FindMarks
+                    text={drawnText}
+                    spans={find.spansOn(drawnText.page)}
+                    active={find.active}
+                    containerRef={containerRef}
+                    width={canvasDimensions.width}
+                    height={canvasDimensions.height}
+                  />
+                )}
+
                 {/* Text selection toolbar */}
                 {textSelection && (
                   <SelectionToolbar
@@ -1093,6 +1131,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
             </div>
           </div>
         </div>
+
+        {find.isOpen && <FindBar find={find} side={isBacklinksPanelOpen ? 'left' : 'right'} />}
 
         {/* until the first page is drawn */}
         {canvasDimensions.width === 0 && <PageSkeleton />}

@@ -9,7 +9,13 @@ interface PdfShortcutActions {
   zoomIn: () => void;
   zoomOut: () => void;
   fitToPage: () => void;
+  openFind: () => void;
+  /** Set while the find bar is open and Esc should close it. */
+  closeFind?: () => void;
 }
+
+// What Esc and the other keys belong to while it is open
+const OVERLAYS = '[role="dialog"], .command-palette-content, [role="menu"]';
 
 export function usePdfKeyboardShortcuts({
   isFocused,
@@ -19,16 +25,24 @@ export function usePdfKeyboardShortcuts({
   zoomIn,
   zoomOut,
   fitToPage,
+  openFind,
+  closeFind,
 }: PdfShortcutActions): void {
   // Only in the focused pane, and when focus is not in an input, editor or modal
   useEffect(() => {
     if (!isFocused) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      if (isEditableEventTarget(target)) return;
-      if (window.document.querySelector('[role="dialog"], .command-palette-content, [role="menu"]')) {
+      const overlayOpen = window.document.querySelector(OVERLAYS) !== null;
+      // Works from the sidebar and small inputs too, but not from text being written
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') {
+        if (e.defaultPrevented || overlayOpen || target?.closest('.cm-editor, textarea, [contenteditable="true"]')) return;
+        e.preventDefault();
+        openFind();
         return;
       }
+      if (isEditableEventTarget(target)) return;
+      if (overlayOpen) return;
       const container = containerRef.current;
       if (
         target &&
@@ -66,5 +80,19 @@ export function usePdfKeyboardShortcuts({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isFocused, containerRef, goToPreviousPage, goToNextPage, zoomIn, zoomOut, fitToPage]);
+  }, [isFocused, containerRef, goToPreviousPage, goToNextPage, zoomIn, zoomOut, fitToPage, openFind]);
+
+  // Captured, so nothing else spends this Esc; a field being edited outside the bar keeps its own
+  useEffect(() => {
+    if (!isFocused || !closeFind) return;
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || window.document.querySelector(OVERLAYS)) return;
+      const target = e.target as HTMLElement | null;
+      if (isEditableEventTarget(target) && !target?.closest('[role="search"]')) return;
+      e.preventDefault();
+      closeFind();
+    };
+    window.document.addEventListener('keydown', handleEscape, true);
+    return () => window.document.removeEventListener('keydown', handleEscape, true);
+  }, [isFocused, closeFind]);
 }
