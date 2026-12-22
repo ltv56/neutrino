@@ -119,7 +119,7 @@ export const markdownTheme = EditorView.theme({
     position: 'relative',
     fontFamily: "'JetBrains Mono', 'SF Mono', 'Monaco', 'Inconsolata', 'Fira Code', 'Fira Mono', 'Roboto Mono', Consolas, 'Courier New', monospace !important",
     fontSize: '0.875em !important',
-    backgroundColor: 'rgba(135, 131, 120, 0.15) !important',
+    backgroundColor: 'var(--code-block-bg) !important',
     borderLeft: '1px solid rgba(135, 131, 120, 0.2) !important',
     borderRight: '1px solid rgba(135, 131, 120, 0.2) !important',
     padding: '0 0.75em !important',

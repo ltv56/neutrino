@@ -109,7 +109,7 @@ const CommentCard: React.FC<CommentCardProps> = ({
       onMouseDown={onActivate}
       style={{
         padding: '10px 12px',
-        backgroundColor: active || editing ? 'var(--bg-active)' : 'var(--bg-tertiary)',
+        backgroundColor: active || editing ? 'var(--bg-active)' : 'var(--bg-card)',
         border: `1px solid ${editing ? 'color-mix(in srgb, var(--fg-secondary) 35%, transparent)' : 'transparent'}`,
         borderRadius: 12,
         boxShadow: active || editing ? '0 4px 14px rgba(0,0,0,0.45)' : 'none',

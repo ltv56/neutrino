@@ -91,7 +91,7 @@ const CommentDock: React.FC<CommentDockProps> = ({
       style={{
         // a fixed height: a dock that grew with its rows moved the page every time a comment opened or the page turned
         height: 'min(184px, 40%)',
-        backgroundColor: 'var(--bg-tertiary)',
+        backgroundColor: 'var(--bg-card)',
         border: '1px solid color-mix(in srgb, var(--fg-primary) 7%, transparent)',
         boxShadow: '0 -6px 24px rgba(0,0,0,0.28)',
       }}

@@ -16,6 +16,7 @@
   --bg-background: #181818;
   --bg-secondary: #202020;
   --bg-tertiary: #262626;
+  --code-block-bg: rgba(135, 131, 120, 0.15);
   --bg-active: #323232;
   /* floating layers: a step above the cards they may cover */
   --bg-popup: #3a3a3a;
@@ -88,6 +89,7 @@
   --bg-background: #f0f0f0;
   --bg-secondary: #fafafa;
   --bg-tertiary: #e6e6e6;
+  --code-block-bg: rgba(135, 131, 120, 0.08);
   --bg-active: #e8e8e8;
   --bg-popup: #ffffff;
   --bg-panel: var(--bg-primary);
