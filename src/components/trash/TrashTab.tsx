@@ -12,6 +12,14 @@ import { useTrashItems } from './useTrashItems';
 const BUTTON_CLASS = `h-6 px-2 shrink-0 rounded-md text-xs border border-[var(--border)] bg-[var(--bg-secondary)] hover:bg-[var(--bg-active)] transition-colors ${FOCUS_RING_CLASS}`;
 const BACKUP_NOTE = 'Older backups may still contain';
 
+const FILTERS = [
+  { value: 'all', label: 'All' },
+  { value: 'note', label: 'Notes' },
+  { value: 'highlight', label: 'Highlights' },
+] as const;
+
+type Filter = (typeof FILTERS)[number]['value'];
+
 type Pending = { kind: 'one'; item: TrashItem } | { kind: 'all'; count: number };
 
 const daysLeftLabel = (days: number): string => `${days} ${days === 1 ? 'day' : 'days'} left`;
@@ -30,6 +38,7 @@ const openHighlight = ({ id, document_id: documentId, document_title: title, pag
 const TrashTab: React.FC = () => {
   const { items, keepDays, error } = useTrashItems();
   const [pending, setPending] = useState<Pending | null>(null);
+  const [filter, setFilter] = useState<Filter>('all');
   const toast = useToast();
   const now = new Date();
 
@@ -73,6 +82,7 @@ const TrashTab: React.FC = () => {
   };
 
   const count = items?.length ?? 0;
+  const shown = items?.filter((item) => filter === 'all' || item.kind === filter) ?? [];
   const kept = keepDays === null ? 'kept until you delete them' : `removed after ${keepDays} days`;
 
   return (
@@ -92,14 +102,33 @@ const TrashTab: React.FC = () => {
           )}
         </div>
         {count > 0 && (
-          <button
-            type="button"
-            onClick={() => setPending({ kind: 'all', count })}
-            className={BUTTON_CLASS}
-            style={{ color: 'var(--danger)' }}
-          >
-            Empty Trash
-          </button>
+          <div className="flex items-center gap-2.5">
+            <div
+              role="group"
+              aria-label="Show"
+              className="inline-flex rounded-md p-0.5 border border-[var(--border)] bg-[var(--bg-secondary)]"
+            >
+              {FILTERS.map(({ value, label }) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={filter === value}
+                  onClick={() => setFilter(value)}
+                  className={`h-5 px-2 rounded text-xs transition-colors ${filter === value ? 'bg-[var(--bg-active)] text-[var(--fg-primary)]' : 'text-[var(--fg-secondary)] hover:bg-[var(--bg-tertiary)]'} ${FOCUS_RING_CLASS}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setPending({ kind: 'all', count })}
+              className={BUTTON_CLASS}
+              style={{ color: 'var(--danger)' }}
+            >
+              Empty Trash
+            </button>
+          </div>
         )}
       </div>
 
@@ -117,7 +146,12 @@ const TrashTab: React.FC = () => {
             </div>
           </div>
         )}
-        {items && count > 0 && (
+        {count > 0 && shown.length === 0 && (
+          <div className="py-12 text-center text-xs" style={{ color: 'var(--fg-tertiary)' }}>
+            No {filter === 'note' ? 'notes' : 'highlights'} in Trash
+          </div>
+        )}
+        {shown.length > 0 && (
           <table className="w-full table-fixed border-collapse text-left">
             <thead>
               <tr
@@ -131,7 +165,7 @@ const TrashTab: React.FC = () => {
               </tr>
             </thead>
             <tbody>
-              {items.map((item) => (
+              {shown.map((item) => (
                 <tr
                   key={item.id}
                   className="group transition-colors hover:bg-[var(--bg-active)]"
