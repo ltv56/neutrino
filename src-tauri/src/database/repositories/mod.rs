@@ -1,6 +1,7 @@
 mod session;
 mod document;
 mod note;
+mod note_trash;
 mod reading_event;
 mod session_document;
 mod note_link;

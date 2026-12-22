@@ -39,10 +39,12 @@ const ResearchQuestionsPanel: React.FC<ResearchQuestionsPanelProps> = ({
     };
 
     window.addEventListener('note-saved', handleNoteEvent);
+    window.addEventListener('note-created', handleNoteEvent);
     window.addEventListener('note-deleted', handleNoteEvent);
 
     return () => {
       window.removeEventListener('note-saved', handleNoteEvent);
+      window.removeEventListener('note-created', handleNoteEvent);
       window.removeEventListener('note-deleted', handleNoteEvent);
     };
   }, [currentSession?.id]);

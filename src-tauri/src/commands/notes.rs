@@ -92,6 +92,18 @@ pub async fn delete_note(
 }
 
 #[tauri::command]
+pub async fn restore_note(
+    database: tauri::State<'_, Database>,
+    note_id: String,
+) -> Result<(), String> {
+    let uuid = uuid::Uuid::parse_str(&note_id).map_err(|e| e.to_string())?;
+    database.notes()
+        .restore(uuid)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn search_note_titles(
     database: tauri::State<'_, Database>,
     query: String,

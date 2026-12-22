@@ -52,11 +52,6 @@ export const NotesList: React.FC<NotesListProps> = ({
   const [renameFolderName, setRenameFolderName] = useState('');
   const [originalFolderName, setOriginalFolderName] = useState('');
   const renameFolderInputRef = useRef<HTMLInputElement>(null);
-  const [confirmDialog, setConfirmDialog] = useState<{
-    isOpen: boolean;
-    noteId: string;
-    noteTitle: string;
-  }>({ isOpen: false, noteId: '', noteTitle: '' });
   const [confirmFolderDelete, setConfirmFolderDelete] = useState<{
     isOpen: boolean;
     folderId: string;
@@ -123,13 +118,20 @@ export const NotesList: React.FC<NotesListProps> = ({
     onNoteSelect?.(noteId, title);
   };
 
-  const handleDeleteNote = (noteId: string, noteTitle: string) => {
-    setConfirmDialog({ isOpen: true, noteId, noteTitle });
+  const restoreNote = async (noteId: string): Promise<void> => {
+    try {
+      await noteService.restore(noteId);
+      // Every list that reloads on a new note has to show it again.
+      window.dispatchEvent(new CustomEvent('note-created', { detail: { noteId } }));
+      window.dispatchEvent(new CustomEvent('links-updated', { detail: { noteId } }));
+    } catch (err) {
+      console.error('Failed to restore note:', err);
+      toast.error(`Failed to restore note: ${err instanceof Error ? err.message : String(err)}`);
+    }
   };
 
-  const confirmDelete = async () => {
-    const { noteId } = confirmDialog;
-
+  // No confirm step: Undo brings the note back.
+  const handleDeleteNote = async (noteId: string): Promise<void> => {
     try {
       await noteService.delete(noteId);
       loadNotes();
@@ -139,18 +141,12 @@ export const NotesList: React.FC<NotesListProps> = ({
         detail: { noteId }
       }));
 
-      setConfirmDialog({ isOpen: false, noteId: '', noteTitle: '' });
-      toast.success('Note deleted successfully');
+      toast.showToast('Moved to Trash', 'trash', 8000, { label: 'Undo', onClick: () => restoreNote(noteId) });
     } catch (err) {
       console.error('Failed to delete note:', err);
       const errorMessage = err instanceof Error ? err.message : String(err);
       toast.error(`Failed to delete note: ${errorMessage}`);
-      setConfirmDialog({ isOpen: false, noteId: '', noteTitle: '' });
     }
-  };
-
-  const cancelDelete = () => {
-    setConfirmDialog({ isOpen: false, noteId: '', noteTitle: '' });
   };
 
   const handleCreateFolder = async () => {
@@ -502,7 +498,7 @@ export const NotesList: React.FC<NotesListProps> = ({
             onClick={() => {
               const target = openNoteMenu.note;
               setOpenNoteMenu(null);
-              handleDeleteNote(target.id, target.title || 'Untitled');
+              handleDeleteNote(target.id);
             }}
             className={`w-full px-3 py-1.5 text-left text-xs flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
             style={{ color: 'var(--danger)' }}
@@ -512,18 +508,6 @@ export const NotesList: React.FC<NotesListProps> = ({
           </button>
         </AnchoredMenu>
       )}
-
-      {/* Confirm Delete Note Dialog */}
-      <ConfirmDialog
-        isOpen={confirmDialog.isOpen}
-        title="Delete note"
-        message={`Are you sure you want to delete "${confirmDialog.noteTitle}"? This action cannot be undone.`}
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
-        onConfirm={confirmDelete}
-        onCancel={cancelDelete}
-        variant="danger"
-      />
 
       {/* Confirm Delete Folder Dialog */}
       <ConfirmDialog

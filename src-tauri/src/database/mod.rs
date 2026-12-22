@@ -20,6 +20,8 @@ mod note_link_tests;
 mod note_title_migration_tests;
 #[cfg(test)]
 mod orphan_notes_tests;
+#[cfg(test)]
+mod trash_tests;
 
 use repositories::{SessionRepository, DocumentRepository, NoteRepository, ReadingEventRepository, SessionDocumentRepository, NoteLinkRepository, FolderRepository, DocumentPageRepository};
 use transactions::*;

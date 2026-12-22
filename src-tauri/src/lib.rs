@@ -441,6 +441,7 @@ pub fn run() {
             commands::get_notes,
             commands::update_note,
             commands::delete_note,
+            commands::restore_note,
             commands::search_notes,
             commands::search_note_titles,
 

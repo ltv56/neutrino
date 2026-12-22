@@ -1,0 +1,211 @@
+use super::repositories::{NoteLinkRepository, NoteRepository, SessionRepository};
+use sqlx::sqlite::SqlitePoolOptions;
+use sqlx::SqlitePool;
+use std::sync::Arc;
+use uuid::Uuid;
+
+struct Env {
+    pool: Arc<SqlitePool>,
+    sessions: SessionRepository,
+    notes: NoteRepository,
+    links: NoteLinkRepository,
+}
+
+async fn env() -> Env {
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    sqlx::query("PRAGMA foreign_keys = ON").execute(&pool).await.unwrap();
+    sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+    let pool = Arc::new(pool);
+    Env {
+        sessions: SessionRepository::new(pool.clone()),
+        notes: NoteRepository::new(pool.clone()),
+        links: NoteLinkRepository::new(pool.clone()),
+        pool,
+    }
+}
+
+async fn note(env: &Env, session: Uuid, title: &str, content: &str) -> Uuid {
+    env.notes
+        .create(Some(session), None, None, title.into(), content.into(), "concept".into())
+        .await
+        .unwrap()
+        .id
+}
+
+async fn link(env: &Env, source: Uuid, text: &str) {
+    env.links
+        .sync_links_for_note(source, vec![(text.into(), "wikilink".into(), None)])
+        .await
+        .unwrap();
+}
+
+/// What the editor does: write the text, then rebuild the note's links.
+async fn save(env: &Env, id: Uuid, title: &str, content: &str, links: &[&str]) {
+    env.notes.update(id, title.into(), content.into()).await.unwrap();
+    let parsed = links.iter().map(|l| (l.to_string(), "wikilink".into(), None)).collect();
+    env.links.sync_links_for_note(id, parsed).await.unwrap();
+}
+
+async fn highlight_linked_to(env: &Env, note_id: Uuid) {
+    sqlx::query("INSERT INTO documents (id, title, file_path, content_type, created_at, updated_at) VALUES ('d1', 'Doc', 'a.pdf', 'pdf', '', '')")
+        .execute(&*env.pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO reading_events (id, document_id, event_type, page_number, linked_note_id) VALUES ('h1', 'd1', 'highlight', 1, ?)")
+        .bind(note_id.to_string())
+        .execute(&*env.pool)
+        .await
+        .unwrap();
+}
+
+async fn highlight_note(env: &Env) -> Option<String> {
+    sqlx::query_scalar("SELECT linked_note_id FROM reading_events WHERE id = 'h1'")
+        .fetch_one(&*env.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn restore_brings_back_note_search_links_and_highlight() {
+    let env = env().await;
+    let s = env.sessions.create("Research".into(), None).await.unwrap().id;
+    let target = note(&env, s, "Target", "zebrafish body").await;
+    let other = note(&env, s, "Other", "plain").await;
+    let source = note(&env, s, "Source", "[[Target]]").await;
+    link(&env, source, "Target").await;
+    link(&env, target, "Other").await;
+    highlight_linked_to(&env, target).await;
+    let before = env.notes.find_by_id(target).await.unwrap().unwrap();
+
+    assert!(env.notes.delete(target).await.unwrap());
+    assert!(env.notes.find_by_id(target).await.unwrap().is_none());
+    assert!(env.notes.search_titles("Targ", 10).await.unwrap().is_empty());
+    assert_eq!(highlight_note(&env).await, None);
+
+    env.notes.restore(target).await.unwrap();
+
+    let after = env.notes.find_by_id(target).await.unwrap().unwrap();
+    assert_eq!(after.content, before.content);
+    assert_eq!(after.created_at, before.created_at);
+    assert_eq!(after.updated_at, before.updated_at);
+    assert_eq!(env.notes.search_titles("Targ", 10).await.unwrap().len(), 1);
+    let links = env.links.get_backlinks(target).await.unwrap();
+    assert_eq!(links.incoming.len(), 1);
+    assert_eq!(links.incoming[0].link.source_note_id, source);
+    assert_eq!(links.outgoing.len(), 1);
+    assert_eq!(links.outgoing[0].link.target_note_id, Some(other));
+    assert_eq!(highlight_note(&env).await, Some(target.to_string()));
+}
+
+#[tokio::test]
+async fn restore_does_not_duplicate_a_link_the_source_saved_again() {
+    let env = env().await;
+    let s = env.sessions.create("Research".into(), None).await.unwrap().id;
+    let target = note(&env, s, "Target", "body").await;
+    let source = note(&env, s, "Source", "[[Target]]").await;
+    link(&env, source, "Target").await;
+
+    env.notes.delete(target).await.unwrap();
+    save(&env, source, "Source", "[[Target]] edited", &["Target"]).await;
+    env.notes.restore(target).await.unwrap();
+
+    let links = env.links.get_backlinks(target).await.unwrap();
+    assert_eq!(links.incoming.len(), 1);
+}
+
+#[tokio::test]
+async fn links_between_two_deleted_notes_return_in_either_order() {
+    let env = env().await;
+    let s = env.sessions.create("Research".into(), None).await.unwrap().id;
+    let b = note(&env, s, "B", "body").await;
+    let a = note(&env, s, "A", "[[B]]").await;
+    link(&env, a, "B").await;
+
+    env.notes.delete(a).await.unwrap();
+    env.notes.delete(b).await.unwrap();
+    env.notes.restore(a).await.unwrap();
+    env.notes.restore(b).await.unwrap();
+
+    let links = env.links.get_backlinks(b).await.unwrap();
+    assert_eq!(links.incoming.len(), 1);
+    assert_eq!(links.incoming[0].link.source_note_id, a);
+}
+
+#[tokio::test]
+async fn restore_renames_when_the_title_was_taken() {
+    let env = env().await;
+    let s = env.sessions.create("Research".into(), None).await.unwrap().id;
+    let old = note(&env, s, "Idea", "old").await;
+    env.notes.delete(old).await.unwrap();
+    note(&env, s, "Idea", "new").await;
+
+    env.notes.restore(old).await.unwrap();
+
+    assert_eq!(env.notes.find_by_id(old).await.unwrap().unwrap().title, "Idea (2)");
+}
+
+#[tokio::test]
+async fn restore_after_the_session_was_deleted_moves_to_quick_notes() {
+    let env = env().await;
+    let s = env.sessions.create("Research".into(), None).await.unwrap().id;
+    let id = note(&env, s, "Idea", "body").await;
+    env.notes.delete(id).await.unwrap();
+    env.sessions.delete(s).await.unwrap();
+
+    env.notes.restore(id).await.unwrap();
+
+    let restored = env.notes.find_by_id(id).await.unwrap().unwrap();
+    let sessions = env.sessions.find_all().await.unwrap();
+    let session = sessions.iter().find(|s| Some(s.id) == restored.session_id).unwrap();
+    assert_eq!(session.title, "Quick Notes");
+}
+
+#[tokio::test]
+async fn restore_of_an_unknown_or_already_restored_note_fails() {
+    let env = env().await;
+    let s = env.sessions.create("Research".into(), None).await.unwrap().id;
+    let id = note(&env, s, "Idea", "body").await;
+
+    assert!(env.notes.restore(Uuid::new_v4()).await.is_err());
+    env.notes.delete(id).await.unwrap();
+    env.notes.restore(id).await.unwrap();
+    assert!(env.notes.restore(id).await.is_err());
+}
+
+#[tokio::test]
+async fn restore_skips_a_link_the_source_has_removed() {
+    let env = env().await;
+    let s = env.sessions.create("Research".into(), None).await.unwrap().id;
+    let target = note(&env, s, "Target", "body").await;
+    let source = note(&env, s, "Source", "[[Target]]").await;
+    link(&env, source, "Target").await;
+
+    env.notes.delete(target).await.unwrap();
+    save(&env, source, "Source", "no link", &[]).await;
+    env.notes.restore(target).await.unwrap();
+
+    assert!(env.links.get_backlinks(target).await.unwrap().incoming.is_empty());
+}
+
+#[tokio::test]
+async fn restore_takes_back_a_link_that_moved_to_a_namesake() {
+    let env = env().await;
+    let s = env.sessions.create("Research".into(), None).await.unwrap().id;
+    let target = note(&env, s, "Target", "body").await;
+    let source = note(&env, s, "Source", "[[Target]]").await;
+    link(&env, source, "Target").await;
+
+    env.notes.delete(target).await.unwrap();
+    let other = env.sessions.create("Elsewhere".into(), None).await.unwrap().id;
+    note(&env, other, "Target", "namesake").await;
+    save(&env, source, "Source", "[[Target]] edited", &["Target"]).await;
+    env.notes.restore(target).await.unwrap();
+
+    let outgoing = env.links.get_backlinks(source).await.unwrap().outgoing;
+    assert_eq!(outgoing.len(), 1);
+    assert_eq!(outgoing[0].link.target_note_id, Some(target));
+}
