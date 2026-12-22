@@ -1,4 +1,6 @@
-use super::repositories::{NoteLinkRepository, NoteRepository, SessionRepository};
+use super::repositories::{
+    DocumentRepository, NoteLinkRepository, NoteRepository, ReadingEventRepository, Removal, SessionRepository, TrashRepository,
+};
 use super::trash::{self, TrashConfig};
 use chrono::{Duration, Utc};
 use sqlx::sqlite::SqlitePoolOptions;
@@ -11,6 +13,8 @@ struct Env {
     sessions: SessionRepository,
     notes: NoteRepository,
     links: NoteLinkRepository,
+    highlights: ReadingEventRepository,
+    trash: TrashRepository,
 }
 
 async fn env() -> Env {
@@ -26,6 +30,8 @@ async fn env() -> Env {
         sessions: SessionRepository::new(pool.clone()),
         notes: NoteRepository::new(pool.clone()),
         links: NoteLinkRepository::new(pool.clone()),
+        highlights: ReadingEventRepository::new(pool.clone()),
+        trash: TrashRepository::new(pool.clone()),
         pool,
     }
 }
@@ -223,7 +229,7 @@ async fn trash_lists_newest_first_with_the_session_name() {
     env.notes.delete(second).await.unwrap();
     env.sessions.delete(gone).await.unwrap();
 
-    let items = env.notes.list_trash().await.unwrap();
+    let items = env.trash.list().await.unwrap();
 
     let rows: Vec<_> = items.iter().map(|i| (i.title.as_str(), i.session_title.as_deref())).collect();
     assert_eq!(rows, [("Second", None), ("First", Some("Research"))]);
@@ -237,7 +243,7 @@ async fn a_broken_payload_does_not_hide_the_rest_of_the_trash() {
         .await
         .unwrap();
 
-    let items = env.notes.list_trash().await.unwrap();
+    let items = env.trash.list().await.unwrap();
 
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].session_title, None);
@@ -253,11 +259,11 @@ async fn delete_forever_and_empty_trash_remove_for_good() {
     env.notes.delete(a).await.unwrap();
     env.notes.delete(b).await.unwrap();
 
-    assert!(env.notes.delete_forever(a).await.unwrap());
-    assert!(!env.notes.delete_forever(a).await.unwrap());
+    assert!(env.trash.delete_forever(a).await.unwrap());
+    assert!(!env.trash.delete_forever(a).await.unwrap());
     assert!(env.notes.restore(a).await.is_err());
-    assert_eq!(env.notes.empty_trash().await.unwrap(), 1);
-    assert!(env.notes.list_trash().await.unwrap().is_empty());
+    assert_eq!(env.trash.empty().await.unwrap(), 1);
+    assert!(env.trash.list().await.unwrap().is_empty());
     assert!(env.notes.find_by_id(kept).await.unwrap().is_some());
 }
 
@@ -274,9 +280,165 @@ async fn purge_removes_only_what_is_past_the_limit() {
             .unwrap();
     }
 
-    assert_eq!(env.notes.purge_expired(now, None).await.unwrap(), 0);
-    assert_eq!(env.notes.purge_expired(now, Some(30)).await.unwrap(), 1);
-    assert_eq!(env.notes.list_trash().await.unwrap()[0].title, "fresh");
+    assert_eq!(env.trash.purge_expired(now, None).await.unwrap(), 0);
+    assert_eq!(env.trash.purge_expired(now, Some(30)).await.unwrap(), 1);
+    assert_eq!(env.trash.list().await.unwrap()[0].title, "fresh");
+}
+
+async fn document(env: &Env) -> Uuid {
+    let id = Uuid::new_v4();
+    sqlx::query("INSERT INTO documents (id, title, file_path, content_type, created_at, updated_at) VALUES (?, 'Paper', 'p.pdf', 'pdf', '', '')")
+        .bind(id.to_string())
+        .execute(&*env.pool)
+        .await
+        .unwrap();
+    id
+}
+
+async fn highlight(env: &Env, doc: Uuid, session: Option<Uuid>, comment: Option<&str>) -> Uuid {
+    let id = env
+        .highlights
+        .create(doc, "highlight".into(), 3, Some("{}".into()), Some("quoted\n  words".into()), None, None, session)
+        .await
+        .unwrap()
+        .id;
+    if let Some(comment) = comment {
+        env.highlights.update_note(id, comment.into()).await.unwrap();
+    }
+    id
+}
+
+async fn row(env: &Env, id: Uuid) -> Option<(Option<String>, Option<String>, Option<String>, Option<String>, Option<String>, String)> {
+    sqlx::query_as("SELECT note, linked_note_id, session_id, anchor_json, doc_hash, created_at FROM reading_events WHERE id = ?")
+        .bind(id.to_string())
+        .fetch_optional(&*env.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn only_a_highlight_with_a_comment_or_link_goes_to_the_trash() {
+    let env = env().await;
+    let s = env.sessions.create("Research".into(), None).await.unwrap().id;
+    let doc = document(&env).await;
+    let plain = highlight(&env, doc, Some(s), None).await;
+    let blank = highlight(&env, doc, Some(s), Some("  ")).await;
+    let commented = highlight(&env, doc, Some(s), Some("why")).await;
+    let linked = highlight(&env, doc, Some(s), None).await;
+    let n = note(&env, s, "N", "body").await;
+    env.highlights.link_to_note(linked, n).await.unwrap();
+
+    assert_eq!(env.highlights.trash(plain).await.unwrap(), Removal::Deleted);
+    assert_eq!(env.highlights.trash(blank).await.unwrap(), Removal::Deleted);
+    assert_eq!(env.highlights.trash(commented).await.unwrap(), Removal::Trashed);
+    assert_eq!(env.highlights.trash(linked).await.unwrap(), Removal::Trashed);
+    assert_eq!(env.highlights.trash(linked).await.unwrap(), Removal::Missing);
+
+    assert!(row(&env, commented).await.is_none());
+    let items = env.trash.list().await.unwrap();
+    assert_eq!(items.len(), 2);
+    let item = items.iter().find(|i| i.id == commented.to_string()).unwrap();
+    assert_eq!(item.kind, "highlight");
+    assert_eq!(item.title, "quoted words");
+    assert_eq!(item.session_title.as_deref(), Some("Research"));
+    assert_eq!(item.document_id, Some(doc.to_string()));
+    assert_eq!(item.document_title.as_deref(), Some("Paper"));
+    assert_eq!(item.page, Some(3));
+}
+
+#[tokio::test]
+async fn restoring_a_highlight_brings_back_every_column() {
+    let env = env().await;
+    let s = env.sessions.create("Research".into(), None).await.unwrap().id;
+    let doc = document(&env).await;
+    let n = note(&env, s, "N", "body").await;
+    let id = highlight(&env, doc, Some(s), Some("why")).await;
+    env.highlights.link_to_note(id, n).await.unwrap();
+    sqlx::query("UPDATE reading_events SET anchor_json = '{\"a\":1}', doc_hash = 'abc' WHERE id = ?")
+        .bind(id.to_string())
+        .execute(&*env.pool)
+        .await
+        .unwrap();
+    let before = row(&env, id).await;
+
+    env.highlights.trash(id).await.unwrap();
+    let restored = env.highlights.restore(id).await.unwrap();
+
+    assert_eq!(restored.id, id);
+    assert_eq!(restored.linked_note_id, Some(n));
+    assert_eq!(row(&env, id).await, before);
+    assert!(env.trash.list().await.unwrap().is_empty());
+    assert!(env.highlights.restore(id).await.is_err());
+}
+
+#[tokio::test]
+async fn restoring_a_highlight_drops_a_session_and_note_that_are_gone() {
+    let env = env().await;
+    let s = env.sessions.create("Gone".into(), None).await.unwrap().id;
+    let doc = document(&env).await;
+    let n = note(&env, s, "N", "body").await;
+    let id = highlight(&env, doc, Some(s), Some("why")).await;
+    env.highlights.link_to_note(id, n).await.unwrap();
+    env.highlights.trash(id).await.unwrap();
+    env.notes.delete(n).await.unwrap();
+    env.trash.delete_forever(n).await.unwrap();
+    env.sessions.delete(s).await.unwrap();
+
+    env.highlights.restore(id).await.unwrap();
+
+    let (_, linked, session, ..) = row(&env, id).await.unwrap();
+    assert_eq!((linked, session), (None, None));
+}
+
+#[tokio::test]
+async fn a_link_survives_when_the_highlight_returns_before_its_trashed_note() {
+    let env = env().await;
+    let s = env.sessions.create("Research".into(), None).await.unwrap().id;
+    let doc = document(&env).await;
+    let n = note(&env, s, "N", "body").await;
+    let id = highlight(&env, doc, Some(s), None).await;
+    env.highlights.link_to_note(id, n).await.unwrap();
+    env.highlights.trash(id).await.unwrap();
+    env.notes.delete(n).await.unwrap();
+
+    env.highlights.restore(id).await.unwrap();
+    env.notes.restore(n).await.unwrap();
+
+    assert_eq!(row(&env, id).await.unwrap().1, Some(n.to_string()));
+}
+
+#[tokio::test]
+async fn a_link_survives_when_the_note_returns_before_its_trashed_highlight() {
+    let env = env().await;
+    let s = env.sessions.create("Research".into(), None).await.unwrap().id;
+    let doc = document(&env).await;
+    let n = note(&env, s, "N", "body").await;
+    let id = highlight(&env, doc, Some(s), Some("why")).await;
+    env.highlights.link_to_note(id, n).await.unwrap();
+    env.notes.delete(n).await.unwrap();
+    env.highlights.trash(id).await.unwrap();
+
+    env.notes.restore(n).await.unwrap();
+    env.highlights.restore(id).await.unwrap();
+
+    assert_eq!(row(&env, id).await.unwrap().1, Some(n.to_string()));
+}
+
+#[tokio::test]
+async fn deleting_a_document_drops_its_trashed_highlights() {
+    let env = env().await;
+    let doc = document(&env).await;
+    let id = highlight(&env, doc, None, Some("why")).await;
+    env.highlights.trash(id).await.unwrap();
+    let other = document(&env).await;
+    let kept = highlight(&env, other, None, Some("why")).await;
+    env.highlights.trash(kept).await.unwrap();
+
+    assert!(DocumentRepository::new(env.pool.clone()).delete(doc).await.unwrap());
+
+    assert!(env.highlights.restore(id).await.is_err());
+    assert_eq!(env.trash.list().await.unwrap().len(), 1);
+    assert_eq!(env.trash.empty().await.unwrap(), 1);
 }
 
 #[test]

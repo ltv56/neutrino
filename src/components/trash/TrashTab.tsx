@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Trash2, Undo2 } from 'lucide-react';
+import { FileText, Highlighter, Trash2, Undo2 } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 import { useToast } from '@/contexts/ToastContext';
+import { setPendingPulse } from '@/lib/pendingPulse';
 import { daysLeft, deletedLabel } from '@/lib/trash';
 import { noteService } from '@/services/notes';
 import { trashService, type TrashItem } from '@/services/trash';
@@ -14,6 +15,17 @@ const BACKUP_NOTE = 'Older backups may still contain';
 type Pending = { kind: 'one'; item: TrashItem } | { kind: 'all'; count: number };
 
 const daysLeftLabel = (days: number): string => `${days} ${days === 1 ? 'day' : 'days'} left`;
+const itemsLabel = (count: number): string => `${count} ${count === 1 ? 'item' : 'items'}`;
+
+const openHighlight = ({ id, document_id: documentId, document_title: title, page }: TrashItem): void => {
+  if (!documentId) return;
+  // for a viewer that has to mount first; the event below reaches one already there
+  setPendingPulse(documentId, id);
+  window.dispatchEvent(new CustomEvent('workspace:open-document', { detail: { documentId, title, page } }));
+  setTimeout(() => {
+    window.dispatchEvent(new CustomEvent('pdf:jump-to-page', { detail: { documentId, page, highlightId: id } }));
+  }, 0);
+};
 
 const TrashTab: React.FC = () => {
   const { items, keepDays, error } = useTrashItems();
@@ -28,6 +40,11 @@ const TrashTab: React.FC = () => {
 
   const restore = async (item: TrashItem): Promise<void> => {
     try {
+      if (item.kind === 'highlight') {
+        await trashService.restoreHighlight(item.id);
+        toast.success('Restored', 6000, { label: 'Open', onClick: () => openHighlight(item) });
+        return;
+      }
       await trashService.restore(item.id);
       // The title changes when another note took it in the meantime.
       const note = await noteService.getById(item.id).catch(() => null);
@@ -39,7 +56,7 @@ const TrashTab: React.FC = () => {
           ),
       });
     } catch (err) {
-      fail('Failed to restore note', err);
+      fail(`Failed to restore ${item.kind}`, err);
     }
   };
 
@@ -70,7 +87,7 @@ const TrashTab: React.FC = () => {
           </h1>
           {count > 0 && (
             <span className="text-xs tabular-nums" style={{ color: 'var(--fg-tertiary)' }}>
-              {count} {count === 1 ? 'note' : 'notes'} · {kept}
+              {itemsLabel(count)} · {kept}
             </span>
           )}
         </div>
@@ -96,7 +113,7 @@ const TrashTab: React.FC = () => {
           <div className="py-12 text-center text-xs" style={{ color: 'var(--fg-tertiary)' }}>
             <div>Trash is empty</div>
             <div className="mt-1">
-              {keepDays === null ? 'Deleted notes stay here until you remove them.' : `Deleted notes stay here for ${keepDays} days.`}
+              {keepDays === null ? 'Deleted items stay here until you remove them.' : `Deleted items stay here for ${keepDays} days.`}
             </div>
           </div>
         )}
@@ -120,8 +137,23 @@ const TrashTab: React.FC = () => {
                   className="group transition-colors hover:bg-[var(--bg-active)]"
                   style={{ borderBottom: '1px solid var(--border-light)' }}
                 >
-                  <td className="py-2 pl-2 pr-4 truncate text-[13px]" style={{ color: 'var(--fg-primary)' }}>
-                    {item.title}
+                  <td className="py-2 pl-2 pr-4">
+                    <div className="flex items-start gap-2">
+                      {React.createElement(item.kind === 'highlight' ? Highlighter : FileText, {
+                        size: 14,
+                        strokeWidth: 1.75,
+                        'aria-label': item.kind === 'highlight' ? 'Highlight' : 'Note',
+                        className: 'mt-0.5 shrink-0 text-[var(--fg-tertiary)]',
+                      })}
+                      <div className="min-w-0">
+                        <div className="truncate text-[13px] text-[var(--fg-primary)]">{item.title}</div>
+                        {item.kind === 'highlight' && (
+                          <div className="truncate text-xs text-[var(--fg-tertiary)]">
+                            {item.document_title} · p. {item.page}
+                          </div>
+                        )}
+                      </div>
+                    </div>
                   </td>
                   <td className="hidden @min-[640px]:table-cell py-2 px-3 truncate text-xs" style={{ color: 'var(--fg-secondary)' }}>
                     {item.session_title ?? '—'}
@@ -169,7 +201,7 @@ const TrashTab: React.FC = () => {
           pending?.kind === 'one'
             ? `"${pending.item.title}" will be permanently deleted. ${BACKUP_NOTE} it.`
             : pending
-              ? `${pending.count} ${pending.count === 1 ? 'note' : 'notes'} will be permanently deleted. ${BACKUP_NOTE} them.`
+              ? `${itemsLabel(pending.count)} will be permanently deleted. ${BACKUP_NOTE} them.`
               : ''
         }
         confirmLabel={pending?.kind === 'all' ? 'Empty Trash' : 'Delete'}

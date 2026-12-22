@@ -432,9 +432,19 @@ impl DocumentRepository {
     // Delete specific document by ID
     pub async fn delete(&self, id: Uuid) -> DbResult<bool> {
         let id_str = id.to_string();
+        let mut tx = self.pool.begin().await?;
+        // Its trashed highlights could never be restored, and hold the user's text.
+        sqlx::query(
+            "DELETE FROM trash WHERE kind = 'highlight' AND json_valid(payload)
+               AND json_extract(payload, '$.highlight.document_id') = ?",
+        )
+        .bind(&id_str)
+        .execute(&mut *tx)
+        .await?;
         let result = sqlx::query!("DELETE FROM documents WHERE id = ?", id_str)
-            .execute(&*self.pool)
+            .execute(&mut *tx)
             .await?;
+        tx.commit().await?;
 
         Ok(result.rows_affected() > 0)
     }

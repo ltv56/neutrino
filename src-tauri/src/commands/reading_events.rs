@@ -1,4 +1,5 @@
 use crate::core::anchor::{Anchor, ResolvedAnchor};
+use crate::database::repositories::Removal;
 use crate::database::{Database, models};
 use serde::{Deserialize, Serialize};
 
@@ -161,13 +162,26 @@ pub async fn update_highlight_note(
 pub async fn delete_highlight(
     database: tauri::State<'_, Database>,
     id: String,
-) -> Result<bool, String> {
+    keep_in_trash: bool,
+) -> Result<Removal, String> {
     let uuid = uuid::Uuid::parse_str(&id).map_err(|e| e.to_string())?;
+    let highlights = database.reading_events();
 
-    database.reading_events()
-        .delete(uuid)
-        .await
-        .map_err(|e| e.to_string())
+    if keep_in_trash {
+        highlights.trash(uuid).await.map_err(|e| e.to_string())
+    } else {
+        let deleted = highlights.delete(uuid).await.map_err(|e| e.to_string())?;
+        Ok(if deleted { Removal::Deleted } else { Removal::Missing })
+    }
+}
+
+#[tauri::command]
+pub async fn restore_highlight(
+    database: tauri::State<'_, Database>,
+    id: String,
+) -> Result<models::ReadingEvent, String> {
+    let uuid = uuid::Uuid::parse_str(&id).map_err(|e| e.to_string())?;
+    database.reading_events().restore(uuid).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]

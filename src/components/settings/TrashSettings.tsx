@@ -60,7 +60,7 @@ export const TrashSettings: React.FC = () => {
             Empty Trash automatically
           </label>
           <div className="text-xs mt-0.5 text-[var(--fg-tertiary)]">
-            Notes are removed this long after you delete them.
+            Deleted items are removed after this long.
           </div>
         </div>
         <select
@@ -84,13 +84,13 @@ export const TrashSettings: React.FC = () => {
       )}
       <ConfirmDialog
         isOpen={shorter !== null}
-        title={`Keep notes for ${shorter?.days} days?`}
+        title={`Keep items for ${shorter?.days} days?`}
         message={
           shorter
-            ? `${shorter.count} ${shorter.count === 1 ? 'note' : 'notes'} in Trash ${shorter.count === 1 ? 'is' : 'are'} older than ${shorter.days} days and will be permanently deleted.`
+            ? `${shorter.count} ${shorter.count === 1 ? 'item' : 'items'} in Trash ${shorter.count === 1 ? 'is' : 'are'} older than ${shorter.days} days and will be permanently deleted.`
             : ''
         }
-        confirmLabel={shorter ? `Remove ${shorter.count} ${shorter.count === 1 ? 'note' : 'notes'}` : ''}
+        confirmLabel={shorter ? `Remove ${shorter.count} ${shorter.count === 1 ? 'item' : 'items'}` : ''}
         onConfirm={() => {
           if (!shorter) return;
           setShorter(null);

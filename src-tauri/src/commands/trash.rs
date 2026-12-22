@@ -9,12 +9,12 @@ use uuid::Uuid;
 #[tauri::command]
 pub async fn list_trash(app: AppHandle, db: State<'_, Database>) -> Result<Vec<TrashItem>, String> {
     purge(&db, &app).await?;
-    db.notes().list_trash().await.map_err(|e| e.to_string())
+    db.trash_items().list().await.map_err(|e| e.to_string())
 }
 
 pub async fn purge(db: &Database, app: &AppHandle) -> Result<(), String> {
     let days = trash::load_config(&data_dir(app)?).auto_empty_days;
-    db.notes()
+    db.trash_items()
         .purge_expired(Utc::now(), days)
         .await
         .map(|_| ())
@@ -22,14 +22,14 @@ pub async fn purge(db: &Database, app: &AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn delete_trashed_note(db: State<'_, Database>, note_id: String) -> Result<bool, String> {
-    let uuid = Uuid::parse_str(&note_id).map_err(|e| e.to_string())?;
-    db.notes().delete_forever(uuid).await.map_err(|e| e.to_string())
+pub async fn delete_trashed_item(db: State<'_, Database>, id: String) -> Result<bool, String> {
+    let uuid = Uuid::parse_str(&id).map_err(|e| e.to_string())?;
+    db.trash_items().delete_forever(uuid).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub async fn empty_trash(db: State<'_, Database>) -> Result<u64, String> {
-    db.notes().empty_trash().await.map_err(|e| e.to_string())
+    db.trash_items().empty().await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
