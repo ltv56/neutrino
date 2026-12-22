@@ -1,4 +1,4 @@
-import React, { useId, useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
+import React, { useContext, useId, useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import { flushSync } from 'react-dom';
 import * as pdfjsLib from 'pdfjs-dist';
 import { TextLayer } from 'pdfjs-dist';
@@ -20,12 +20,17 @@ import { anchorRects, scaleRects } from '@/lib/highlightGeometry';
 import BacklinksSlidePanel from '@/components/links/BacklinksSlidePanel';
 import { useExitFade, type ExitOptions } from '@/lib/useExitFade';
 import SelectionToolbar from './SelectionToolbar';
+import PageSkeleton from './PageSkeleton';
+import { useSplitRefit } from '@/hooks/useSplitRefit';
 import { usePdfKeyboardShortcuts } from '@/hooks/usePdfKeyboardShortcuts';
 import { usePdfReadingProgress } from '@/hooks/usePdfReadingProgress';
 import { usePdfJumpEvents } from '@/hooks/usePdfJumpEvents';
 import { chooseStartPage, type OpenAt } from '@/lib/pdfStartPage';
 import { formatQuoteBlock } from '@/lib/quoteToNote';
 import { setVisiblePage } from '@/lib/visiblePages';
+import { navHistory } from '@/lib/navHistory';
+import { mountView, takeWaitingView, type PdfView } from '@/lib/pdfViews';
+import { PaneContext } from '@/contexts/PaneContext';
 import { appendToNote } from '@/lib/clipboardInsert';
 import { highlightService, noteService, noteLinkService } from '@/services';
 import { useToast } from '@/contexts/ToastContext';
@@ -40,22 +45,6 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
   'pdfjs-dist/build/pdf.worker.min.mjs',
   import.meta.url
 ).toString();
-
-/**
- * PDF Viewer with optimized memory usage:
- *
- * Two-level cache strategy (similar to Chrome/Firefox):
- * 1. Document Cache: 5-10 PDF documents (lightweight metadata only)
- * 2. Page Cache: 20 rendered pages with auto-cleanup (LRU eviction)
- *
- * Memory optimizations:
- * - disableAutoFetch: Load pages on-demand only (no prefetch)
- * - Page cleanup: Old pages automatically destroyed when cache full
- * - Canvas reuse: Single canvas for all renders
- * - Streaming: 64KB chunks with HTTP Range requests
- *
- * Result: ~70% less memory vs naive approach
- */
 
 const COMMENTS_OPEN_KEY = 'neutrino.commentsOpen';
 // The column is a flex child that takes the page's room, so its clone is pinned in place while it fades.
@@ -92,7 +81,7 @@ interface PDFViewerProps {
   isFocused?: boolean; // Only the focused split pane handles keyboard navigation
 }
 
-const toast = (type: 'info' | 'error', message: string): void => {
+const toast = (type: 'error', message: string): void => {
   window.dispatchEvent(new CustomEvent('app:toast', { detail: { type, message } }));
 };
 
@@ -123,6 +112,11 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   // ux/uy: the spot in page units. mode: 'keep' holds it where it was on screen, 'centre' brings it to the middle of the viewer, 'none' only animates.
   const zoomAnchorRef = useRef<{ ux: number; uy: number; x: number; y: number; scale: number; mode: 'keep' | 'centre' | 'none'; at: number } | null>(null);
   const pageRef = useRef<HTMLDivElement>(null);
+  const drawnPageRef = useRef<pdfjsLib.PDFPageProxy | null>(null);
+  const scaleForRef = useRef<(page: pdfjsLib.PDFPageProxy) => number>(() => 1);
+  const pane = useContext(PaneContext);
+  // the view Back or Forward asked for: its spot is scrolled to once its page is drawn
+  const restoringRef = useRef<PdfView | null>(null);
   const [canvasDimensions, setCanvasDimensions] = useState({ width: 0, height: 0 });
   const [currentScale, setCurrentScale] = useState(1.0); // Track current viewport scale
   const [isBacklinksPanelOpen, setIsBacklinksPanelOpen] = useState(false);
@@ -147,6 +141,18 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   }, [viewerId, documentId, currentPage, loading]);
   useEffect(() => () => setVisiblePage(viewerId, null), [viewerId]);
 
+  const { follow: followSplit, release: releaseSplit } = useSplitRefit({
+    containerRef,
+    canvasRef,
+    pageRef,
+    targetSize: () => {
+      const page = drawnPageRef.current;
+      if (!page) return undefined;
+      const { width, height } = page.getViewport({ scale: scaleForRef.current(page) });
+      return { width, height };
+    },
+  });
+
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -160,10 +166,14 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       const changed = prev.width !== 0 && (prev.width !== w || prev.height !== h);
       lastContainerSizeRef.current = { width: w, height: h };
       if (changed && zoomMode !== 'manual') {
-        requestRender();
+        const sliding = followSplit(prev);
+        if (sliding) void sliding.then(requestRender, requestRender);
+        else requestRender();
       }
     };
     const observer = new ResizeObserver(() => {
+      // the split changes the width before this paints: waiting a frame would show the page jump
+      if (window.document.querySelector('.split-pane-enter')?.getAnimations().length) return sync();
       if (rafId !== null) cancelAnimationFrame(rafId);
       rafId = requestAnimationFrame(sync);
     });
@@ -173,7 +183,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       observer.disconnect();
       if (rafId !== null) cancelAnimationFrame(rafId);
     };
-  }, [loading, zoomMode, requestRender]);
+  }, [loading, zoomMode, requestRender, followSplit]);
 
   const { textSelection, clearTextSelection } = useTextSelection({
     textLayerRef,
@@ -254,7 +264,20 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   }, [placement, persistCommentsOpen]);
 
   // PDF Cache
-  const { getDocument: getCachedDocument, setDocument: cacheDocument, getPage: getCachedPage, setPage: cachePage } = usePDFCache();
+  const { getDocument: getCachedDocument, addDocument: cacheDocument } = usePDFCache();
+
+  // Figma-style: full height, the nav bar overlays. Reads the container as it is now.
+  scaleForRef.current = (page) => {
+    const container = containerRef.current;
+    if (!container || zoomMode === 'manual') return manualZoom;
+    const base = page.getViewport({ scale: 1.0 });
+    const verticalPadding = 32;
+    // Wide viewers keep room for the comment column only when the page has comments to show.
+    const reserveColumn = commentsOpen && hasPageComments && container.clientWidth >= COMMENT_COLUMN_MIN_CONTAINER;
+    const toWidth = (container.clientWidth - 64 - (reserveColumn ? COMMENT_COLUMN_WIDTH : 0)) / base.width;
+    if (zoomMode === 'fit-width') return toWidth;
+    return Math.min((container.clientHeight - verticalPadding) / base.height, toWidth);
+  };
 
   const renderPage = useCallback(async (pdf: pdfjsLib.PDFDocumentProxy, pageNumber: number) => {
     const gen = ++renderGenRef.current;
@@ -265,15 +288,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       renderTaskRef.current = null;
     }
 
-    let page = getCachedPage(documentId, pageNumber);
-
-    if (!page) {
-      // Load page from PDF
-      page = await pdf.getPage(pageNumber);
-      if (gen !== renderGenRef.current) return;
-      // Cache the page
-      cachePage(documentId, pageNumber, page);
-    }
+    const page = await pdf.getPage(pageNumber);
 
     const canvas = canvasRef.current;
     const container = containerRef.current;
@@ -282,33 +297,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
 
     const context = canvas.getContext('2d');
     if (!context) return;
-    // Calculate scale to fit page in container (Figma-style: full height, nav bar overlays)
-    const containerHeight = container.clientHeight;
-    const containerWidth = container.clientWidth;
-
-    // Get page dimensions at scale 1.0
-    const baseViewport = page.getViewport({ scale: 1.0 });
-
-    // Calculate scale based on zoom mode
-    const verticalPadding = 32; // Top + bottom padding (p-4 = 16px each)
-    const availableHeight = containerHeight - verticalPadding;
-    const scaleToFitHeight = availableHeight / baseViewport.height;
-    // Wide viewers keep room for the comment column only when the page has comments to show.
-    const reserveColumn =
-      commentsOpen && hasPageComments && containerWidth >= COMMENT_COLUMN_MIN_CONTAINER;
-    const columnReserve = reserveColumn ? COMMENT_COLUMN_WIDTH : 0;
-    const scaleToFitWidth = (containerWidth - 64 - columnReserve) / baseViewport.width;
-
-    let finalScale: number;
-    if (zoomMode === 'manual') {
-      finalScale = manualZoom;
-    } else if (zoomMode === 'fit-width') {
-      finalScale = scaleToFitWidth;
-    } else {
-      // fit-page: fit both dimensions
-      finalScale = Math.min(scaleToFitHeight, scaleToFitWidth);
-    }
-
+    const finalScale = scaleForRef.current(page);
     const viewport = page.getViewport({ scale: finalScale });
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
 
@@ -338,12 +327,22 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       canvas.style.height = `${viewport.height}px`;
       context.drawImage(buffer, 0, 0);
       canvas.classList.add('pdf-page-shown');
+      drawnPageRef.current = page;
+      releaseSplit(); // same task as the swap, so the shrunk picture never shows on the new size
       // Store CSS canvas dimensions and current scale for highlight overlay
       // committed now, in the same task as the canvas swap: the zoom animation must be set before the new size is ever painted
       flushSync(() => {
         setCanvasDimensions({ width: viewport.width, height: viewport.height });
         setCurrentScale(finalScale);
       });
+      const restoring = restoringRef.current;
+      restoringRef.current = null;
+      if (restoring?.page === pageNumber) {
+        const box = container.getBoundingClientRect();
+        const drawn = canvas.getBoundingClientRect();
+        container.scrollTop += drawn.top + restoring.y * finalScale - (box.top + container.clientHeight / 2);
+        container.scrollLeft += drawn.left + restoring.x * finalScale - (box.left + container.clientWidth / 2);
+      }
 
       // Render text layer using PDF.js built-in TextLayer class
       if (textLayer) {
@@ -412,7 +411,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
         console.error('Render error:', err);
       }
     }
-  }, [zoomMode, manualZoom, commentsOpen, hasPageComments, documentId, getCachedPage, cachePage]);
+  }, [releaseSplit]);
 
   // The backend knows which port it bound; probing could reach another running instance
   const getServerPort = useCallback(async (): Promise<number | null> => {
@@ -422,6 +421,14 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       console.error('[PDF] PDF server is not running:', err);
       return null;
     }
+  }, []);
+
+  const showView = useCallback((view: PdfView): void => {
+    focusRestoreRef.current = null;
+    zoomAnchorRef.current = null;
+    restoringRef.current = view;
+    setZoomMode(view.zoomMode);
+    setManualZoom(view.manualZoom);
   }, []);
 
   const loadGenRef = useRef(0);
@@ -467,7 +474,9 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       const finishLoad = (pdf: pdfjsLib.PDFDocumentProxy) => {
         pdfDocRef.current = pdf;
         setTotalPages(pdf.numPages);
-        const startPage = chooseStartPage({ openAt, readingProgress: doc.reading_progress, numPages: pdf.numPages });
+        const waiting = takeWaitingView(pane, tabId);
+        if (waiting) showView(waiting);
+        const startPage = waiting?.page ?? chooseStartPage({ openAt, readingProgress: doc.reading_progress, numPages: pdf.numPages });
         setCurrentPage(startPage);
         setLoading(false);
         requestRender();
@@ -523,18 +532,15 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
         return;
       }
 
-      // 4. Cache the loaded PDF
-      cacheDocument(documentId, pdf);
-
-      // 5. Store PDF and prepare to render
-      finishLoad(pdf);
+      // 5. Cache it, then store PDF and prepare to render
+      finishLoad(cacheDocument(documentId, pdf));
     } catch (err) {
       if (gen !== loadGenRef.current) return;
       console.error('Failed to load PDF:', err);
       setError(err instanceof Error ? err.message : 'Failed to load PDF');
       setLoading(false);
     }
-  }, [documentId, getCachedDocument, cacheDocument, getServerPort, tabId, openAt, requestRender]);
+  }, [documentId, getCachedDocument, cacheDocument, getServerPort, tabId, pane, showView, openAt, requestRender]);
 
   useEffect(() => {
     const genRef = loadGenRef;
@@ -597,6 +603,46 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       }
     }
   }, [totalPages, tabId, document, requestRender]);
+
+  // A link, a search hit or a typed page number: Back returns from it
+  const jumpToPage = useCallback((pageNum: number) => {
+    if (pageNum !== currentPage && pageNum >= 1 && pageNum <= totalPages) navHistory.jump(pane);
+    goToPage(pageNum);
+  }, [currentPage, totalPages, goToPage, pane]);
+
+  const captureView = (): PdfView | undefined => {
+    const canvas = canvasRef.current;
+    const container = containerRef.current;
+    if (loading || error || !canvas || !container || canvasDimensions.width === 0) return undefined;
+    const box = container.getBoundingClientRect();
+    const drawn = canvas.getBoundingClientRect();
+    return {
+      page: currentPage,
+      zoomMode,
+      manualZoom,
+      x: (box.left + container.clientWidth / 2 - drawn.left) / currentScale,
+      y: (box.top + container.clientHeight / 2 - drawn.top) / currentScale,
+    };
+  };
+  const restoreView = (view: PdfView): boolean => {
+    if (loading || error) return false;
+    showView(view);
+    goToPage(view.page);
+    return true;
+  };
+  const viewHandleRef = useRef({ capture: captureView, restore: restoreView });
+  useLayoutEffect(() => {
+    viewHandleRef.current = { capture: captureView, restore: restoreView };
+  });
+  // a layout effect: its cleanup runs while the page is still in the document, so the scroll can be read
+  useLayoutEffect(
+    () =>
+      mountView(pane, tabId, {
+        capture: () => viewHandleRef.current.capture(),
+        restore: (view) => viewHandleRef.current.restore(view),
+      }),
+    [pane, tabId]
+  );
 
   const goToPreviousPage = useCallback(() => {
     if (currentPage > 1) {
@@ -766,19 +812,11 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   usePdfKeyboardShortcuts({ isFocused, containerRef, goToPreviousPage, goToNextPage, zoomIn, zoomOut, fitToPage });
   // page 1 before the document has loaded is not a position: saving it would wipe the real one
   usePdfReadingProgress(!loading && !error && document?.id === documentId ? documentId : undefined, currentPage);
-  usePdfJumpEvents(documentId, goToPage, pulseHighlight);
+  usePdfJumpEvents(documentId, jumpToPage, pulseHighlight);
 
   const [pendingQuote, setPendingQuote] = useState<Quote | null>(null);
   const { currentSession } = useSessionsContext();
   const { success: showSuccess } = useToast();
-
-  const cancelQuote = useCallback(() => {
-    if (!pendingQuote) return;
-    setPendingQuote(null);
-    if (pendingQuote.from) return; // closing a move changes nothing
-    void navigator.clipboard.writeText(pendingQuote.markdown).catch(() => {});
-    toast('info', 'Quote copied to clipboard');
-  }, [pendingQuote]);
 
   // Writes the quote into a note that is not open, then shows it beside the PDF
   const addQuote = useCallback(
@@ -892,8 +930,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-full">
-        <div className="text-secondary loading-late">Loading PDF...</div>
+      <div className="relative h-full">
+        <PageSkeleton />
       </div>
     );
   }
@@ -981,7 +1019,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
               >
                 <canvas
                   ref={canvasRef}
-                  className="shadow-lg"
+                  className="pdf-canvas shadow-lg"
                   style={{
                     backgroundColor: 'white',
                     display: 'block'
@@ -1056,6 +1094,9 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
           </div>
         </div>
 
+        {/* until the first page is drawn */}
+        {canvasDimensions.width === 0 && <PageSkeleton />}
+
         {showDock && (
           <CommentDock
             highlights={highlights}
@@ -1090,7 +1131,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
           totalPages={totalPages}
           onPrevPage={goToPreviousPage}
           onNextPage={goToNextPage}
-          onGoToPage={goToPage}
+          onGoToPage={jumpToPage}
         />
       </div>
 
@@ -1121,7 +1162,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
           defaultTitle={document?.title.replace(/\.pdf$/i, '') ?? 'Quotes'}
           onPick={(note) => sendQuote({ id: note.id })}
           onCreate={(newTitle) => sendQuote({ newTitle })}
-          onClose={cancelQuote}
+          onClose={() => setPendingQuote(null)}
         />
       )}
     </div>

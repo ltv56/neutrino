@@ -793,6 +793,63 @@
   animation: fadeIn 180ms ease-out both;
 }
 
+/* the default white 300x150 canvas, before the first page is drawn */
+.pdf-canvas:not(.pdf-page-shown) {
+  visibility: hidden;
+}
+
+/* a page-shaped placeholder with a band of light crossing it; transform only, so it moves while the page renders */
+.page-skeleton {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 2.1%;
+  padding: 7% 7% 0;
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  translate: -50% 0;
+  height: calc(100% - 80px);
+  max-width: calc(100% - 64px);
+  aspect-ratio: 612 / 792;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--bg-card);
+  pointer-events: none;
+}
+
+/* a shade of the text colour, so the lines show on both themes */
+.page-skeleton i {
+  display: block;
+  flex: 0 0 1.3%;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--fg-primary) 12%, transparent);
+}
+
+.page-skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--fg-primary) 9%, transparent) 50%, transparent 70%);
+  animation: shimmer 1.1s linear infinite;
+}
+
+@keyframes shimmer {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-skeleton::after {
+    animation: none;
+  }
+}
+
+/* a page fading in inside a sliding pane reads as arriving after it */
+.split-pane-enter .pdf-page-shown {
+  animation: none;
+}
+
 .loading-late {
   animation: fadeIn 150ms ease-out 400ms both;
 }
