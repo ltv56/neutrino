@@ -1,5 +1,6 @@
 use super::repositories::{
-    DocumentRepository, NoteLinkRepository, NoteRepository, ReadingEventRepository, Removal, SessionRepository, TrashRepository,
+    DocumentPageRepository, DocumentRepository, DocumentScope, NoteLinkRepository, NoteRepository, PageText, ReadingEventRepository, Removal, SessionDocumentRepository, SessionRepository,
+    TrashRepository,
 };
 use super::trash::{self, TrashConfig};
 use chrono::{Duration, Utc};
@@ -259,10 +260,10 @@ async fn delete_forever_and_empty_trash_remove_for_good() {
     env.notes.delete(a).await.unwrap();
     env.notes.delete(b).await.unwrap();
 
-    assert!(env.trash.delete_forever(a).await.unwrap());
-    assert!(!env.trash.delete_forever(a).await.unwrap());
+    assert_eq!(env.trash.delete_forever(a).await.unwrap().items, 1);
+    assert_eq!(env.trash.delete_forever(a).await.unwrap().items, 0);
     assert!(env.notes.restore(a).await.is_err());
-    assert_eq!(env.trash.empty().await.unwrap(), 1);
+    assert_eq!(env.trash.empty().await.unwrap().items, 1);
     assert!(env.trash.list().await.unwrap().is_empty());
     assert!(env.notes.find_by_id(kept).await.unwrap().is_some());
 }
@@ -280,8 +281,8 @@ async fn purge_removes_only_what_is_past_the_limit() {
             .unwrap();
     }
 
-    assert_eq!(env.trash.purge_expired(now, None).await.unwrap(), 0);
-    assert_eq!(env.trash.purge_expired(now, Some(30)).await.unwrap(), 1);
+    assert_eq!(env.trash.purge_expired(now, None).await.unwrap().items, 0);
+    assert_eq!(env.trash.purge_expired(now, Some(30)).await.unwrap().items, 1);
     assert_eq!(env.trash.list().await.unwrap()[0].title, "fresh");
 }
 
@@ -434,11 +435,12 @@ async fn deleting_a_document_drops_its_trashed_highlights() {
     let kept = highlight(&env, other, None, Some("why")).await;
     env.highlights.trash(kept).await.unwrap();
 
-    assert!(DocumentRepository::new(env.pool.clone()).delete(doc).await.unwrap());
+    assert!(DocumentRepository::new(env.pool.clone()).trash(doc).await.unwrap());
+    env.trash.delete_forever(doc).await.unwrap();
 
     assert!(env.highlights.restore(id).await.is_err());
     assert_eq!(env.trash.list().await.unwrap().len(), 1);
-    assert_eq!(env.trash.empty().await.unwrap(), 1);
+    assert_eq!(env.trash.empty().await.unwrap().items, 1);
 }
 
 #[test]
@@ -457,4 +459,147 @@ fn trash_settings_default_to_30_days_and_never_purge_when_unreadable() {
     assert_eq!(trash::load_config(&dir).auto_empty_days, None);
 
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+async fn paper(env: &Env, title: &str, session: Uuid) -> Uuid {
+    let docs = DocumentRepository::new(env.pool.clone());
+    let id = docs
+        .create_with_metadata(title.into(), format!("{title}.pdf"), "pdf".into(), None)
+        .await
+        .unwrap()
+        .id;
+    docs.set_doc_hash(id, title).await.unwrap();
+    SessionDocumentRepository::new(env.pool.clone()).ensure_in_session(session, id).await.unwrap();
+    DocumentPageRepository::new(env.pool.clone())
+        .replace_pages(id, vec![PageText { page_number: 1, text: format!("{title} quokka"), items_json: None }])
+        .await
+        .unwrap();
+    id
+}
+
+async fn visible(env: &Env, session: Uuid, title: &str) -> [usize; 5] {
+    let docs = DocumentRepository::new(env.pool.clone());
+    [
+        docs.find_all().await.unwrap().len(),
+        docs.search(title).await.unwrap().len(),
+        DocumentPageRepository::new(env.pool.clone()).search("quokka", DocumentScope::default(), 10).await.unwrap().len(),
+        SessionDocumentRepository::new(env.pool.clone()).find_documents_by_session(session).await.unwrap().len(),
+        env.links.search_targets(title, Some(session)).await.unwrap().len(),
+    ]
+}
+
+#[tokio::test]
+async fn a_trashed_document_is_hidden_and_returns_with_everything() {
+    let env = env().await;
+    let docs = DocumentRepository::new(env.pool.clone());
+    let s = env.sessions.create("Research".into(), None).await.unwrap().id;
+    let doc = paper(&env, "Paper", s).await;
+    let n = note(&env, s, "N", "[[Paper]]").await;
+    link(&env, n, "Paper").await;
+    let h = highlight(&env, doc, Some(s), Some("why")).await;
+    env.highlights.link_to_note(h, n).await.unwrap();
+    let before = row(&env, h).await;
+
+    assert!(docs.trash(doc).await.unwrap());
+    assert!(!docs.trash(doc).await.unwrap());
+
+    assert_eq!(visible(&env, s, "Paper").await, [0; 5]);
+    assert!(docs.find_by_id(doc).await.unwrap().is_none());
+    assert!(docs.find_by_hash("Paper").await.unwrap().is_none());
+    assert_eq!(docs.find_trashed_by_hash("Paper").await.unwrap(), Some(doc));
+    assert!(env.links.get_backlinks(n).await.unwrap().outgoing.is_empty());
+    assert!(env.highlights.get_by_linked_note(n).await.unwrap().is_empty());
+    let items = env.trash.list().await.unwrap();
+    assert_eq!((items[0].kind.as_str(), items[0].title.as_str()), ("document", "Paper"));
+
+    docs.restore(doc).await.unwrap();
+
+    assert_eq!(visible(&env, s, "Paper").await, [1; 5]);
+    assert_eq!(row(&env, h).await, before);
+    assert_eq!(env.links.get_backlinks(n).await.unwrap().outgoing[0].link.target_document_id, Some(doc));
+    assert!(env.trash.list().await.unwrap().is_empty());
+    assert!(docs.restore(doc).await.is_err());
+}
+
+#[tokio::test]
+async fn restoring_a_document_resolves_a_link_saved_while_it_was_trashed() {
+    let env = env().await;
+    let docs = DocumentRepository::new(env.pool.clone());
+    let s = env.sessions.create("Research".into(), None).await.unwrap().id;
+    let doc = paper(&env, "Paper", s).await;
+    let n = note(&env, s, "N", "body").await;
+
+    docs.trash(doc).await.unwrap();
+    save(&env, n, "N", "[[Paper]]", &["Paper"]).await;
+    docs.restore(doc).await.unwrap();
+
+    assert_eq!(env.links.get_backlinks(n).await.unwrap().outgoing[0].link.target_document_id, Some(doc));
+}
+
+#[tokio::test]
+async fn a_highlight_of_a_trashed_document_waits_for_the_document() {
+    let env = env().await;
+    let docs = DocumentRepository::new(env.pool.clone());
+    let doc = document(&env).await;
+    let h = highlight(&env, doc, None, Some("why")).await;
+    env.highlights.trash(h).await.unwrap();
+    docs.trash(doc).await.unwrap();
+
+    let err = env.highlights.restore(h).await.unwrap_err().to_string();
+    assert!(err.contains("Restore the document first"), "{err}");
+
+    docs.restore(doc).await.unwrap();
+    env.highlights.restore(h).await.unwrap();
+}
+
+async fn trashed_with_highlight(env: &Env, title: &str, session: Uuid) -> Uuid {
+    let doc = paper(env, title, session).await;
+    let h = highlight(env, doc, None, Some("why")).await;
+    env.highlights.trash(h).await.unwrap();
+    DocumentRepository::new(env.pool.clone()).trash(doc).await.unwrap();
+    doc
+}
+
+async fn count(env: &Env, table: &'static str) -> i64 {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
+        .fetch_one(&*env.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn removing_a_trashed_document_for_good_returns_its_file() {
+    let env = env().await;
+    let s = env.sessions.create("Research".into(), None).await.unwrap().id;
+    let kept = paper(&env, "Kept", s).await;
+    let a = trashed_with_highlight(&env, "A", s).await;
+    trashed_with_highlight(&env, "B", s).await;
+
+    let gone = env.trash.delete_forever(a).await.unwrap();
+    assert_eq!(gone.files, ["A.pdf"]);
+    assert!(gone.items > 0);
+    assert_eq!(env.trash.delete_forever(a).await.unwrap().items, 0);
+
+    assert_eq!(env.trash.empty().await.unwrap().files, ["B.pdf"]);
+    assert_eq!((count(&env, "documents").await, count(&env, "trash").await), (1, 0));
+    assert_eq!((count(&env, "session_documents").await, count(&env, "document_pages").await), (1, 1));
+    assert!(DocumentRepository::new(env.pool.clone()).find_by_id(kept).await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn auto_empty_removes_an_expired_document_and_its_file() {
+    let env = env().await;
+    let s = env.sessions.create("Research".into(), None).await.unwrap().id;
+    let old = trashed_with_highlight(&env, "Old", s).await;
+    trashed_with_highlight(&env, "Fresh", s).await;
+    sqlx::query("UPDATE trash SET deleted_at = '2026-01-01T00:00:00+00:00' WHERE id = ?")
+        .bind(old.to_string())
+        .execute(&*env.pool)
+        .await
+        .unwrap();
+
+    let gone = env.trash.purge_expired(Utc::now(), Some(30)).await.unwrap();
+
+    assert_eq!(gone.files, ["Old.pdf"]);
+    assert_eq!((count(&env, "documents").await, count(&env, "trash").await), (1, 2));
 }

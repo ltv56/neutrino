@@ -1,2 +1,3 @@
 # sqlx checksums the bytes; databases already hold the LF checksum of this one.
 src-tauri/migrations/022_trash.sql text eol=lf
+src-tauri/migrations/023_live_documents.sql text eol=lf

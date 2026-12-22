@@ -84,7 +84,7 @@ impl SessionDocumentRepository {
             DocumentRow,
             "SELECT d.id, d.title, d.file_path, d.content_type, d.metadata,
                     d.reading_progress, d.created_at, d.updated_at
-             FROM documents d
+             FROM live_documents d
              INNER JOIN session_documents sd ON d.id = sd.document_id
              WHERE sd.session_id = ?
              ORDER BY sd.added_at DESC",

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FileText, Highlighter, Trash2, Undo2 } from 'lucide-react';
+import { BookOpen, FileText, Highlighter, Trash2, Undo2 } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 import { useToast } from '@/contexts/ToastContext';
@@ -14,13 +14,25 @@ const BACKUP_NOTE = 'Older backups may still contain';
 
 const FILTERS = [
   { value: 'all', label: 'All' },
+  { value: 'document', label: 'Documents' },
   { value: 'note', label: 'Notes' },
   { value: 'highlight', label: 'Highlights' },
 ] as const;
 
 type Filter = (typeof FILTERS)[number]['value'];
 
-type Pending = { kind: 'one'; item: TrashItem } | { kind: 'all'; count: number };
+type Pending = { kind: 'one'; item: TrashItem } | { kind: 'all'; count: number; withFiles: boolean };
+
+const KINDS = {
+  document: { icon: BookOpen, label: 'Document' },
+  note: { icon: FileText, label: 'Note' },
+  highlight: { icon: Highlighter, label: 'Highlight' },
+} as const;
+
+const deleteForeverMessage = ({ kind, title }: TrashItem): string =>
+  kind === 'document'
+    ? `"${title}", its PDF file, highlights and comments will be permanently deleted. ${BACKUP_NOTE} the highlights.`
+    : `"${title}" will be permanently deleted. ${BACKUP_NOTE} it.`;
 
 const daysLeftLabel = (days: number): string => `${days} ${days === 1 ? 'day' : 'days'} left`;
 const itemsLabel = (count: number): string => `${count} ${count === 1 ? 'item' : 'items'}`;
@@ -49,6 +61,17 @@ const TrashTab: React.FC = () => {
 
   const restore = async (item: TrashItem): Promise<void> => {
     try {
+      if (item.kind === 'document') {
+        await trashService.restoreDocument(item.id);
+        toast.success('Restored', 6000, {
+          label: 'Open',
+          onClick: () =>
+            window.dispatchEvent(
+              new CustomEvent('workspace:open-document', { detail: { documentId: item.id, title: item.title } })
+            ),
+        });
+        return;
+      }
       if (item.kind === 'highlight') {
         await trashService.restoreHighlight(item.id);
         toast.success('Restored', 6000, { label: 'Open', onClick: () => openHighlight(item) });
@@ -122,7 +145,7 @@ const TrashTab: React.FC = () => {
             </div>
             <button
               type="button"
-              onClick={() => setPending({ kind: 'all', count })}
+              onClick={() => setPending({ kind: 'all', count, withFiles: items?.some((item) => item.kind === 'document') ?? false })}
               className={BUTTON_CLASS}
               style={{ color: 'var(--danger)' }}
             >
@@ -148,7 +171,7 @@ const TrashTab: React.FC = () => {
         )}
         {count > 0 && shown.length === 0 && (
           <div className="py-12 text-center text-xs" style={{ color: 'var(--fg-tertiary)' }}>
-            No {filter === 'note' ? 'notes' : 'highlights'} in Trash
+            No {filter}s in Trash
           </div>
         )}
         {shown.length > 0 && (
@@ -173,10 +196,10 @@ const TrashTab: React.FC = () => {
                 >
                   <td className="py-2 pl-2 pr-4">
                     <div className="flex items-start gap-2">
-                      {React.createElement(item.kind === 'highlight' ? Highlighter : FileText, {
+                      {React.createElement(KINDS[item.kind].icon, {
                         size: 14,
                         strokeWidth: 1.75,
-                        'aria-label': item.kind === 'highlight' ? 'Highlight' : 'Note',
+                        'aria-label': KINDS[item.kind].label,
                         className: 'mt-0.5 shrink-0 text-[var(--fg-tertiary)]',
                       })}
                       <div className="min-w-0">
@@ -233,9 +256,9 @@ const TrashTab: React.FC = () => {
         title={pending?.kind === 'all' ? 'Empty Trash?' : 'Delete permanently?'}
         message={
           pending?.kind === 'one'
-            ? `"${pending.item.title}" will be permanently deleted. ${BACKUP_NOTE} it.`
+            ? deleteForeverMessage(pending.item)
             : pending
-              ? `${itemsLabel(pending.count)} will be permanently deleted. ${BACKUP_NOTE} them.`
+              ? `${itemsLabel(pending.count)} will be permanently deleted${pending.withFiles ? ', PDF files included' : ''}. ${BACKUP_NOTE} them.`
               : ''
         }
         confirmLabel={pending?.kind === 'all' ? 'Empty Trash' : 'Delete'}

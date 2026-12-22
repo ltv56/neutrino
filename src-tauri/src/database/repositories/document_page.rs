@@ -106,7 +106,7 @@ impl DocumentPageRepository {
         } else {
             format!(
                 "AND d.id IN (
-                     SELECT d.id FROM documents d
+                     SELECT d.id FROM live_documents d
                      LEFT JOIN session_documents sd ON d.id = sd.document_id
                      LEFT JOIN research_sessions s ON sd.session_id = s.id
                      WHERE {})",
@@ -114,12 +114,12 @@ impl DocumentPageRepository {
             )
         };
 
-        // join on document_pages and documents hides index rows left behind by deleted documents
+        // join on document_pages and documents hides index rows of deleted and trashed documents
         let sql = format!(
             "SELECT f.document_id, d.title, f.page_number, snippet(document_pages_fts, 2, '', '', '...', 12)
              FROM document_pages_fts f
              JOIN document_pages p ON p.document_id = f.document_id AND p.page_number = f.page_number
-             JOIN documents d ON d.id = p.document_id
+             JOIN live_documents d ON d.id = p.document_id
              WHERE document_pages_fts MATCH ? {scope_sql}
              ORDER BY rank
              LIMIT ?"

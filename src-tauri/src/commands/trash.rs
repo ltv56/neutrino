@@ -1,5 +1,6 @@
 use crate::database::repositories::TrashItem;
 use crate::database::{Database, trash};
+use crate::documents::import::remove_managed_files;
 use crate::documents::storage::data_dir;
 use chrono::Utc;
 use tauri::{AppHandle, State};
@@ -13,23 +14,31 @@ pub async fn list_trash(app: AppHandle, db: State<'_, Database>) -> Result<Vec<T
 }
 
 pub async fn purge(db: &Database, app: &AppHandle) -> Result<(), String> {
-    let days = trash::load_config(&data_dir(app)?).auto_empty_days;
-    db.trash_items()
+    let dir = data_dir(app)?;
+    let days = trash::load_config(&dir).auto_empty_days;
+    let gone = db.trash_items()
         .purge_expired(Utc::now(), days)
         .await
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    remove_managed_files(&dir.join("documents"), &gone.files);
+    Ok(())
 }
 
 #[tauri::command]
-pub async fn delete_trashed_item(db: State<'_, Database>, id: String) -> Result<bool, String> {
+pub async fn delete_trashed_item(app: AppHandle, db: State<'_, Database>, id: String) -> Result<bool, String> {
     let uuid = Uuid::parse_str(&id).map_err(|e| e.to_string())?;
-    db.trash_items().delete_forever(uuid).await.map_err(|e| e.to_string())
+    let docs_dir = data_dir(&app)?.join("documents");
+    let gone = db.trash_items().delete_forever(uuid).await.map_err(|e| e.to_string())?;
+    remove_managed_files(&docs_dir, &gone.files);
+    Ok(gone.items > 0)
 }
 
 #[tauri::command]
-pub async fn empty_trash(db: State<'_, Database>) -> Result<u64, String> {
-    db.trash_items().empty().await.map_err(|e| e.to_string())
+pub async fn empty_trash(app: AppHandle, db: State<'_, Database>) -> Result<u64, String> {
+    let docs_dir = data_dir(&app)?.join("documents");
+    let gone = db.trash_items().empty().await.map_err(|e| e.to_string())?;
+    remove_managed_files(&docs_dir, &gone.files);
+    Ok(gone.items)
 }
 
 #[tauri::command]

@@ -282,6 +282,7 @@ impl ReadingEventRepository {
             SELECT id, document_id, event_type, page_number, position_data, content, note, metadata, linked_note_id, session_id, created_at, updated_at
             FROM reading_events
             WHERE linked_note_id = ? AND event_type = 'highlight'
+              AND document_id IN (SELECT id FROM live_documents)
             ORDER BY created_at DESC
             "#,
         )
@@ -307,6 +308,7 @@ impl ReadingEventRepository {
                    re.created_at, re.updated_at
             FROM reading_events re
             INNER JOIN session_documents sd ON re.document_id = sd.document_id
+            INNER JOIN live_documents d ON d.id = re.document_id
             WHERE sd.session_id = ? AND re.event_type = ?
             ORDER BY re.created_at DESC
             LIMIT ?

@@ -40,6 +40,7 @@ pub async fn clear_all_data(
         pool.execute("DELETE FROM concept_links").await.ok();
         pool.execute("DELETE FROM notes").await.ok();
         pool.execute("DELETE FROM documents").await.ok();
+        pool.execute("DELETE FROM trash WHERE kind = 'document'").await.ok();
         pool.execute("DELETE FROM concepts").await.ok();
         pool.execute("DELETE FROM research_sessions").await.ok();
 

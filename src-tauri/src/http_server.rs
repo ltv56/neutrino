@@ -249,7 +249,7 @@ async fn lookup_document_path(
     pool: &sqlx::SqlitePool,
     document_id: &str,
 ) -> Result<Option<PathBuf>, sqlx::Error> {
-    let row = sqlx::query_as::<_, (String,)>("SELECT file_path FROM documents WHERE id = ?")
+    let row = sqlx::query_as::<_, (String,)>("SELECT file_path FROM live_documents WHERE id = ?")
         .bind(document_id)
         .fetch_optional(pool)
         .await?;

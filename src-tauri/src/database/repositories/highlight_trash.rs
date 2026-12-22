@@ -107,6 +107,14 @@ impl ReadingEventRepository {
         })?;
         let TrashedHighlight { highlight: h } = serde_json::from_str(&payload).map_err(payload_error)?;
 
+        let hidden: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM trash WHERE kind = 'document' AND id = ?)")
+            .bind(&h.document_id)
+            .fetch_one(&mut *tx)
+            .await?;
+        if hidden {
+            return Err(DatabaseError::InternalError { message: "Restore the document first".into() });
+        }
+
         let done = sqlx::query(
             "INSERT INTO reading_events (id, document_id, event_type, page_number, position_data, content, note, metadata,
                                          linked_note_id, session_id, anchor_json, doc_hash, created_at, updated_at)

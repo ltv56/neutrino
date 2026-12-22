@@ -402,6 +402,7 @@ pub fn run() {
             commands::create_document,
             commands::import_document,
             commands::delete_all_documents,
+            commands::restore_document,
             commands::delete_document,
             commands::get_all_documents,
             commands::get_document_by_id,
