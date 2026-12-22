@@ -88,7 +88,7 @@ const ContinueCard: React.FC<ContinueCardProps> = ({ document, highlightCount })
   return (
     <button
       onClick={() => openDocument(document)}
-      className="block w-full rounded-lg border border-[var(--border)] bg-[var(--bg-tertiary)] p-3 text-left cursor-pointer transition-colors hover:bg-[var(--bg-active)]"
+      className="block w-full rounded-lg border border-[var(--border)] bg-[var(--bg-card)] p-3 text-left cursor-pointer transition-colors hover:bg-[var(--bg-active)]"
     >
       <span className="block truncate text-sm font-semibold text-[var(--fg-primary)]">{document.title}</span>
       <span className="mt-1 block text-xs text-[var(--fg-secondary)]">{details.join(' · ')}</span>
