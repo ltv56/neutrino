@@ -506,7 +506,7 @@ async fn a_trashed_document_is_hidden_and_returns_with_everything() {
     assert_eq!(visible(&env, s, "Paper").await, [0; 5]);
     assert!(docs.find_by_id(doc).await.unwrap().is_none());
     assert!(docs.find_by_hash("Paper").await.unwrap().is_none());
-    assert_eq!(docs.find_trashed_by_hash("Paper").await.unwrap(), Some(doc));
+    assert_eq!(docs.find_trashed_by_hash("Paper").await.unwrap(), Some((doc, "Paper".into())));
     assert!(env.links.get_backlinks(n).await.unwrap().outgoing.is_empty());
     assert!(env.highlights.get_by_linked_note(n).await.unwrap().is_empty());
     let items = env.trash.list().await.unwrap();
@@ -584,6 +584,21 @@ async fn removing_a_trashed_document_for_good_returns_its_file() {
     assert_eq!((count(&env, "documents").await, count(&env, "trash").await), (1, 0));
     assert_eq!((count(&env, "session_documents").await, count(&env, "document_pages").await), (1, 1));
     assert!(DocumentRepository::new(env.pool.clone()).find_by_id(kept).await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn purging_keeps_a_file_another_document_uses() {
+    let env = env().await;
+    let docs = DocumentRepository::new(env.pool.clone());
+    let s = env.sessions.create("Research".into(), None).await.unwrap().id;
+    let old = trashed_with_highlight(&env, "A", s).await;
+    // imported as new after the stored file went missing, so it took the same path
+    docs.create_with_metadata("A".into(), "A.pdf".into(), "pdf".into(), None).await.unwrap();
+
+    let gone = env.trash.delete_forever(old).await.unwrap();
+
+    assert!(gone.files.is_empty());
+    assert_eq!(count(&env, "documents").await, 1);
 }
 
 #[tokio::test]

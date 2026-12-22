@@ -158,16 +158,20 @@ impl DocumentRepository {
         self.find_by_id(id).await
     }
 
-    pub async fn find_trashed_by_hash(&self, hash: &str) -> DbResult<Option<Uuid>> {
-        let id: Option<String> = sqlx::query_scalar(
-            "SELECT d.id FROM documents d JOIN trash t ON t.id = d.id AND t.kind = 'document'
-             WHERE d.doc_hash = ? LIMIT 1",
+    /// The most recently trashed copy, as (id, title).
+    pub async fn find_trashed_by_hash(&self, hash: &str) -> DbResult<Option<(Uuid, String)>> {
+        let row: Option<(String, String)> = sqlx::query_as(
+            "SELECT d.id, d.title FROM documents d JOIN trash t ON t.id = d.id AND t.kind = 'document'
+             WHERE d.doc_hash = ? ORDER BY t.deleted_at DESC LIMIT 1",
         )
         .bind(hash)
         .fetch_optional(&*self.pool)
         .await?;
-        id.map(|id| Uuid::parse_str(&id).map_err(|_| DatabaseError::InvalidUuid { value: id.clone() }))
-            .transpose()
+        row.map(|(id, title)| match Uuid::parse_str(&id) {
+            Ok(uuid) => Ok((uuid, title)),
+            Err(_) => Err(DatabaseError::InvalidUuid { value: id }),
+        })
+        .transpose()
     }
 
     /// Hides the document; nothing under it is touched until it is removed for good.

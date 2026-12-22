@@ -107,6 +107,17 @@ impl TrashRepository {
             delete_in_tx(&mut tx, &id).await?;
             files.extend(file);
         }
+        // A copy imported as new can sit at the path of a removed one.
+        let mut unused = Vec::new();
+        for file in files {
+            let used: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM documents WHERE file_path = ?)")
+                .bind(&file)
+                .fetch_one(&mut *tx)
+                .await?;
+            if !used {
+                unused.push(file);
+            }
+        }
         sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM trash WHERE {filter}")))
             .bind(first)
             .bind(second)
@@ -115,6 +126,6 @@ impl TrashRepository {
 
         let after: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM trash").fetch_one(&mut *tx).await?;
         tx.commit().await?;
-        Ok(Purged { items: (before - after) as u64, files })
+        Ok(Purged { items: (before - after) as u64, files: unused })
     }
 }

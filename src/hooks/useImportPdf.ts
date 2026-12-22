@@ -15,6 +15,7 @@ export function useImportPdf(): () => Promise<void> {
       if (!selected || Array.isArray(selected)) return;
 
       const outcome = await documentService.importPDF(selected, sessionId);
+      if (!outcome) return;
       if (outcome.created) toast.success(`Imported "${outcome.document.title}"`);
       else toast.info(alreadyInLibraryMessage(outcome));
 
