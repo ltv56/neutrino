@@ -4,6 +4,7 @@ use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
 
 pub const DEFAULT_MAIN_SHORTCUT: &str = "Ctrl+Alt+N";
 pub const DEFAULT_FLOATING_SHORTCUT: &str = "Ctrl+Alt+Q";
+pub const DEFAULT_CAPTURE_SHORTCUT: &str = "Ctrl+Alt+S";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ShortcutEntry {
@@ -15,6 +16,83 @@ pub struct ShortcutEntry {
 pub struct GlobalShortcutsConfig {
     pub main_window: ShortcutEntry,
     pub floating_note: ShortcutEntry,
+    // missing in files saved before 0.3: without a default the user's own keys would be lost
+    #[serde(default = "default_capture")]
+    pub capture_selection: ShortcutEntry,
+}
+
+fn default_capture() -> ShortcutEntry {
+    ShortcutEntry { accelerator: DEFAULT_CAPTURE_SHORTCUT.to_string(), enabled: true }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShortcutAction {
+    MainWindow,
+    FloatingNote,
+    CaptureSelection,
+}
+
+impl ShortcutAction {
+    const ALL: [Self; 3] = [Self::MainWindow, Self::FloatingNote, Self::CaptureSelection];
+}
+
+pub type ActiveKeys = Vec<(ShortcutAction, Shortcut)>;
+
+impl GlobalShortcutsConfig {
+    fn entry_mut(&mut self, action: ShortcutAction) -> &mut ShortcutEntry {
+        match action {
+            ShortcutAction::MainWindow => &mut self.main_window,
+            ShortcutAction::FloatingNote => &mut self.floating_note,
+            ShortcutAction::CaptureSelection => &mut self.capture_selection,
+        }
+    }
+
+    /// Registers every key that is on. Stops at the first one that cannot be used.
+    pub fn register_all(
+        &self,
+        mut register: impl FnMut(Shortcut) -> Result<(), String>,
+    ) -> Result<ActiveKeys, String> {
+        let mut config = self.clone();
+        let mut keys = ActiveKeys::new();
+        for action in ShortcutAction::ALL {
+            add_key(&mut keys, action, config.entry_mut(action), &mut register)?;
+        }
+        Ok(keys)
+    }
+
+    /// For startup: a key another app already holds is off for this run, the others still work.
+    pub fn register_available(
+        mut self,
+        mut register: impl FnMut(Shortcut) -> Result<(), String>,
+    ) -> (Self, ActiveKeys) {
+        let mut keys = ActiveKeys::new();
+        for action in ShortcutAction::ALL {
+            let entry = self.entry_mut(action);
+            if let Err(e) = add_key(&mut keys, action, entry, &mut register) {
+                log::warn!("[Shortcuts] {e}");
+                entry.enabled = false;
+            }
+        }
+        (self, keys)
+    }
+}
+
+fn add_key(
+    keys: &mut ActiveKeys,
+    action: ShortcutAction,
+    entry: &ShortcutEntry,
+    register: &mut impl FnMut(Shortcut) -> Result<(), String>,
+) -> Result<(), String> {
+    if !entry.enabled {
+        return Ok(());
+    }
+    let key = parse_shortcut(&entry.accelerator)?;
+    if keys.iter().any(|(_, used)| *used == key) {
+        return Err(format!("{} is already used by another Neutrino shortcut", entry.accelerator));
+    }
+    register(key).map_err(|e| format!("Failed to register {}: {}", entry.accelerator, e))?;
+    keys.push((action, key));
+    Ok(())
 }
 
 impl Default for GlobalShortcutsConfig {
@@ -28,6 +106,7 @@ impl Default for GlobalShortcutsConfig {
                 accelerator: DEFAULT_FLOATING_SHORTCUT.to_string(),
                 enabled: true,
             },
+            capture_selection: default_capture(),
         }
     }
 }
@@ -216,9 +295,63 @@ mod tests {
                 accelerator: "Ctrl+Alt+Q".to_string(),
                 enabled: false,
             },
+            capture_selection: ShortcutEntry {
+                accelerator: "Ctrl+Alt+C".to_string(),
+                enabled: false,
+            },
         };
         save_config(&dir, &cfg).unwrap();
         assert_eq!(load_config(&dir), cfg);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn entry(accelerator: &str, enabled: bool) -> ShortcutEntry {
+        ShortcutEntry { accelerator: accelerator.to_string(), enabled }
+    }
+
+    #[test]
+    fn a_file_from_an_older_version_keeps_the_users_keys() {
+        let dir = std::env::temp_dir().join(format!("neutrino-shortcuts-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("shortcuts.json"),
+            r#"{"main_window":{"accelerator":"Ctrl+Alt+M","enabled":true},
+                "floating_note":{"accelerator":"Ctrl+Shift+J","enabled":false}}"#,
+        )
+        .unwrap();
+        let cfg = load_config(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(cfg.main_window, entry("Ctrl+Alt+M", true));
+        assert_eq!(cfg.floating_note, entry("Ctrl+Shift+J", false));
+        assert_eq!(cfg.capture_selection, entry("Ctrl+Alt+S", true));
+    }
+
+    #[test]
+    fn a_key_held_by_another_app_leaves_the_others_working() {
+        let taken = parse_shortcut("Ctrl+Alt+S").unwrap();
+        let hold = |key: Shortcut| if key == taken { Err("in use".to_string()) } else { Ok(()) };
+
+        let (cfg, keys) = GlobalShortcutsConfig::default().register_available(hold);
+        let actions: Vec<_> = keys.iter().map(|(action, _)| *action).collect();
+        assert_eq!(actions, [ShortcutAction::MainWindow, ShortcutAction::FloatingNote]);
+        assert!(!cfg.capture_selection.enabled, "Settings must not show it as on");
+
+        // turning it on in Settings says why it cannot be used
+        let error = GlobalShortcutsConfig::default().register_all(hold).unwrap_err();
+        assert!(error.contains("Ctrl+Alt+S") && error.contains("in use"), "{error}");
+        // and changing another key is still possible
+        assert_eq!(cfg.register_all(hold).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_key_the_user_already_chose_wins_over_the_new_default() {
+        let cfg = GlobalShortcutsConfig {
+            floating_note: entry("Ctrl+Alt+S", true),
+            ..Default::default()
+        };
+        assert!(cfg.register_all(|_| Ok(())).is_err());
+        let (cfg, keys) = cfg.register_available(|_| Ok(()));
+        assert!(cfg.floating_note.enabled && !cfg.capture_selection.enabled);
+        assert_eq!(keys.len(), 2);
     }
 }

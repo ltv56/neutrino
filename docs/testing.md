@@ -61,6 +61,20 @@ Off by default. The setting is `capture.json` in the app data dir.
 4. Restart with each state: the switch and the listener keep it.
 5. Put invalid JSON in `capture.json` and restart: the switch is off.
 
+## Save selected text (by hand)
+
+`Ctrl+Alt+S` in any app saves the selected text as a note in the `Captures` folder of the open session (`Quick Notes` without one). Change or turn it off in Settings > Shortcuts (`shortcuts.json`).
+
+```bash
+cd src-tauri && cargo test selection -- --ignored --test-threads=1   # clipboard tests, on a private clipboard
+```
+
+1. Select text in a browser, a PDF in the browser, Word or a terminal and press the shortcut: the note holds the text as a quote with its line breaks, then the window title and the app. The other app keeps the focus.
+2. Copy a picture or a file first, then save a selection: pasting still gives the picture or the file.
+3. In a terminal running `ping` with nothing selected: the shortcut saves nothing and `ping` goes on.
+4. The log says `[Capture] Not saved` with the reason for: nothing selected (also VS Code, which copies the whole line), a password field, Neutrino itself in front, a window running as administrator.
+5. Save with the main window hidden in the tray: the note is there when it is shown again.
+
 ## Find in a PDF (by hand)
 
 - `Ctrl+F` in a PDF opens the bar; `Enter` / `Shift+Enter` move through the matches and wrap, `Esc` closes it and stays on the page. `Alt+Left` returns to where the search began.

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { sessionService } from '@/services';
 import type { ResearchSession } from '@/types';
 
 const CURRENT_SESSION_KEY = 'neutrino_current_session_id';
@@ -48,6 +49,14 @@ export const useCurrentSession = (sessions: ResearchSession[], loading: boolean 
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessions, loading]);
+
+  const currentId = currentSession?.id ?? null;
+  useEffect(() => {
+    if (loading) return;
+    sessionService.setCurrent(currentId).catch((err) => {
+      console.error('Failed to report the current session:', err);
+    });
+  }, [currentId, loading]);
 
   const selectSession = (sessionOrId: ResearchSession | string | null) => {
     if (sessionOrId === null) {

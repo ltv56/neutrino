@@ -189,6 +189,32 @@ impl SessionRepository {
         Ok(moved)
     }
 
+    /// Id of the "Quick Notes" session, created if missing.
+    pub(super) async fn quick_notes_in_tx(
+        tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    ) -> DbResult<String> {
+        // One statement, so two callers can't both create the session.
+        let now = Utc::now().to_rfc3339();
+        sqlx::query(
+            "INSERT INTO research_sessions (id, title, goal, phase, created_at, updated_at)
+             SELECT ?1, ?2, ?3, 'exploration', ?4, ?4
+             WHERE NOT EXISTS (SELECT 1 FROM research_sessions WHERE title = ?2)",
+        )
+        .bind(Uuid::new_v4().to_string())
+        .bind(QUICK_NOTES_TITLE)
+        .bind(QUICK_NOTES_GOAL)
+        .bind(&now)
+        .execute(&mut **tx)
+        .await?;
+
+        Ok(sqlx::query_scalar(
+            "SELECT id FROM research_sessions WHERE title = ? ORDER BY created_at LIMIT 1",
+        )
+        .bind(QUICK_NOTES_TITLE)
+        .fetch_one(&mut **tx)
+        .await?)
+    }
+
     pub(super) async fn adopt_orphan_notes_in_tx(
         tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     ) -> DbResult<u64> {
@@ -209,26 +235,7 @@ impl SessionRepository {
             return Ok(0);
         }
 
-        // One statement, so two callers can't both create the session.
-        let now = Utc::now().to_rfc3339();
-        sqlx::query(
-            "INSERT INTO research_sessions (id, title, goal, phase, created_at, updated_at)
-             SELECT ?1, ?2, ?3, 'exploration', ?4, ?4
-             WHERE NOT EXISTS (SELECT 1 FROM research_sessions WHERE title = ?2)",
-        )
-        .bind(Uuid::new_v4().to_string())
-        .bind(QUICK_NOTES_TITLE)
-        .bind(QUICK_NOTES_GOAL)
-        .bind(&now)
-        .execute(&mut **tx)
-        .await?;
-
-        let quick_id: String = sqlx::query_scalar(
-            "SELECT id FROM research_sessions WHERE title = ? ORDER BY created_at LIMIT 1",
-        )
-        .bind(QUICK_NOTES_TITLE)
-        .fetch_one(&mut **tx)
-        .await?;
+        let quick_id = Self::quick_notes_in_tx(tx).await?;
 
         let folder_names: Vec<String> =
             sqlx::query_scalar("SELECT name FROM folders WHERE session_id = ?")

@@ -33,7 +33,7 @@ SQLite file in the app data dir, WAL mode. Migrations in `src-tauri/migrations/`
 - **Clipboard capture**: a Win32 listener (`clipboard-master`) emits the `clipboard-changed` event with text, detected content type and the foreground window. Off by default (`capture.json`, Settings > Reader & Editor); nothing reads the clipboard until it is turned on. Start/stop lifecycle is `core::listener_state`.
 - **Window context**: `context_detection` reads the foreground window and process name; `context_monitor` emits `context-changed`.
 - **AI**: `commands/ai.rs` calls Gemini with a shared client, 60 s timeout and model fallback (a rejected key stops at once, a 429 tries the next model).
-- **Shell**: system tray, hide-on-close, global shortcuts (Ctrl+Alt+N main, Ctrl+Shift+F floating note), single instance, a second `floating-note` window.
+- **Shell**: system tray, hide-on-close, global shortcuts (Ctrl+Alt+N main, Ctrl+Alt+Q floating note, Ctrl+Alt+S save selected text), single instance, a second `floating-note` window.
 
 ## Checks
 

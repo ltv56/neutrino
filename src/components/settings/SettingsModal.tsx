@@ -17,6 +17,7 @@ type SettingsCategory = 'appearance' | 'workspace' | 'shortcuts' | 'data';
 const DEFAULT_SHORTCUTS: GlobalShortcutsConfig = {
   main_window: { accelerator: 'Ctrl+Alt+N', enabled: true },
   floating_note: { accelerator: 'Ctrl+Alt+Q', enabled: true },
+  capture_selection: { accelerator: 'Ctrl+Alt+S', enabled: true },
 };
 
 function formatRecordedShortcut(e: KeyboardEvent): string | null {
@@ -64,7 +65,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
   });
   const { showToolbar, toggleToolbar } = useToolbarPreference();
   const [shortcuts, setShortcuts] = useState<GlobalShortcutsConfig>(DEFAULT_SHORTCUTS);
-  const [recordingKey, setRecordingKey] = useState<'main_window' | 'floating_note' | null>(null);
+  const [recordingKey, setRecordingKey] = useState<keyof GlobalShortcutsConfig | null>(null);
   const [shortcutError, setShortcutError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -287,6 +288,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                       title: 'Quick capture floating note',
                       description: 'Open or close the floating note window from any app.',
                       fallback: DEFAULT_SHORTCUTS.floating_note.accelerator,
+                    },
+                    {
+                      key: 'capture_selection' as const,
+                      title: 'Save selected text',
+                      description: 'Save the text selected in any app to the open session.',
+                      fallback: DEFAULT_SHORTCUTS.capture_selection.accelerator,
                     },
                   ] as const
                 ).map((item) => {

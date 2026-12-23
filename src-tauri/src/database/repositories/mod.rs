@@ -2,6 +2,7 @@ mod session;
 mod document;
 mod note;
 mod note_trash;
+mod note_capture;
 mod highlight_trash;
 mod trash;
 mod reading_event;

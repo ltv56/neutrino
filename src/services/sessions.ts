@@ -12,6 +12,11 @@ export const sessionService = {
     return await invoke('get_research_sessions');
   },
 
+  /** Text saved from other apps goes to this session. */
+  async setCurrent(sessionId: string | null): Promise<void> {
+    await invoke('set_current_session', { sessionId });
+  },
+
   async delete(sessionId: string): Promise<void> {
     return await invoke('delete_research_session', { sessionId });
   },

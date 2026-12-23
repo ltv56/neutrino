@@ -8,3 +8,4 @@ pub mod data_dir;
 pub mod highlight_meta;
 pub mod identifiers;
 pub mod file_name;
+pub mod capture;

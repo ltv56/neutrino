@@ -112,8 +112,40 @@ struct ClipboardChangeHandler {
     last_content: Arc<Mutex<Option<String>>>,
 }
 
+/// The clipboard changes Neutrino makes itself while it copies a selection.
 #[cfg(target_os = "windows")]
-fn is_sensitive_clipboard() -> bool {
+pub(super) mod own_changes {
+    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+    use windows::Win32::System::DataExchange::GetClipboardSequenceNumber;
+
+    static ACTIVE: AtomicBool = AtomicBool::new(false);
+    static LAST: AtomicU32 = AtomicU32::new(0);
+
+    pub struct Guard;
+
+    impl Guard {
+        pub fn new() -> Self {
+            ACTIVE.store(true, Ordering::SeqCst);
+            Self
+        }
+    }
+
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            // the listener hears about the last change only after this
+            LAST.store(unsafe { GetClipboardSequenceNumber() }, Ordering::SeqCst);
+            ACTIVE.store(false, Ordering::SeqCst);
+        }
+    }
+
+    pub fn made_the_latest() -> bool {
+        ACTIVE.load(Ordering::SeqCst)
+            || LAST.load(Ordering::SeqCst) == unsafe { GetClipboardSequenceNumber() }
+    }
+}
+
+#[cfg(target_os = "windows")]
+pub(super) fn is_sensitive_clipboard() -> bool {
     use windows::core::PCWSTR;
     use windows::Win32::System::DataExchange::{IsClipboardFormatAvailable, RegisterClipboardFormatW};
 
@@ -138,6 +170,10 @@ fn is_sensitive_clipboard() -> bool {
 #[cfg(target_os = "windows")]
 impl ClipboardHandler for ClipboardChangeHandler {
     fn on_clipboard_change(&mut self) -> CallbackResult {
+        if own_changes::made_the_latest() {
+            return CallbackResult::Next;
+        }
+
         // Read clipboard in separate thread to prevent blocking
         let app = self.app.clone();
         let last_content = Arc::clone(&self.last_content);
