@@ -153,6 +153,9 @@ const Layout: React.FC = () => {
         window.dispatchEvent(new Event('session:documents-changed'));
         void refetchSessionsRef.current();
       }),
+      listen<{ noteId: string; title: string; content: string }>('capture-rewritten', (event) => {
+        window.dispatchEvent(new CustomEvent('note-updated', { detail: event.payload }));
+      }),
       listen<{ noteId: string }>('capture-undone', (event) => {
         window.dispatchEvent(new CustomEvent('note-deleted', { detail: { noteId: event.payload.noteId } }));
       }),

@@ -6,8 +6,9 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use uuid::Uuid;
 
-use crate::core::capture::{clean_text, note_content, note_title, Source};
-use crate::core::overlay::Rect;
+use crate::core::capture::{clean_text, note_content, note_title, with_thought, Source};
+use crate::core::overlay::{Rect, Side};
+use crate::database::repositories::SavedCapture;
 use crate::database::Database;
 use crate::services::overlay;
 use crate::services::selection::{self, Selection, Unread};
@@ -21,13 +22,23 @@ static CAPTURING: AtomicBool = AtomicBool::new(false);
 static CARD_STATE: Mutex<CardState> = Mutex::new(CardState::EMPTY);
 /// A passage that could not be saved, kept for the card's Try again and Copy text.
 static UNSAVED: Mutex<Option<Passage>> = Mutex::new(None);
+/// The window that had the keyboard before the card took it.
+static CAME_FROM: AtomicIsize = AtomicIsize::new(0);
 /// The window the card was opened over, 0 once the user has left it.
 static OVER: AtomicIsize = AtomicIsize::new(0);
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Notice {
-    Saved { note_id: Uuid, session: String, words: usize },
+    Saved {
+        note_id: Uuid,
+        session_id: String,
+        session: String,
+        words: usize,
+        thought: String,
+        /// The shortcut was pressed again: open the card and let the user type.
+        open: bool,
+    },
     Info { message: String },
     Failed,
 }
@@ -41,19 +52,34 @@ struct Passage {
 struct CardState {
     /// What the card points at. Kept when the card hides: a new notice can arrive at that moment.
     anchor: Rect,
+    /// Where the card already is, so it does not jump when it grows.
+    side: Option<Side>,
     notice: Option<Notice>,
     /// The passage of a `Saved` notice, until the card hides or the note is removed.
     saved: Option<Passage>,
 }
 
 impl CardState {
-    const EMPTY: Self = Self { anchor: Rect { left: 0, top: 0, right: 0, bottom: 0 }, notice: None, saved: None };
+    const EMPTY: Self =
+        Self { anchor: Rect { left: 0, top: 0, right: 0, bottom: 0 }, side: None, notice: None, saved: None };
 
     /// Pressing the shortcut again while the card is there must not save the same text twice.
     fn already_saved(&self, passage: &Passage) -> Option<Notice> {
         // the window title can change in between: "(1) Chat"
         let is_same = |saved: &Passage| saved.text == passage.text && saved.source.app == passage.source.app;
-        self.notice.clone().filter(|_| self.saved.as_ref().is_some_and(is_same))
+        let mut notice = self.notice.clone().filter(|_| self.saved.as_ref().is_some_and(is_same))?;
+        if let Notice::Saved { open, .. } = &mut notice {
+            *open = true;
+        }
+        Some(notice)
+    }
+
+    /// The passage and the thought last written under it, while the card is still about that note.
+    fn written(&self, id: Uuid) -> Option<(&Passage, &str)> {
+        match (&self.saved, &self.notice) {
+            (Some(passage), Some(Notice::Saved { note_id, thought, .. })) if *note_id == id => Some((passage, thought)),
+            _ => None,
+        }
     }
 }
 
@@ -71,6 +97,10 @@ pub fn set_current_session(window: tauri::WebviewWindow, session_id: Option<Stri
 
 /// Saves the text selected in the app in front. Returns at once: the other app may answer slowly.
 pub fn capture_selection(app: &AppHandle) {
+    // the user is typing a thought
+    if app.get_webview_window(CARD).is_some_and(|card| overlay::has_focus(&card)) {
+        return;
+    }
     if CAPTURING.swap(true, Ordering::SeqCst) {
         return;
     }
@@ -101,7 +131,7 @@ fn close_if_left(app: &AppHandle) {
     let over = OVER.load(Ordering::SeqCst);
     let Some(card) = app.get_webview_window(CARD).filter(|_| over != 0) else { return };
     if overlay::left(&card, over) && OVER.swap(0, Ordering::SeqCst) != 0 {
-        // the page closes it: it stays when the passage is not saved yet
+        // the page closes it: a thought can still be waiting there
         let _ = app.emit_to(CARD, "capture-left", ());
     }
 }
@@ -124,7 +154,7 @@ fn passage(selection: Selection) -> Result<Passage, Unread> {
 async fn save(app: &AppHandle, passage: Passage) -> Notice {
     let session = *CURRENT_SESSION.lock().unwrap();
     let title = note_title(&passage.text);
-    let content = note_content(&passage.text, &passage.source);
+    let content = note_content(&passage.text, &passage.source, "");
     let saved = match app.state::<Database>().notes().save_capture(session, &title, &content).await {
         Ok(saved) => saved,
         Err(e) => {
@@ -134,15 +164,14 @@ async fn save(app: &AppHandle, passage: Passage) -> Notice {
         }
     };
     log::info!("[Capture] Saved the selected text");
-    // same event as the floating note: the main window reloads its lists
-    let _ = app.emit(
-        "floating-note-saved",
-        serde_json::json!({ "noteId": saved.note_id, "sessionId": saved.session_id }),
-    );
+    reload_lists(app, &saved);
     let notice = Notice::Saved {
         note_id: saved.note_id,
+        session_id: saved.session_id,
         session: saved.session_title,
         words: passage.text.split_whitespace().count(),
+        thought: String::new(),
+        open: false,
     };
     let mut card = CARD_STATE.lock().unwrap();
     card.notice = Some(notice.clone());
@@ -150,10 +179,19 @@ async fn save(app: &AppHandle, passage: Passage) -> Notice {
     notice
 }
 
+/// Same event as the floating note: the main window reloads its lists.
+fn reload_lists(app: &AppHandle, saved: &SavedCapture) {
+    let _ = app.emit(
+        "floating-note-saved",
+        serde_json::json!({ "noteId": saved.note_id, "sessionId": saved.session_id }),
+    );
+}
+
 fn show_card(app: &AppHandle, notice: Notice, anchor: Rect) {
     {
         let mut card = CARD_STATE.lock().unwrap();
         card.anchor = anchor;
+        card.side = None;
         if !matches!(notice, Notice::Saved { .. }) {
             card.saved = None;
         }
@@ -199,14 +237,41 @@ pub fn get_capture_notice() -> Option<Notice> {
 #[tauri::command]
 pub fn place_capture_card(app: AppHandle, width: f64, height: f64) -> Result<(), String> {
     let Some(card) = app.get_webview_window(CARD) else { return Ok(()) };
-    let anchor = CARD_STATE.lock().unwrap().anchor;
-    overlay::show(&card, anchor, (width.clamp(1.0, 800.0), height.clamp(1.0, 600.0))).map_err(|e| e.to_string())
+    let (anchor, side) = {
+        let state = CARD_STATE.lock().unwrap();
+        (state.anchor, state.side)
+    };
+    let size = (width.clamp(1.0, 800.0), height.clamp(1.0, 600.0));
+    let side = overlay::show(&card, anchor, side, size).map_err(|e| e.to_string())?;
+    let mut state = CARD_STATE.lock().unwrap();
+    // a new passage can have arrived meanwhile
+    if state.anchor == anchor {
+        state.side = Some(side);
+    }
+    Ok(())
+}
+
+/// The card never takes the focus on its own, only when the user wants to type in it.
+#[tauri::command]
+pub fn focus_capture_card(app: AppHandle) -> Result<bool, String> {
+    let Some(card) = app.get_webview_window(CARD) else { return Ok(false) };
+    if let Some(window) = overlay::take_focus(&card).map_err(|e| e.to_string())? {
+        CAME_FROM.store(window, Ordering::SeqCst);
+    }
+    Ok(overlay::has_focus(&card))
+}
+
+fn give_focus_back(app: &AppHandle) {
+    if let Some(card) = app.get_webview_window(CARD) {
+        overlay::give_focus_back(&card, CAME_FROM.load(Ordering::SeqCst));
+    }
 }
 
 #[tauri::command]
 pub fn hide_capture_card(app: AppHandle) -> Result<(), String> {
     forget_notice();
     let Some(card) = app.get_webview_window(CARD) else { return Ok(()) };
+    give_focus_back(&app);
     overlay::hide(&card).map_err(|e| e.to_string())
 }
 
@@ -224,8 +289,53 @@ pub async fn undo_capture(app: AppHandle, note_id: String) -> Result<(), String>
         e.to_string()
     })?;
     forget_notice();
+    give_focus_back(&app);
     let _ = app.emit("capture-undone", serde_json::json!({ "noteId": id }));
     Ok(())
+}
+
+/// Writes the reader's thought under the passage.
+#[tauri::command]
+pub async fn set_capture_thought(app: AppHandle, note_id: String, thought: String) -> Result<(), String> {
+    let id = Uuid::parse_str(&note_id).map_err(|e| e.to_string())?;
+    let thought = thought.split_whitespace().collect::<Vec<_>>().join(" ");
+    let written = CARD_STATE.lock().unwrap().written(id).map(|(passage, before)| (passage.clone(), before.to_string()));
+    let rewrite = |content: &str| {
+        let untouched = written.as_ref().map(|(passage, before)| (passage.text.as_str(), &passage.source, before.as_str()));
+        with_thought(content, untouched, &thought)
+    };
+    let rewritten = app.state::<Database>().notes().rewrite_capture(id, rewrite).await;
+    let (title, content) = rewritten.map_err(|e| e.to_string()).and_then(|note| note.ok_or("The note is gone".into())).inspect_err(|e| {
+        log::error!("[Capture] Thought not saved: {e}");
+    })?;
+    if let Some(Notice::Saved { note_id, thought: shown, .. }) = &mut CARD_STATE.lock().unwrap().notice
+        && *note_id == id
+    {
+        *shown = thought;
+    }
+    give_focus_back(&app);
+    // the note can be open in the editor, which would write its old text back
+    let _ = app.emit("capture-rewritten", serde_json::json!({ "noteId": id, "title": title, "content": content }));
+    Ok(())
+}
+
+/// Moves the saved passage to another session and says where it is now.
+#[tauri::command]
+pub async fn move_capture(app: AppHandle, note_id: String, session_id: String) -> Result<String, String> {
+    let id = Uuid::parse_str(&note_id).map_err(|e| e.to_string())?;
+    let session = Uuid::parse_str(&session_id).map_err(|e| e.to_string())?;
+    let moved = app.state::<Database>().notes().move_capture(id, session).await;
+    let moved = moved.map_err(|e| e.to_string()).and_then(|note| note.ok_or("The note or the session is gone".into())).inspect_err(|e| {
+        log::error!("[Capture] Not moved: {e}");
+    })?;
+    if let Some(Notice::Saved { note_id, session_id, session, .. }) = &mut CARD_STATE.lock().unwrap().notice
+        && *note_id == id
+    {
+        session_id.clone_from(&moved.session_id);
+        session.clone_from(&moved.session_title);
+    }
+    reload_lists(&app, &moved);
+    Ok(moved.session_title)
 }
 
 #[tauri::command]
@@ -254,9 +364,19 @@ mod tests {
 
     #[test]
     fn the_same_text_is_saved_once_while_its_card_is_there() {
-        let notice = Notice::Saved { note_id: Uuid::new_v4(), session: "Thesis".into(), words: 2 };
+        let id = Uuid::new_v4();
+        let notice = Notice::Saved {
+            note_id: id,
+            session_id: "s".into(),
+            session: "Thesis".into(),
+            words: 2,
+            thought: "Why?".into(),
+            open: false,
+        };
         let shown = CardState { notice: Some(notice), saved: Some(passage("one two")), ..CardState::EMPTY };
-        assert!(shown.already_saved(&passage("one two")).is_some());
+        assert!(matches!(shown.already_saved(&passage("one two")), Some(Notice::Saved { open: true, .. })));
+        assert!(shown.written(id).is_some_and(|(saved, thought)| saved.text == "one two" && thought == "Why?"));
+        assert!(shown.written(Uuid::new_v4()).is_none());
         let renamed = Passage { source: Source::new("chrome.exe", "(1) Paper - Google Chrome"), ..passage("one two") };
         assert!(shown.already_saved(&renamed).is_some());
         assert!(shown.already_saved(&passage("three")).is_none());

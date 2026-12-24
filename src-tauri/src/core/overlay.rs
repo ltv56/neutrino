@@ -34,13 +34,27 @@ impl Rect {
     }
 }
 
-/// Top left corner of the card. It goes above `anchor`, since the text below is read next.
-pub fn card_origin(anchor: Rect, (width, height): (i32, i32), screen: Rect, gap: i32) -> (i32, i32) {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    Above,
+    Below,
+}
+
+/// The card goes above `anchor`, since the text below is read next, or below when there is no room.
+pub fn card_side(anchor: Rect, height: i32, screen: Rect, gap: i32) -> Side {
+    let fits_above = anchor.top - gap - height >= screen.top + gap;
+    let fits_below = anchor.bottom + gap + height <= screen.bottom - gap;
+    if !fits_above && fits_below { Side::Below } else { Side::Above }
+}
+
+/// Top left corner of the card. A card that grows keeps its side, or it would jump away from the mouse.
+pub fn card_origin(anchor: Rect, side: Side, (width, height): (i32, i32), screen: Rect, gap: i32) -> (i32, i32) {
     let (highest, lowest) = (screen.top + gap, screen.bottom - gap - height);
     let (first, last) = (screen.left + gap, screen.right - gap - width);
-    let above = anchor.top - gap - height;
-    let below = anchor.bottom + gap;
-    let y = if above < highest && below <= lowest { below } else { above };
+    let y = match side {
+        Side::Above => anchor.top - gap - height,
+        Side::Below => anchor.bottom + gap,
+    };
     (anchor.left.min(last).max(first), y.min(lowest).max(highest))
 }
 
@@ -61,12 +75,31 @@ mod tests {
         Rect { left, top, right, bottom }
     }
 
+    fn origin(anchor: Rect, size: (i32, i32), screen: Rect) -> (i32, i32) {
+        card_origin(anchor, card_side(anchor, size.1, screen, 8), size, screen, 8)
+    }
+
+    #[test]
+    fn a_growing_card_stays_on_its_side() {
+        const OPEN: (i32, i32) = (300, 118);
+        // room for one line above, not for the open card
+        let near_the_top = rect(300, 60, 900, 90);
+        let side = card_side(near_the_top, CARD.1, SCREEN, 8);
+        assert_eq!((side, card_origin(near_the_top, side, CARD, SCREEN, 8)), (Side::Above, (300, 18)));
+        assert_eq!(card_origin(near_the_top, side, OPEN, SCREEN, 8), (300, 8));
+        // opened at once it can still choose
+        assert_eq!(origin(near_the_top, OPEN, SCREEN), (300, 98));
+        // its lower edge stays at the text
+        let middle = rect(300, 400, 900, 480);
+        assert_eq!(card_origin(middle, Side::Above, OPEN, SCREEN, 8).1 + OPEN.1, card_origin(middle, Side::Above, CARD, SCREEN, 8).1 + CARD.1);
+    }
+
     #[test]
     fn sits_above_the_text_or_below_when_there_is_no_room() {
-        assert_eq!(card_origin(rect(300, 400, 900, 480), CARD, SCREEN, 8), (300, 358));
-        assert_eq!(card_origin(rect(300, 20, 900, 90), CARD, SCREEN, 8), (300, 98));
+        assert_eq!(origin(rect(300, 400, 900, 480), CARD, SCREEN), (300, 358));
+        assert_eq!(origin(rect(300, 20, 900, 90), CARD, SCREEN), (300, 98));
         // the mouse: a rectangle without size
-        assert_eq!(card_origin(rect(500, 500, 500, 500), CARD, SCREEN, 8), (500, 458));
+        assert_eq!(origin(rect(500, 500, 500, 500), CARD, SCREEN), (500, 458));
     }
 
     #[test]
@@ -80,12 +113,12 @@ mod tests {
             (rect(-1000, -700, -10, -650), rect(-1280, -720, 0, 0)),
             (rect(-1279, -719, -1270, -715), rect(-1280, -720, 0, 0)),
         ] {
-            let (x, y) = card_origin(anchor, CARD, screen, 8);
+            let (x, y) = origin(anchor, CARD, screen);
             assert!(x >= screen.left && x + CARD.0 <= screen.right, "{anchor:?} gave x {x}");
             assert!(y >= screen.top && y + CARD.1 <= screen.bottom, "{anchor:?} gave y {y}");
         }
         // a card wider than the screen keeps its start in view
-        assert_eq!(card_origin(rect(5, 500, 9, 520), (3000, 34), SCREEN, 8).0, 8);
+        assert_eq!(origin(rect(5, 500, 9, 520), (3000, 34), SCREEN).0, 8);
     }
 
     #[test]

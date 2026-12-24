@@ -83,6 +83,9 @@ cd src-tauri && cargo test selection -- --ignored --test-threads=1   # clipboard
 12. Double-click Undo and Try again: nothing under the card gets the second click, and a retried note stays.
 13. In a terminal with nothing selected, keep Ctrl+Alt down and go to another window: nothing is copied or saved.
 14. The card stays on the screen and off the selection: at the edges, maximized, in full screen, on a second monitor with another scale. No dark line at its right edge.
+15. Press Add thought, or the shortcut again on the same text: the card opens. Type a thought, then Enter or Save: the app being read has the keyboard again and the thought is between the quote and the source. Esc drops what was typed; X, clicking away and going to another window keep it.
+16. Click the name of the session on the card and pick another one with the mouse, and with Tab, Enter, arrows, Enter: the note moves to the Captures folder there, and an empty folder made for it is gone. Undo still removes the note.
+17. Add a thought while the note is open in the editor: it appears there, and typing on does not remove it.
 
 ## Find in a PDF (by hand)
 

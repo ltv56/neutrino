@@ -2,7 +2,7 @@
 
 use tauri::{AppHandle, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
-use crate::core::overlay::{card_origin, is_elsewhere, Rect};
+use crate::core::overlay::{card_origin, card_side, is_elsewhere, Rect, Side};
 
 const GAP: f64 = 8.0;
 
@@ -23,8 +23,9 @@ pub fn create(app: &AppHandle, label: &str, page: &str, title: &str) -> tauri::R
         .build()
 }
 
-/// Shows the window next to `anchor`. `size` is in CSS pixels.
-pub fn show(window: &WebviewWindow, anchor: Rect, size: (f64, f64)) -> tauri::Result<()> {
+/// Shows the window next to `anchor`, on `side` when that is already chosen. Gives back the side it took.
+/// `size` is in CSS pixels.
+pub fn show(window: &WebviewWindow, anchor: Rect, side: Option<Side>, size: (f64, f64)) -> tauri::Result<Side> {
     let (x, y) = anchor.center();
     let monitor = match window.monitor_from_point(x.into(), y.into())? {
         Some(monitor) => monitor,
@@ -46,12 +47,15 @@ pub fn show(window: &WebviewWindow, anchor: Rect, size: (f64, f64)) -> tauri::Re
 
     let scale = monitor.scale_factor();
     let size = ((size.0 * scale).ceil() as i32, (size.1 * scale).ceil() as i32);
-    let (x, y) = card_origin(anchor, size, screen, (GAP * scale) as i32);
+    let gap = (GAP * scale) as i32;
+    let side = side.unwrap_or_else(|| card_side(anchor, size.1, screen, gap));
+    let (x, y) = card_origin(anchor, side, size, screen, gap);
     platform::place(
         window,
         (x - (inner_at.x - outer_at.x), y - (inner_at.y - outer_at.y)),
         Some((size.0 + (outer.width - inner.width) as i32, size.1 + (outer.height - inner.height) as i32)),
-    )
+    )?;
+    Ok(side)
 }
 
 /// The user went from the window `over` to another one, not to the card.
@@ -59,7 +63,7 @@ pub fn left(card: &WebviewWindow, over: isize) -> bool {
     is_elsewhere(front(), over, platform::handle(card))
 }
 
-pub use platform::{front, hide, on_front_change};
+pub use platform::{front, give_focus_back, has_focus, hide, on_front_change, take_focus};
 
 /// Tauri's own show() activates the window, so this talks to Windows directly.
 #[cfg(target_os = "windows")]
@@ -69,9 +73,10 @@ mod platform {
     use tauri::{AppHandle, WebviewWindow};
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_MOUSE};
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, SetWindowPos, ShowWindow, EVENT_SYSTEM_FOREGROUND, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOSIZE,
-        SWP_SHOWWINDOW, SW_HIDE, WINEVENT_OUTOFCONTEXT,
+        GetForegroundWindow, SetForegroundWindow, SetWindowPos, ShowWindow, EVENT_SYSTEM_FOREGROUND, HWND_TOPMOST,
+        SWP_NOACTIVATE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_HIDE, WINEVENT_OUTOFCONTEXT,
     };
 
     static FRONT_CHANGED: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
@@ -116,6 +121,35 @@ mod platform {
     pub fn handle(window: &WebviewWindow) -> isize {
         window.hwnd().map_or(0, |hwnd| hwnd.0 as isize)
     }
+
+    pub fn has_focus(window: &WebviewWindow) -> bool {
+        front() != 0 && front() == handle(window)
+    }
+
+    /// Lets the user type in the window. Gives back the window to return to, or None when it had the focus already.
+    pub fn take_focus(window: &WebviewWindow) -> tauri::Result<Option<isize>> {
+        if has_focus(window) {
+            return Ok(None);
+        }
+        let before = front();
+        // only the app that got the last input may take the focus, so give it one that does nothing
+        // (from PowerToys FancyZones)
+        let nothing = INPUT { r#type: INPUT_MOUSE, ..Default::default() };
+        unsafe {
+            SendInput(&[nothing], size_of::<INPUT>() as i32);
+            if !SetForegroundWindow(window.hwnd()?).as_bool() {
+                log::warn!("[Overlay] Windows did not let the card take the focus");
+            }
+        }
+        Ok(Some(before))
+    }
+
+    /// Does nothing when the user already went somewhere else.
+    pub fn give_focus_back(window: &WebviewWindow, to: isize) {
+        if has_focus(window) {
+            let _ = unsafe { SetForegroundWindow(HWND(to as *mut _)) };
+        }
+    }
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -146,4 +180,14 @@ mod platform {
     pub fn handle(_: &WebviewWindow) -> isize {
         0
     }
+
+    pub fn has_focus(window: &WebviewWindow) -> bool {
+        window.is_focused().unwrap_or(false)
+    }
+
+    pub fn take_focus(window: &WebviewWindow) -> tauri::Result<Option<isize>> {
+        window.set_focus().map(|_| None)
+    }
+
+    pub fn give_focus_back(_: &WebviewWindow, _: isize) {}
 }

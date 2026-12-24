@@ -112,17 +112,26 @@ pub fn note_title(text: &str) -> String {
     shorten(&first.replace(['[', ']', '|'], ""), TITLE_CHARS)
 }
 
-/// The passage as a quote, with its source under it.
-pub fn note_content(text: &str, source: &Source) -> String {
+/// What the note says once `thought` is written. `untouched` is what it said when the card wrote it last:
+/// a note edited since then keeps its text and gets the thought at the end.
+pub fn with_thought(content: &str, untouched: Option<(&str, &Source, &str)>, thought: &str) -> String {
+    if let Some((text, source, before)) = untouched
+        && content == note_content(text, source, before)
+    {
+        return note_content(text, source, thought);
+    }
+    if thought.is_empty() { content.to_string() } else { format!("{}\n\n{thought}", content.trim_end()) }
+}
+
+/// The passage as a quote, the reader's thought about it, and the source.
+pub fn note_content(text: &str, source: &Source, thought: &str) -> String {
     let quote = text
         .lines()
         .map(|line| if line.is_empty() { ">".to_string() } else { format!("> {line}") })
         .collect::<Vec<_>>()
         .join("\n");
-    match source.line() {
-        line if line.is_empty() => quote,
-        line => format!("{quote}\n\n{line}"),
-    }
+    let source = source.line();
+    [quote.as_str(), thought, &source].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("\n\n")
 }
 
 /// One line of at most `max` characters, cut between words when it can be.
@@ -188,6 +197,28 @@ mod tests {
         let table = [piece(0, 0, 10), piece(100, 0, 80), piece(300, 2, 60), piece(0, 40, 10), piece(100, 40, 90), piece(300, 42, 70)];
         assert!(splits_rows("7\nGroups\nShown\n8\nMessages\nPartly", &table));
         assert!(!splits_rows("7\tGroups\tShown\n8\tMessages\tPartly", &table));
+    }
+
+    #[test]
+    fn a_thought_goes_between_the_quote_and_the_source() {
+        let source = Source { app: "Chrome".into(), title: "Paper".into() };
+        let saved = note_content("One.", &source, "");
+        let first = with_thought(&saved, Some(("One.", &source, "")), "Compare with sparse attention");
+        assert_eq!(first, "> One.\n\nCompare with sparse attention\n\nPaper · Chrome");
+        // written again from the same card: replaced, not added
+        let second = with_thought(&first, Some(("One.", &source, "Compare with sparse attention")), "Check the cost");
+        assert_eq!(second, "> One.\n\nCheck the cost\n\nPaper · Chrome");
+        assert_eq!(with_thought(&second, Some(("One.", &source, "Check the cost")), ""), saved);
+    }
+
+    #[test]
+    fn a_thought_never_replaces_what_was_typed_in_the_editor() {
+        let source = Source { app: "Chrome".into(), title: "Paper".into() };
+        let edited = "> One.\n\nPaper · Chrome\n\nmy own words\n";
+        let expected = "> One.\n\nPaper · Chrome\n\nmy own words\n\nWhy?";
+        assert_eq!(with_thought(edited, Some(("One.", &source, "")), "Why?"), expected);
+        assert_eq!(with_thought(edited, None, "Why?"), expected);
+        assert_eq!(with_thought(edited, None, ""), edited);
     }
 
     #[test]
@@ -279,10 +310,11 @@ mod tests {
     fn content_is_a_quote_with_its_source() {
         let source = Source { app: "Chrome".into(), title: "How attention works".into() };
         assert_eq!(
-            note_content("One.\n\nTwo.", &source),
+            note_content("One.\n\nTwo.", &source, ""),
             "> One.\n>\n> Two.\n\nHow attention works · Chrome"
         );
         let unknown = Source { app: String::new(), title: String::new() };
-        assert_eq!(note_content("One.", &unknown), "> One.");
+        assert_eq!(note_content("One.", &unknown, ""), "> One.");
+        assert_eq!(note_content("One.", &unknown, "Why?"), "> One.\n\nWhy?");
     }
 }

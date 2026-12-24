@@ -1,8 +1,19 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
+export interface SavedCapture {
+  kind: 'saved';
+  noteId: string;
+  sessionId: string;
+  session: string;
+  words: number;
+  thought: string;
+  /** The shortcut was pressed again: open the card and let the user type. */
+  open: boolean;
+}
+
 export type CaptureNotice =
-  | { kind: 'saved'; noteId: string; session: string; words: number }
+  | SavedCapture
   | { kind: 'info'; message: string }
   | { kind: 'failed' };
 
@@ -27,6 +38,24 @@ export const captureCardService = {
 
   async hide(): Promise<void> {
     await invoke('hide_capture_card');
+  },
+
+  /** Takes the keyboard from the app being read, until the thought is saved or the card hides. False when refused. */
+  async focus(): Promise<boolean> {
+    return await invoke('focus_capture_card');
+  },
+
+  async setThought(noteId: string, thought: string): Promise<void> {
+    await invoke('set_capture_thought', { noteId, thought });
+  },
+
+  async sessions(): Promise<{ id: string; title: string }[]> {
+    return await invoke('get_research_sessions');
+  },
+
+  /** Gives back the title of the session the passage is in now. */
+  async move(noteId: string, sessionId: string): Promise<string> {
+    return await invoke('move_capture', { noteId, sessionId });
   },
 
   async undo(noteId: string): Promise<void> {

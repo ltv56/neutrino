@@ -14,6 +14,7 @@ mod document_page;
 pub use session::SessionRepository;
 pub use document::{DocumentRepository, DocumentScope};
 pub use note::NoteRepository;
+pub use note_capture::SavedCapture;
 pub use highlight_trash::Removal;
 pub use trash::{TrashItem, TrashRepository};
 pub use reading_event::ReadingEventRepository;
