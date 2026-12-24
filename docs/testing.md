@@ -115,3 +115,8 @@ cd src-tauri && cargo test selection -- --ignored --test-threads=1   # clipboard
 - A web or mail link shows its full address after a moment and opens in the system app. Only `http`, `https` and `mailto` are followed; scripts, attachments and links to files are ignored.
 - Text can still be selected starting on a link. A link over commented text wins the click; the margin marker still opens the comment.
 - A link to a missing place shows `This link leads nowhere in this PDF`.
+
+## Contents of a PDF (by hand)
+
+- A PDF with an outline shows `Contents` at the left end of the bar under the page (an icon in a narrow pane); one without an outline shows nothing.
+- The list opens on the section being read. Arrow keys, `Home` and `End` move, `Enter` or a click goes there and closes it, `Esc` or a click elsewhere closes it. `Alt+Left` returns.
