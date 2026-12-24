@@ -108,3 +108,10 @@ cd src-tauri && cargo test selection -- --ignored --test-threads=1   # clipboard
 
 - `Ctrl`+wheel (or a touchpad pinch) over a PDF zooms around the pointer, 50% to 300%. The page is blurred while the wheel moves and sharp right after. `Ctrl+0` goes back to Fit.
 - With the comment column open, zoom in until the comments move under the page, then back out: the column returns. Comments opened under the page close instead.
+
+## Links in a PDF (by hand)
+
+- A citation, section or figure link jumps to its place, also within one page; the place flashes once and `Alt+Left` returns to the exact spot left.
+- A web or mail link shows its full address after a moment and opens in the system app. Only `http`, `https` and `mailto` are followed; scripts, attachments and links to files are ignored.
+- Text can still be selected starting on a link. A link over commented text wins the click; the margin marker still opens the comment.
+- A link to a missing place shows `This link leads nowhere in this PDF`.

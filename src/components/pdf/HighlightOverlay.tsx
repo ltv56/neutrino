@@ -129,6 +129,7 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
     };
     // Overlapping comments: a click picks the most specific one, the next click on the same spot the wider one
     const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented) return; // a link of the PDF took it
       if ((e.target as Element).closest('[role="toolbar"],[role="menu"],[data-comment-card]')) return;
       const selection = window.getSelection();
       if (selection && !selection.isCollapsed) return;

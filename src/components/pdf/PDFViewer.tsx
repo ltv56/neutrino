@@ -23,6 +23,7 @@ import SelectionToolbar from './SelectionToolbar';
 import PageSkeleton from './PageSkeleton';
 import FindBar from './FindBar';
 import FindMarks, { type DrawnText } from './FindMarks';
+import LinkLayer from './LinkLayer';
 import { useSplitRefit } from '@/hooks/useSplitRefit';
 import { usePdfKeyboardShortcuts } from '@/hooks/usePdfKeyboardShortcuts';
 import { usePdfWheelZoom } from '@/hooks/usePdfWheelZoom';
@@ -34,9 +35,10 @@ import { formatQuoteBlock } from '@/lib/quoteToNote';
 import { setVisiblePage } from '@/lib/visiblePages';
 import { navHistory } from '@/lib/navHistory';
 import { mountView, takeWaitingView, type PdfView } from '@/lib/pdfViews';
+import { placeOnPage, resolveDestination, type PageSpot, type PdfLink } from '@/lib/pdfLinks';
 import { PaneContext } from '@/contexts/PaneContext';
 import { appendToNote } from '@/lib/clipboardInsert';
-import { highlightService, noteService, noteLinkService } from '@/services';
+import { highlightService, noteService, noteLinkService, windowService } from '@/services';
 import { useToast } from '@/contexts/ToastContext';
 import { useSessionsContext } from '@/hooks/sessions/useSessionsContext';
 import { currentTarget, findTarget, removeBlock } from '@/lib/noteTargets';
@@ -57,6 +59,9 @@ const COLUMN_EXIT: ExitOptions = { overlay: true };
 const FOCUS_ZOOM = 1.5;
 // The Links panel floats over the viewer and is as wide as a comment, so at most it covers the comments.
 const LINKS_PANEL_MAX_WIDTH = 320;
+// A link lands this far down the viewer, so what comes before it is seen too
+const LINK_TOP = 0.25;
+const LINK_MARK_HEIGHT = 14;
 
 const syncNoteLinks = (noteId: string, content: string): Promise<void> =>
   noteLinkService
@@ -119,8 +124,10 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   const drawnPageRef = useRef<pdfjsLib.PDFPageProxy | null>(null);
   const scaleForRef = useRef<(page: pdfjsLib.PDFPageProxy) => number>(() => 1);
   const pane = useContext(PaneContext);
-  // the view Back or Forward asked for: its spot is scrolled to once its page is drawn
-  const restoringRef = useRef<PdfView | null>(null);
+  // the view Back or Forward asked for, or the place a link leads to: scrolled to once its page is drawn
+  const restoringRef = useRef<PdfView | PageSpot | null>(null);
+  const linkClickRef = useRef(0);
+  const [linkTarget, setLinkTarget] = useState<(PageSpot & { click: number }) | null>(null);
   const [canvasDimensions, setCanvasDimensions] = useState({ width: 0, height: 0 });
   const [currentScale, setCurrentScale] = useState(1.0); // Track current viewport scale
   const [isBacklinksPanelOpen, setIsBacklinksPanelOpen] = useState(false);
@@ -349,8 +356,16 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       if (restoring?.page === pageNumber) {
         const box = container.getBoundingClientRect();
         const drawn = canvas.getBoundingClientRect();
-        container.scrollTop += drawn.top + restoring.y * finalScale - (box.top + container.clientHeight / 2);
-        container.scrollLeft += drawn.left + restoring.x * finalScale - (box.left + container.clientWidth / 2);
+        const x = drawn.left + restoring.x * finalScale - box.left;
+        const y = drawn.top + restoring.y * finalScale - box.top;
+        if ('zoomMode' in restoring) {
+          container.scrollTop += y - container.clientHeight / 2;
+          container.scrollLeft += x - container.clientWidth / 2;
+        } else {
+          container.scrollTop += y - container.clientHeight * LINK_TOP;
+          if (x < 0 || x > container.clientWidth * (1 - LINK_TOP)) container.scrollLeft += x - container.clientWidth * LINK_TOP;
+          setLinkTarget({ ...restoring, click: linkClickRef.current });
+        }
       }
 
       // Render text layer using PDF.js built-in TextLayer class
@@ -365,7 +380,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
           const textContent = await page.getTextContent();
           // a newer render owns the layer now: adding to it would double the text
           if (gen !== renderGenRef.current) return;
-          setDrawnText({ page: pageNumber, content: textContent, viewport });
+          setDrawnText({ page: pageNumber, source: page, content: textContent, viewport });
 
           if (!textContent || !textContent.items || textContent.items.length === 0) {
             console.warn('[PDFViewer] No text content available for this page');
@@ -589,6 +604,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   // Page navigation handlers
   const goToPage = useCallback((pageNum: number) => {
     if (pageNum >= 1 && pageNum <= totalPages && pdfDocRef.current) {
+      linkClickRef.current += 1; // a link still looking for its page came first, so it gives way
       setCurrentPage(pageNum);
       requestRender();
 
@@ -622,6 +638,31 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     if (pageNum !== currentPage && pageNum >= 1 && pageNum <= totalPages) navHistory.jump(pane);
     goToPage(pageNum);
   }, [currentPage, totalPages, goToPage, pane]);
+
+  const openLink = useCallback(async (link: PdfLink): Promise<void> => {
+    if ('url' in link) {
+      await windowService.openExternalUrl(link.url).catch((err) => {
+        log.error('Failed to open a link:', err);
+        toast('error', 'Could not open the link');
+      });
+      return;
+    }
+    const pdf = pdfDocRef.current;
+    if (!pdf) return;
+    const load = loadGenRef.current;
+    const click = ++linkClickRef.current;
+    const spot = await resolveDestination(pdf, link.dest);
+    const page = spot && (await pdf.getPage(spot.page).catch(() => null));
+    if (load !== loadGenRef.current || click !== linkClickRef.current) return;
+    if (!page) {
+      toast('error', 'This link leads nowhere in this PDF');
+      return;
+    }
+    navHistory.jump(pane); // also within one page: the place left can be far up
+    zoomAnchorRef.current = null;
+    restoringRef.current = placeOnPage(page.getViewport({ scale: 1 }), spot);
+    goToPage(spot.page);
+  }, [goToPage, pane]);
 
   const captureView = (): PdfView | undefined => {
     const canvas = canvasRef.current;
@@ -1119,6 +1160,32 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
                   anchorPulse={anchorPulse}
                   onHighlightDelete={deleteHighlight}
                 />
+
+                {drawnText && (
+                  <LinkLayer
+                    key={`links-${drawnText.page}`}
+                    page={drawnText.source}
+                    viewport={drawnText.viewport}
+                    width={canvasDimensions.width}
+                    height={canvasDimensions.height}
+                    onOpen={(link) => void openLink(link)}
+                  />
+                )}
+                {linkTarget?.mark && linkTarget.page === currentPage && (
+                  <div
+                    key={`target-${linkTarget.click}`}
+                    aria-hidden
+                    className="pdf-link-target"
+                    onAnimationEnd={() => setLinkTarget(null)}
+                    style={{
+                      left: 16 + linkTarget.mark.left * currentScale,
+                      top: linkTarget.y * currentScale,
+                      width: linkTarget.mark.width * currentScale,
+                      height: LINK_MARK_HEIGHT * currentScale,
+                      zIndex: 3,
+                    }}
+                  />
+                )}
 
                 {find.isOpen && drawnText && (
                   <FindMarks

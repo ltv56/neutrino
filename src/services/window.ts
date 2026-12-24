@@ -12,6 +12,11 @@ export interface GlobalShortcutsConfig {
 }
 
 export const windowService = {
+  /** Opens a web or mail address in the system's own app. */
+  async openExternalUrl(url: string): Promise<void> {
+    await invoke('open_external_url', { url });
+  },
+
   async showMainWindow(): Promise<void> {
     await invoke('show_main_window');
   },
