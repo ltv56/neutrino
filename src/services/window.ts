@@ -8,6 +8,7 @@ export interface ShortcutEntry {
 export interface GlobalShortcutsConfig {
   main_window: ShortcutEntry;
   floating_note: ShortcutEntry;
+  capture_selection: ShortcutEntry;
 }
 
 export const windowService = {

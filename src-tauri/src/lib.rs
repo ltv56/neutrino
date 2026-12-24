@@ -127,86 +127,13 @@ fn get_context_monitor() -> &'static Mutex<services::context_monitor::ContextMon
 static CLIPBOARD_MONITOR: Lazy<Mutex<services::clipboard_monitor::ClipboardMonitor>> =
     Lazy::new(|| Mutex::new(services::clipboard_monitor::ClipboardMonitor::new()));
 
+#[derive(Default)]
 struct ActiveShortcuts {
     config: services::shortcuts::GlobalShortcutsConfig,
-    main_shortcut: Option<tauri_plugin_global_shortcut::Shortcut>,
-    floating_shortcut: Option<tauri_plugin_global_shortcut::Shortcut>,
+    keys: services::shortcuts::ActiveKeys,
 }
 
-static ACTIVE_SHORTCUTS: Lazy<Mutex<ActiveShortcuts>> = Lazy::new(|| {
-    let config = services::shortcuts::GlobalShortcutsConfig::default();
-    let main_shortcut = services::shortcuts::parse_shortcut(&config.main_window.accelerator).ok();
-    let floating_shortcut = services::shortcuts::parse_shortcut(&config.floating_note.accelerator).ok();
-    Mutex::new(ActiveShortcuts {
-        config,
-        main_shortcut,
-        floating_shortcut,
-    })
-});
-
-fn apply_global_shortcuts(
-    app: &tauri::AppHandle,
-    config: services::shortcuts::GlobalShortcutsConfig,
-    persist: bool,
-) -> Result<services::shortcuts::GlobalShortcutsConfig, String> {
-    use tauri_plugin_global_shortcut::GlobalShortcutExt;
-
-    let next_main = if config.main_window.enabled {
-        Some(services::shortcuts::parse_shortcut(&config.main_window.accelerator)?)
-    } else {
-        None
-    };
-    let next_floating = if config.floating_note.enabled {
-        Some(services::shortcuts::parse_shortcut(&config.floating_note.accelerator)?)
-    } else {
-        None
-    };
-
-    if let (Some(m), Some(f)) = (next_main, next_floating)
-        && m == f {
-            return Err("Both global shortcuts cannot use the same key combination".to_string());
-        }
-
-    let mut guard = ACTIVE_SHORTCUTS.lock().unwrap();
-    let prev_main = guard.main_shortcut;
-    let prev_floating = guard.floating_shortcut;
-
-    let gs = app.global_shortcut();
-    let _ = gs.unregister_all();
-
-    let register_result: Result<(), String> = (|| {
-        if let Some(s) = next_main {
-            gs.register(s)
-                .map_err(|e| format!("Failed to register {}: {}", config.main_window.accelerator, e))?;
-        }
-        if let Some(s) = next_floating {
-            gs.register(s)
-                .map_err(|e| format!("Failed to register {}: {}", config.floating_note.accelerator, e))?;
-        }
-        Ok(())
-    })();
-
-    if let Err(err) = register_result {
-        let _ = gs.unregister_all();
-        if let Some(s) = prev_main {
-            let _ = gs.register(s);
-        }
-        if let Some(s) = prev_floating {
-            let _ = gs.register(s);
-        }
-        return Err(err);
-    }
-
-    if persist
-        && let Ok(dir) = documents::storage::data_dir(app) {
-            let _ = services::shortcuts::save_config(&dir, &config);
-        }
-
-    guard.config = config.clone();
-    guard.main_shortcut = next_main;
-    guard.floating_shortcut = next_floating;
-    Ok(config)
-}
+static ACTIVE_SHORTCUTS: Lazy<Mutex<ActiveShortcuts>> = Lazy::new(Mutex::default);
 
 #[tauri::command]
 fn get_global_shortcuts() -> services::shortcuts::GlobalShortcutsConfig {
@@ -218,7 +145,31 @@ fn update_global_shortcuts(
     app: tauri::AppHandle,
     config: services::shortcuts::GlobalShortcutsConfig,
 ) -> Result<services::shortcuts::GlobalShortcutsConfig, String> {
-    apply_global_shortcuts(&app, config, true)
+    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+
+    let mut active = ACTIVE_SHORTCUTS.lock().unwrap();
+    let shortcuts = app.global_shortcut();
+    let _ = shortcuts.unregister_all();
+    let keys = match config.register_all(|key| shortcuts.register(key).map_err(|e| e.to_string())) {
+        Ok(keys) => keys,
+        Err(e) => {
+            let _ = shortcuts.unregister_all();
+            for (_, key) in &active.keys {
+                let _ = shortcuts.register(*key);
+            }
+            return Err(e);
+        }
+    };
+
+    if let Ok(dir) = documents::storage::data_dir(&app) {
+        let _ = services::shortcuts::save_config(&dir, &config);
+    }
+    // it can have been off when the app started
+    if config.capture_selection.enabled {
+        commands::prepare_card(&app);
+    }
+    *active = ActiveShortcuts { config: config.clone(), keys };
+    Ok(config)
 }
 
 fn get_clipboard_monitor() -> &'static Mutex<services::clipboard_monitor::ClipboardMonitor> {
@@ -259,12 +210,13 @@ fn update_capture_settings(
     let data_dir = documents::storage::data_dir(&app).map_err(|e| e.to_string())?;
     // one lock for file and listener, so quick toggles cannot leave them disagreeing
     let monitor = get_clipboard_monitor().lock().unwrap();
+    let turned_off = !config.clipboard_enabled && services::clipboard_monitor::load_config(&data_dir).clipboard_enabled;
     // turning off stops first: a failed save must not keep the clipboard watched
     if !config.clipboard_enabled {
         monitor.stop();
     }
     services::clipboard_monitor::save_config(&data_dir, &config).map_err(|e| {
-        if config.clipboard_enabled {
+        if !turned_off {
             e
         } else {
             format!("Stopped for now, but it will start again at next launch. {e}")
@@ -323,36 +275,37 @@ pub fn run() {
                         }
                         LAST_PRESS_MS.store(now_ms, Ordering::Relaxed);
 
-                        // Check which configured shortcut was pressed
-                        let (is_main_window_shortcut, is_floating_note_shortcut) = {
-                            let guard = ACTIVE_SHORTCUTS.lock().unwrap();
-                            (
-                                guard.main_shortcut.map(|s| s == *shortcut).unwrap_or(false),
-                                guard.floating_shortcut.map(|s| s == *shortcut).unwrap_or(false),
-                            )
+                        let action = {
+                            let active = ACTIVE_SHORTCUTS.lock().unwrap();
+                            active.keys.iter().find(|(_, key)| key == shortcut).map(|(action, _)| *action)
                         };
 
-                        if is_main_window_shortcut {
+                        use services::shortcuts::ShortcutAction;
+                        match action {
                             // Toggle main window; restore on first press if hidden or minimized
-                            if let Some(window) = app.get_webview_window("main") {
-                                let is_visible = window.is_visible().unwrap_or(false);
-                                let is_minimized = window.is_minimized().unwrap_or(false);
-                                if services::shortcuts::should_restore_window(is_visible, is_minimized) {
-                                    let _ = window.unminimize();
-                                    let _ = window.show();
-                                    let _ = window.set_focus();
-                                } else {
-                                    let _ = window.hide();
+                            Some(ShortcutAction::MainWindow) => {
+                                if let Some(window) = app.get_webview_window("main") {
+                                    let is_visible = window.is_visible().unwrap_or(false);
+                                    let is_minimized = window.is_minimized().unwrap_or(false);
+                                    if services::shortcuts::should_restore_window(is_visible, is_minimized) {
+                                        let _ = window.unminimize();
+                                        let _ = window.show();
+                                        let _ = window.set_focus();
+                                    } else {
+                                        let _ = window.hide();
+                                    }
                                 }
                             }
-                        } else if is_floating_note_shortcut {
-                            // Toggle floating note window
-                            let app_handle = app.clone();
-                            tauri::async_runtime::spawn(async move {
-                                if let Err(e) = toggle_floating_note(app_handle).await {
-                                    log::error!("[FloatingNote] Error: {}", e);
-                                }
-                            });
+                            Some(ShortcutAction::FloatingNote) => {
+                                let app_handle = app.clone();
+                                tauri::async_runtime::spawn(async move {
+                                    if let Err(e) = toggle_floating_note(app_handle).await {
+                                        log::error!("[FloatingNote] Error: {}", e);
+                                    }
+                                });
+                            }
+                            Some(ShortcutAction::CaptureSelection) => commands::capture_selection(app),
+                            None => {}
                         }
                     }
                 })
@@ -395,6 +348,16 @@ pub fn run() {
             commands::delete_research_session,
             commands::update_research_session,
             commands::update_session_phase,
+            commands::set_current_session,
+            commands::get_capture_notice,
+            commands::place_capture_card,
+            commands::hide_capture_card,
+            commands::undo_capture,
+            commands::focus_capture_card,
+            commands::set_capture_thought,
+            commands::move_capture,
+            commands::retry_capture,
+            commands::copy_unsaved_capture,
             commands::save_context_snapshot,
             commands::get_context_snapshot,
 
@@ -592,17 +555,16 @@ pub fn run() {
                 .build(app)?;
             log::info!("[Setup] System tray initialized");
 
-            // Register configured global shortcuts (default: Ctrl+Alt+N and Ctrl+Alt+Q)
-            let shortcut_cfg = services::shortcuts::load_config(&app_data_dir);
-            match apply_global_shortcuts(app.handle(), shortcut_cfg, false) {
-                Ok(applied) => log::info!(
-                    "[Setup] Global shortcuts active: main={} ({}), floating={} ({})",
-                    applied.main_window.accelerator,
-                    applied.main_window.enabled,
-                    applied.floating_note.accelerator,
-                    applied.floating_note.enabled
-                ),
-                Err(e) => log::error!("[Setup] Failed to register global shortcuts: {}", e),
+            {
+                use tauri_plugin_global_shortcut::GlobalShortcutExt;
+                let shortcuts = app.handle().global_shortcut();
+                let (config, keys) = services::shortcuts::load_config(&app_data_dir)
+                    .register_available(|key| shortcuts.register(key).map_err(|e| e.to_string()));
+                log::info!("[Setup] {} global shortcuts active", keys.len());
+                if config.capture_selection.enabled {
+                    commands::prepare_card(app.handle());
+                }
+                *ACTIVE_SHORTCUTS.lock().unwrap() = ActiveShortcuts { config, keys };
             }
 
             // Context monitor is available but NOT started automatically

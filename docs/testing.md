@@ -61,6 +61,35 @@ Off by default. The setting is `capture.json` in the app data dir.
 4. Restart with each state: the switch and the listener keep it.
 5. Put invalid JSON in `capture.json` and restart: the switch is off.
 
+## Save selected text (by hand)
+
+`Ctrl+Alt+S` in any app saves the selected text as a note in the `Captures` folder of the open session (`Quick Notes` without one). Change or turn it off in Settings > Shortcuts (`shortcuts.json`).
+
+```bash
+cd src-tauri && cargo test selection -- --ignored --test-threads=1   # clipboard tests, on a private clipboard
+```
+
+1. Select text in a browser, a PDF in the browser, Word or a terminal and press the shortcut: the note holds the text as a quote with its line breaks, then the window title and the app. The other app keeps the focus.
+2. Copy a picture or a file first, then save a selection: pasting still gives the picture or the file.
+3. In a terminal running `ping` with nothing selected: the shortcut saves nothing and `ping` goes on.
+4. The card and the log give the reason, and nothing is saved, for: nothing selected (also VS Code, which copies the whole line), a password field, Neutrino itself in front, a window running as administrator.
+5. Save with the main window hidden in the tray: the note is there when it is shown again.
+6. The card shows next to the selection and never takes the focus: keep typing in the other app while it is there. It hides after 4 s, not while the mouse is on it. X closes it at once; going to another window does too, except when saving failed.
+7. Undo removes the note, its open tab, and the `Captures` folder if this capture made it. A note edited since then goes to the trash.
+8. Saving fails (on a copy of the data dir, add a trigger that aborts inserts into `notes`): the card stays with Try again and Copy text.
+9. On a chat page (ChatGPT): select rows of a table inside a message, save. The note keeps the rows, with a tab between cells.
+10. Keep Ctrl+Alt down for 2 s after pressing S: the text is still saved. In a terminal or a PDF it is saved when the keys are released.
+11. Press the shortcut many times on one selection: one note while the card is there. Press again just as the card hides (4 s): it comes back.
+12. Double-click Undo and Try again: nothing under the card gets the second click, and a retried note stays.
+13. In a terminal with nothing selected, keep Ctrl+Alt down and go to another window: nothing is copied or saved.
+14. The card stays on the screen and off the selection: at the edges, maximized, in full screen, on a second monitor with another scale. No dark line at its right edge.
+15. Press Add thought, or the shortcut again on the same text: the card opens. Type a thought, then Enter or Save: the app being read has the keyboard again and the thought is between the quote and the source. Esc drops what was typed; X, clicking away and going to another window keep it.
+16. Click the name of the session on the card and pick another one with the mouse, and with Tab, Enter, arrows, Enter: the note moves to the Captures folder there, and an empty folder made for it is gone. Undo still removes the note.
+17. Add a thought while the note is open in the editor: it appears there, and typing on does not remove it.
+18. Settings > Reader & Editor > One note per source: on. Save two passages of one page: one note, named after the page, with the source on its first line and the passages in the order they were saved. A page that only counts messages, `(3) Chat`, keeps its note, and so does a note that was renamed or lost its first line.
+19. In that note, Undo takes out only the last passage; with a thought a copy goes to the trash. Another session on the card moves only that passage. A thought goes under its own passage.
+20. Save a passage while its note is open in the editor: it appears there, and typing on keeps both.
+
 ## Find in a PDF (by hand)
 
 - `Ctrl+F` in a PDF opens the bar; `Enter` / `Shift+Enter` move through the matches and wrap, `Esc` closes it and stays on the page. `Alt+Left` returns to where the search began.

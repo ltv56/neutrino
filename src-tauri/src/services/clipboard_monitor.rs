@@ -21,10 +21,14 @@ pub struct ClipboardContent {
     pub context: Option<WindowContext>,
 }
 
-/// Off by default: nothing reads the clipboard before the user turns this on.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+/// All off by default. A file from an older version lacks the newer fields.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct CaptureConfig {
+    /// Nothing reads the clipboard before the user turns this on.
     pub clipboard_enabled: bool,
+    /// The capture shortcut collects the passages of one page or document in one note.
+    pub one_note_per_source: bool,
 }
 
 pub fn load_config(data_dir: &Path) -> CaptureConfig {
@@ -112,8 +116,40 @@ struct ClipboardChangeHandler {
     last_content: Arc<Mutex<Option<String>>>,
 }
 
+/// The clipboard changes Neutrino makes itself while it copies a selection.
 #[cfg(target_os = "windows")]
-fn is_sensitive_clipboard() -> bool {
+pub(super) mod own_changes {
+    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+    use windows::Win32::System::DataExchange::GetClipboardSequenceNumber;
+
+    static ACTIVE: AtomicBool = AtomicBool::new(false);
+    static LAST: AtomicU32 = AtomicU32::new(0);
+
+    pub struct Guard;
+
+    impl Guard {
+        pub fn new() -> Self {
+            ACTIVE.store(true, Ordering::SeqCst);
+            Self
+        }
+    }
+
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            // the listener hears about the last change only after this
+            LAST.store(unsafe { GetClipboardSequenceNumber() }, Ordering::SeqCst);
+            ACTIVE.store(false, Ordering::SeqCst);
+        }
+    }
+
+    pub fn made_the_latest() -> bool {
+        ACTIVE.load(Ordering::SeqCst)
+            || LAST.load(Ordering::SeqCst) == unsafe { GetClipboardSequenceNumber() }
+    }
+}
+
+#[cfg(target_os = "windows")]
+pub(super) fn is_sensitive_clipboard() -> bool {
     use windows::core::PCWSTR;
     use windows::Win32::System::DataExchange::{IsClipboardFormatAvailable, RegisterClipboardFormatW};
 
@@ -138,6 +174,10 @@ fn is_sensitive_clipboard() -> bool {
 #[cfg(target_os = "windows")]
 impl ClipboardHandler for ClipboardChangeHandler {
     fn on_clipboard_change(&mut self) -> CallbackResult {
+        if own_changes::made_the_latest() {
+            return CallbackResult::Next;
+        }
+
         // Read clipboard in separate thread to prevent blocking
         let app = self.app.clone();
         let last_content = Arc::clone(&self.last_content);
@@ -210,9 +250,13 @@ mod config_tests {
         assert!(!load_config(&dir).clipboard_enabled);
 
         for enabled in [true, false] {
-            save_config(&dir, &CaptureConfig { clipboard_enabled: enabled }).unwrap();
-            assert_eq!(load_config(&dir).clipboard_enabled, enabled);
+            let config = CaptureConfig { clipboard_enabled: enabled, one_note_per_source: !enabled };
+            save_config(&dir, &config).unwrap();
+            assert_eq!(load_config(&dir), config);
         }
+        // written before there was a second setting: the first one must survive
+        std::fs::write(dir.join("capture.json"), r#"{ "clipboard_enabled": true }"#).unwrap();
+        assert_eq!(load_config(&dir), CaptureConfig { clipboard_enabled: true, one_note_per_source: false });
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

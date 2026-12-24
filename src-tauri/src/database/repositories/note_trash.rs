@@ -18,6 +18,7 @@ struct NoteSnapshot {
     tags: Option<String>,
     created_at: String,
     updated_at: String,
+    capture_source: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, sqlx::FromRow)]
@@ -67,7 +68,8 @@ impl NoteRepository {
         let mut tx = self.pool.begin().await?;
 
         let note: Option<NoteSnapshot> = sqlx::query_as(
-            "SELECT id, session_id, document_id, folder_id, title, content, note_type, position, tags, created_at, updated_at
+            "SELECT id, session_id, document_id, folder_id, title, content, note_type, position, tags, created_at, updated_at,
+                    capture_source
              FROM notes WHERE id = ?",
         )
         .bind(&id_str)
@@ -197,9 +199,10 @@ async fn insert_note(tx: &mut Transaction<'_, Sqlite>, note: &NoteSnapshot) -> D
     let title = unique_name(&note.title, &taken.into_iter().collect());
 
     sqlx::query(
-        "INSERT INTO notes (id, session_id, document_id, folder_id, title, content, note_type, position, tags, created_at, updated_at)
+        "INSERT INTO notes (id, session_id, document_id, folder_id, title, content, note_type, position, tags, created_at, updated_at,
+                            capture_source)
          VALUES (?1, ?2, (SELECT id FROM documents WHERE id = ?3),
-                 (SELECT id FROM folders WHERE id = ?4 AND session_id IS ?2), ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                 (SELECT id FROM folders WHERE id = ?4 AND session_id IS ?2), ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
     )
     .bind(&note.id)
     .bind(&session_id)
@@ -212,6 +215,7 @@ async fn insert_note(tx: &mut Transaction<'_, Sqlite>, note: &NoteSnapshot) -> D
     .bind(&note.tags)
     .bind(&note.created_at)
     .bind(&note.updated_at)
+    .bind(&note.capture_source)
     .execute(&mut **tx)
     .await?;
     Ok(())
