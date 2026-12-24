@@ -408,6 +408,8 @@ pub fn run() {
             commands::update_note,
             commands::delete_note,
             commands::restore_note,
+            commands::move_note,
+            commands::put_note_back,
             commands::get_inbox,
             commands::keep_note,
             commands::return_note_to_inbox,

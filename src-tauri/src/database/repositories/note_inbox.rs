@@ -208,4 +208,22 @@ mod tests {
         notes.collect_passage(Some(thesis.id), &page, "> two").await.unwrap();
         assert!(titles(&notes).await.is_empty());
     }
+
+    #[tokio::test]
+    async fn picking_a_session_on_the_card_sorts_the_note() {
+        let (_pool, notes, sessions) = setup().await;
+        let thesis = sessions.create("Thesis".into(), None).await.unwrap();
+        let reading = sessions.create("Reading".into(), None).await.unwrap();
+        let page = SourceNote { title: "Page".into(), heading: "Page · Edge".into() };
+        let id = notes.collect_passage(Some(thesis.id), &page, "> one").await.unwrap().saved.note_id;
+        notes.move_passage(id, reading.id, &page, "> one").await.unwrap();
+        assert!(titles(&notes).await.is_empty());
+
+        // a note that was already waiting there still waits
+        let other = SourceNote { title: "Other".into(), heading: "Other · Edge".into() };
+        notes.collect_passage(Some(reading.id), &other, "> old").await.unwrap();
+        let id = notes.collect_passage(Some(thesis.id), &other, "> new").await.unwrap().saved.note_id;
+        notes.move_passage(id, reading.id, &other, "> new").await.unwrap();
+        assert_eq!(titles(&notes).await, ["Other"]);
+    }
 }

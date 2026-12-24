@@ -1,3 +1,4 @@
+use crate::database::repositories::{MovedNote, NotePlace};
 use crate::database::{Database, models};
 
 #[tauri::command]
@@ -89,6 +90,28 @@ pub async fn delete_note(
         .delete(uuid)
         .await
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn move_note(
+    database: tauri::State<'_, Database>,
+    note_id: String,
+    session_id: String,
+) -> Result<MovedNote, String> {
+    let id = uuid::Uuid::parse_str(&note_id).map_err(|e| e.to_string())?;
+    let session = uuid::Uuid::parse_str(&session_id).map_err(|e| e.to_string())?;
+    database.notes().move_note(id, session).await.map_err(|e| e.to_string())
+}
+
+/// Undo of `move_note`. Gives back the title the note has now.
+#[tauri::command]
+pub async fn put_note_back(
+    database: tauri::State<'_, Database>,
+    note_id: String,
+    place: NotePlace,
+) -> Result<String, String> {
+    let id = uuid::Uuid::parse_str(&note_id).map_err(|e| e.to_string())?;
+    database.notes().put_back(id, &place).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]

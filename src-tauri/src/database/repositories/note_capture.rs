@@ -62,47 +62,6 @@ impl NoteRepository {
         Ok(Some((title, content)))
     }
 
-    /// Moves a captured note to the "Captures" folder of another session. None when either is gone.
-    pub async fn move_capture(&self, id: Uuid, session: Uuid) -> DbResult<Option<SavedCapture>> {
-        let (id_str, session_id) = (id.to_string(), session.to_string());
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
-        let session_title: Option<String> = sqlx::query_scalar("SELECT title FROM research_sessions WHERE id = ?")
-            .bind(&session_id)
-            .fetch_optional(&mut *tx)
-            .await?;
-        let note: Option<(String, Option<String>, Option<String>, String)> = sqlx::query_as(
-            "SELECT title, session_id, folder_id, created_at FROM notes WHERE id = ? AND note_type = 'capture'",
-        )
-        .bind(&id_str)
-        .fetch_optional(&mut *tx)
-        .await?;
-        let (Some(session_title), Some((title, from_session, from_folder, saved_at))) = (session_title, note) else {
-            return Ok(None);
-        };
-        let moved = SavedCapture { note_id: id, session_id, session_title };
-        if from_session.as_ref() == Some(&moved.session_id) {
-            return Ok(Some(moved));
-        }
-
-        let folder_id = captures_folder(&mut tx, &moved.session_id, &saved_at).await?;
-        let new_title = free_title(&mut tx, &moved.session_id, &title).await?;
-        // updated_at stays: moving is not an edit, so Undo can still remove the note for good
-        sqlx::query("UPDATE notes SET session_id = ?, folder_id = ?, title = ? WHERE id = ?")
-            .bind(&moved.session_id)
-            .bind(&folder_id)
-            .bind(&new_title)
-            .bind(&id_str)
-            .execute(&mut *tx)
-            .await?;
-        drop_folder_made_for(&mut tx, from_folder.as_deref(), &saved_at).await?;
-        tx.commit().await?;
-
-        if new_title != title {
-            self.link_new_capture(id, &new_title).await;
-        }
-        Ok(Some(moved))
-    }
-
     /// Takes back a passage that was just saved, and the folder if it was made for it.
     /// A note edited since then goes to the trash instead.
     pub async fn undo_capture(&self, id: Uuid) -> DbResult<()> {
@@ -174,7 +133,7 @@ pub(super) async fn insert_capture(
 }
 
 /// The "Captures" folder of a session. A new one gets the time of the note it is made for.
-async fn captures_folder(tx: &mut SqliteConnection, session_id: &str, saved_at: &str) -> DbResult<String> {
+pub(super) async fn captures_folder(tx: &mut SqliteConnection, session_id: &str, saved_at: &str) -> DbResult<String> {
     let folder: Option<String> = sqlx::query_scalar(
         "SELECT id FROM folders WHERE session_id = ? AND name = ? AND parent_folder_id IS NULL
          ORDER BY created_at LIMIT 1",
@@ -211,7 +170,7 @@ pub(super) async fn drop_folder_made_for(tx: &mut SqliteConnection, folder_id: O
     Ok(())
 }
 
-async fn free_title(tx: &mut SqliteConnection, session_id: &str, title: &str) -> DbResult<String> {
+pub(super) async fn free_title(tx: &mut SqliteConnection, session_id: &str, title: &str) -> DbResult<String> {
     let taken: Vec<String> = sqlx::query_scalar("SELECT title FROM notes WHERE session_id = ?")
         .bind(session_id)
         .fetch_all(&mut *tx)
@@ -347,8 +306,8 @@ mod tests {
         let reading = sessions.create("Reading".into(), None).await.unwrap();
         let saved = notes.save_capture(Some(thesis.id), "Attention", "> a").await.unwrap();
 
-        let moved = notes.move_capture(saved.note_id, reading.id).await.unwrap().unwrap();
-        assert_eq!((moved.note_id, moved.session_title.as_str()), (saved.note_id, "Reading"));
+        let moved = notes.move_note(saved.note_id, reading.id).await.unwrap();
+        assert_eq!(moved.session_title, "Reading");
         assert_eq!(placed(&pool).await, [row("Reading", "Attention")]);
         assert_eq!(count(&pool, "folders").await, 1);
 
@@ -367,17 +326,17 @@ mod tests {
         notes.save_capture(Some(thesis.id), "Other", "> stays").await.unwrap();
         let saved = notes.save_capture(Some(thesis.id), "Attention", "> a").await.unwrap();
 
-        notes.move_capture(saved.note_id, reading.id).await.unwrap().unwrap();
+        notes.move_note(saved.note_id, reading.id).await.unwrap();
         assert_eq!(placed(&pool).await, [row("Reading", "Attention"), row("Thesis", "Other"), row("Reading", "Attention (2)")]);
         // back to where it is now: nothing changes
-        notes.move_capture(saved.note_id, reading.id).await.unwrap().unwrap();
+        notes.move_note(saved.note_id, reading.id).await.unwrap();
         assert_eq!(placed(&pool).await[2], row("Reading", "Attention (2)"));
 
         sessions.delete(thesis.id).await.unwrap();
-        assert!(notes.move_capture(saved.note_id, thesis.id).await.unwrap().is_none());
+        assert!(notes.move_note(saved.note_id, thesis.id).await.is_err());
         assert_eq!(placed(&pool).await[2], row("Reading", "Attention (2)"));
         notes.undo_capture(saved.note_id).await.unwrap();
-        assert!(notes.move_capture(saved.note_id, reading.id).await.unwrap().is_none());
+        assert!(notes.move_note(saved.note_id, reading.id).await.is_err());
     }
 
     #[tokio::test]
