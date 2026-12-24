@@ -4,6 +4,8 @@ use super::overlay::Rect;
 
 const TITLE_CHARS: usize = 60;
 const SOURCE_TITLE_CHARS: usize = 120;
+const PREVIEW_CHARS: usize = 400;
+const SEPARATOR: &str = " · ";
 
 /// Program file, the name people use, what the program adds to its window titles.
 const APPS: [(&str, &str, &str); 9] = [
@@ -64,7 +66,7 @@ impl Source {
             .filter(|part| !part.is_empty())
             .map(String::as_str)
             .collect::<Vec<_>>()
-            .join(" · ")
+            .join(SEPARATOR)
     }
 
     pub fn note(&self) -> SourceNote {
@@ -183,6 +185,24 @@ pub fn with_thought(content: &str, written: Option<(&str, &str)>, thought: &str)
     let in_place = written
         .and_then(|(text, before)| replace_block(content, &passage_block(text, before), &passage_block(text, thought)));
     in_place.unwrap_or_else(|| if thought.is_empty() { content.to_string() } else { with_passage(content, thought) })
+}
+
+/// What a list shows of a captured note.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Preview {
+    pub text: String,
+    pub source: Option<String>,
+}
+
+/// The start of the first passage and where it is from. `heading` is the source of a note that collects passages.
+pub fn preview(content: &str, heading: Option<&str>) -> Preview {
+    let quote = content.lines().skip_while(|line| !line.starts_with('>')).map_while(|line| line.strip_prefix('>'));
+    let passage = quote.collect::<Vec<_>>().join(" ");
+    let text = if passage.trim().is_empty() { content } else { &passage };
+    // the user can have written under it since
+    let last = content.lines().rfind(|line| !line.trim().is_empty());
+    let source = heading.or(last.filter(|line| !line.starts_with('>') && line.contains(SEPARATOR)));
+    Preview { text: shorten(text, PREVIEW_CHARS), source: source.map(str::to_string) }
 }
 
 /// Puts `new` where the paragraphs `old` are, the last ones when they are there twice.
@@ -323,6 +343,32 @@ mod tests {
 
         assert_eq!(without_passage(&thought, &passage_block("One.", "Why?")).unwrap(), "How attention works? · Chrome\n\n> Two.\n>\n> Three.");
         assert_eq!(without_passage(&one, &passage_block("One.", "")).unwrap(), note.heading);
+    }
+
+    #[test]
+    fn a_list_shows_the_passage_and_its_source() {
+        let shown = |content: &str, heading: Option<&str>| {
+            let Preview { text, source } = preview(content, heading);
+            (text, source)
+        };
+        let source = Source { app: "Chrome".into(), title: "Paper".into() };
+        let from_paper = Some("Paper · Chrome".to_string());
+        let saved = note_content("One `row`.\n\nTwo.", &source, "");
+        assert_eq!(shown(&saved, None), ("One `row`. Two.".into(), from_paper.clone()));
+        let thought = note_content("One.", &source, "Why?");
+        assert_eq!(shown(&thought, None), ("One.".into(), from_paper.clone()));
+        let collected = with_passage(&with_passage("Paper · Chrome", "> One."), "> Two.");
+        assert_eq!(shown(&collected, Some("Paper · Chrome")), ("One.".into(), from_paper));
+
+        // edited since: the last line is the user's own, and the quote can be gone
+        assert_eq!(shown("> One.\n\nPaper · Chrome\n\nmy own words", None), ("One.".into(), None));
+        assert_eq!(shown("my own words", None), ("my own words".into(), None));
+        assert_eq!(shown("", None), (String::new(), None));
+        // a quote with the same sign in it is not a source
+        assert_eq!(shown("> One · two", None), ("One · two".into(), None));
+
+        let long = shown(&passage_block(&"word ".repeat(500), ""), None).0;
+        assert!(long.chars().count() <= PREVIEW_CHARS + 1 && long.ends_with('…'));
     }
 
     #[test]
