@@ -107,3 +107,4 @@ cd src-tauri && cargo test selection -- --ignored --test-threads=1   # clipboard
 ## Zoom a PDF with the wheel (by hand)
 
 - `Ctrl`+wheel (or a touchpad pinch) over a PDF zooms around the pointer, 50% to 300%. The page is blurred while the wheel moves and sharp right after. `Ctrl+0` goes back to Fit.
+- With the comment column open, zoom in until the comments move under the page, then back out: the column returns. Comments opened under the page close instead.

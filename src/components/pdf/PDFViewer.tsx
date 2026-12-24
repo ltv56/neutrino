@@ -256,16 +256,18 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   // the dock stays on a page without comments too, at the same height, so turning the page does not move the PDF
   const showDock = commentsOpen && measured && !columnCapable;
 
-  // Comments that were in the dock do not jump into the column when the pane or zoom gives it room: they close.
-  const lastPlacementRef = useRef<'column' | 'dock' | null>(null);
+  // Comments opened in the dock do not jump into the column when the pane or zoom gives it room: they close.
+  // Ones that a zoom or a narrower pane took out of the column go back to it.
+  const lastPlacementRef = useRef<{ at: 'column' | 'dock'; wasColumn: boolean } | null>(null);
   const placement = wantsColumn ? 'column' : showDock ? 'dock' : null;
   useEffect(() => {
     if (!placement) {
       lastPlacementRef.current = null;
       return;
     }
-    if (lastPlacementRef.current === 'dock' && placement === 'column') persistCommentsOpen(false, false);
-    lastPlacementRef.current = placement;
+    const last = lastPlacementRef.current;
+    if (last?.at === 'dock' && placement === 'column' && !last.wasColumn) persistCommentsOpen(false, false);
+    lastPlacementRef.current = { at: placement, wasColumn: placement === 'column' || (last?.wasColumn ?? false) };
   }, [placement, persistCommentsOpen]);
 
   // PDF Cache
