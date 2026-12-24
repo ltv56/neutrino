@@ -4,8 +4,11 @@ import Tooltip from '@/components/common/Tooltip';
 import { MIN_ZOOM, MAX_ZOOM, ZOOM_LEVELS } from '@/constants/pdfZoom';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 import { useExitFade } from '@/lib/useExitFade';
+import { stripButton } from './stripButton';
 
 interface PDFToolbarProps {
+  /** The left end: the Contents button of a PDF that has an outline. */
+  start?: React.ReactNode;
   zoomMode: 'fit-page' | 'fit-width' | 'manual';
   manualZoom: number;
   onZoomIn: () => void;
@@ -27,10 +30,10 @@ interface PDFToolbarProps {
 }
 
 const pillIconButton = `w-6 h-6 grid place-items-center rounded-full text-[var(--fg-secondary)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--fg-primary)] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer ${FOCUS_RING_CLASS}`;
-const stripButton = `h-7 rounded-full px-2.5 text-xs hover:bg-[var(--bg-active)] transition-colors cursor-pointer ${FOCUS_RING_CLASS}`;
 const menuItem = `w-full px-3 py-1.5 text-center hover:bg-[var(--bg-active)] transition-colors ${FOCUS_RING_CLASS}`;
 
 const PDFToolbar: React.FC<PDFToolbarProps> = ({
+  start,
   zoomMode,
   manualZoom,
   onZoomIn,
@@ -99,7 +102,7 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
     <div
       className="h-12 shrink-0 px-3 pb-1 grid grid-cols-[1fr_auto_1fr] items-center gap-2 select-none"
     >
-      <div />
+      <div className="justify-self-start">{start}</div>
 
       <div
         className="justify-self-center flex items-center gap-1 h-8 px-2 rounded-full bg-secondary border border-[var(--border)] shadow-md"
@@ -137,7 +140,7 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
             }}
             className="w-8 h-5 text-center text-[11px] leading-none tabular-nums rounded border border-transparent bg-transparent text-[var(--fg-primary)] hover:bg-[var(--bg-tertiary)] focus:bg-[var(--bg-primary)] focus:border-[var(--border)] focus:outline-none transition-colors"
           />
-          <span className="text-[11px] leading-none tabular-nums text-[var(--fg-tertiary)]">/ {totalPages}</span>
+          <span className="text-[11px] leading-none tabular-nums whitespace-nowrap text-[var(--fg-tertiary)]">/ {totalPages}</span>
         </div>
 
         <Tooltip content="Next page (→ or PageDown)" placement="top">

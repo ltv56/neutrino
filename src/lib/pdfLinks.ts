@@ -1,7 +1,8 @@
 /** Left, bottom, right, top, in PDF units: y grows upwards. */
 type PdfRect = readonly [number, number, number, number];
 
-export type PdfLink = { rect: PdfRect } & ({ url: string } | { dest: string | unknown[] });
+export type LinkTarget = { url: string } | { dest: string | unknown[] };
+export type PdfLink = { rect: PdfRect } & LinkTarget;
 
 export interface Spot {
   page: number;

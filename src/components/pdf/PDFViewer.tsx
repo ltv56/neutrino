@@ -24,18 +24,21 @@ import PageSkeleton from './PageSkeleton';
 import FindBar from './FindBar';
 import FindMarks, { type DrawnText } from './FindMarks';
 import LinkLayer from './LinkLayer';
+import OutlineMenu from './OutlineMenu';
 import { useSplitRefit } from '@/hooks/useSplitRefit';
 import { usePdfKeyboardShortcuts } from '@/hooks/usePdfKeyboardShortcuts';
 import { usePdfWheelZoom } from '@/hooks/usePdfWheelZoom';
 import { usePdfReadingProgress } from '@/hooks/usePdfReadingProgress';
 import { usePdfJumpEvents } from '@/hooks/usePdfJumpEvents';
 import { usePdfFind } from '@/hooks/usePdfFind';
+import { usePdfOutline } from '@/hooks/usePdfOutline';
 import { chooseStartPage, type OpenAt } from '@/lib/pdfStartPage';
 import { formatQuoteBlock } from '@/lib/quoteToNote';
 import { setVisiblePage } from '@/lib/visiblePages';
 import { navHistory } from '@/lib/navHistory';
 import { mountView, takeWaitingView, type PdfView } from '@/lib/pdfViews';
-import { placeOnPage, resolveDestination, type PageSpot, type PdfLink } from '@/lib/pdfLinks';
+import { placeOnPage, resolveDestination, type LinkTarget, type PageSpot } from '@/lib/pdfLinks';
+import type { VisiblePart } from '@/lib/pdfOutline';
 import { PaneContext } from '@/contexts/PaneContext';
 import { appendToNote } from '@/lib/clipboardInsert';
 import { highlightService, noteService, noteLinkService, windowService } from '@/services';
@@ -639,7 +642,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     goToPage(pageNum);
   }, [currentPage, totalPages, goToPage, pane]);
 
-  const openLink = useCallback(async (link: PdfLink): Promise<void> => {
+  const openLink = useCallback(async (link: LinkTarget): Promise<void> => {
     if ('url' in link) {
       await windowService.openExternalUrl(link.url).catch((err) => {
         log.error('Failed to open a link:', err);
@@ -911,6 +914,17 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   }, [activeId, editingId, requestRender, captureZoomAnchor]);
 
   const getPdf = useCallback(() => pdfDocRef.current, []);
+  const outline = usePdfOutline(getPdf, canvasDimensions.width > 0);
+  const getVisiblePart = (): VisiblePart | undefined => {
+    const page = drawnPageRef.current;
+    const canvas = canvasRef.current;
+    const container = containerRef.current;
+    if (!page || !canvas || !container) return undefined;
+    const above = container.getBoundingClientRect().top - canvas.getBoundingClientRect().top;
+    const viewport = page.getViewport({ scale: currentScale });
+    const heightAt = (y: number): number => viewport.convertToPdfPoint(0, y)[1] as number;
+    return { page: page.pageNumber, top: heightAt(above), bottom: heightAt(above + container.clientHeight) };
+  };
   const find = usePdfFind({ getPdf, currentPage, goToPage: (page, leaving) => (leaving ? jumpToPage(page) : goToPage(page)) });
 
   // an open comment closes before the find bar, but only one that is on screen to be closed
@@ -1271,6 +1285,17 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
         )}
 
         <PDFToolbar
+          start={
+            outline.entries.length > 0 && (
+              <OutlineMenu
+                outline={outline}
+                getVisible={getVisiblePart}
+                onPick={(entry) => void openLink(entry)}
+                viewerWidth={containerWidth}
+                viewerHeight={containerHeight}
+              />
+            )
+          }
           zoomMode={zoomMode}
           manualZoom={manualZoom}
           onZoomIn={zoomIn}
