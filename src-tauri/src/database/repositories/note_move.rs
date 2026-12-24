@@ -6,6 +6,7 @@ use sqlx::SqliteConnection;
 use uuid::Uuid;
 
 use super::note_capture::{captures_folder, drop_folder_made_for, free_title};
+use super::session::unique_name;
 use super::{DatabaseError, DbResult, NoteRepository, SessionRepository};
 
 /// Where a note is, to put it back there.
@@ -40,7 +41,7 @@ impl NoteRepository {
                 "capture" => Some(captures_folder(&mut tx, &session_id, &saved_at).await?),
                 _ => None,
             };
-            to.title = free_title(&mut tx, &session_id, &from.title).await?;
+            to.title = title_after_move(&mut tx, &session_id, &from).await?;
             to.session_id = Some(session_id);
         }
         put(&mut tx, id, &to).await?;
@@ -53,8 +54,8 @@ impl NoteRepository {
         Ok(MovedNote { session_title, title: to.title, from })
     }
 
-    /// Undo of `move_note`. Gives back the title the note has now.
-    pub async fn put_back(&self, id: Uuid, place: &NotePlace) -> DbResult<String> {
+    /// Undo of `move_note`, which gave the note `moved_title`. Gives back the title the note has now.
+    pub async fn put_back(&self, id: Uuid, place: &NotePlace, moved_title: &str) -> DbResult<String> {
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let Found { place: now, note_type, saved_at } = find(&mut tx, id).await?;
         let mut to = NotePlace { sorted_at: place.sorted_at.clone(), ..now.clone() };
@@ -77,7 +78,9 @@ impl NoteRepository {
                 }
                 folder => folder,
             };
-            to.title = free_title(&mut tx, &session_id, &place.title).await?;
+            // a title the user gave it since then stays
+            let title = if now.title == moved_title { &place.title } else { &now.title };
+            to.title = free_title(&mut tx, &session_id, title).await?;
             to.session_id = Some(session_id);
         }
         put(&mut tx, id, &to).await?;
@@ -121,6 +124,19 @@ async fn put(tx: &mut SqliteConnection, id: Uuid, place: &NotePlace) -> DbResult
         .execute(&mut *tx)
         .await?;
     Ok(())
+}
+
+/// A new title is free in the old session too: links there are changed to it, and must not mean another note.
+async fn title_after_move(tx: &mut SqliteConnection, session_id: &str, from: &NotePlace) -> DbResult<String> {
+    if free_title(tx, session_id, &from.title).await? == from.title {
+        return Ok(from.title.clone());
+    }
+    let taken: Vec<String> = sqlx::query_scalar("SELECT title FROM notes WHERE session_id IN (?, ?)")
+        .bind(session_id)
+        .bind(&from.session_id)
+        .fetch_all(&mut *tx)
+        .await?;
+    Ok(unique_name(&from.title, &taken.into_iter().collect()))
 }
 
 async fn session_title(tx: &mut SqliteConnection, id: &str) -> DbResult<String> {
@@ -203,7 +219,7 @@ mod tests {
         let folders: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM folders").fetch_one(&*pool).await.unwrap();
         assert_eq!(folders, 1);
 
-        assert_eq!(notes.put_back(id, &moved.from).await.unwrap(), "Attention");
+        assert_eq!(notes.put_back(id, &moved.from, &moved.title).await.unwrap(), "Attention");
         assert_eq!(placed(&pool).await, [row("Reading", None, "Attention"), row("Thesis", Some("Captures"), "Attention")]);
         assert_eq!(notes.inbox().await.unwrap().len(), 1);
         assert_eq!(full(&pool, id).await.4, before.4);
@@ -223,7 +239,7 @@ mod tests {
 
         let moved = notes.move_note(id, reading.id).await.unwrap();
         assert_eq!(placed(&pool).await, [row("Reading", None, "Mine")]);
-        notes.put_back(id, &moved.from).await.unwrap();
+        notes.put_back(id, &moved.from, &moved.title).await.unwrap();
         assert_eq!(full(&pool, id).await, before);
     }
 
@@ -240,14 +256,38 @@ mod tests {
         // the folder is gone and the title is taken
         sqlx::query("DELETE FROM folders").execute(&*pool).await.unwrap();
         notes.create(Some(thesis.id), None, None, "Mine".into(), "new".into(), "concept".into()).await.unwrap();
-        assert_eq!(notes.put_back(id, &moved.from).await.unwrap(), "Mine (2)");
+        assert_eq!(notes.put_back(id, &moved.from, &moved.title).await.unwrap(), "Mine (2)");
         assert_eq!(placed(&pool).await, [row("Thesis", None, "Mine (2)"), row("Thesis", None, "Mine")]);
 
         // the session is gone: the note stays where it is
         let moved = notes.move_note(id, reading.id).await.unwrap();
         sessions.delete(thesis.id).await.unwrap();
-        assert!(matches!(notes.put_back(id, &moved.from).await, Err(DatabaseError::SessionNotFound { .. })));
+        assert!(matches!(notes.put_back(id, &moved.from, &moved.title).await, Err(DatabaseError::SessionNotFound { .. })));
         assert!(placed(&pool).await.contains(&row("Reading", None, "Mine (2)")));
+    }
+
+    #[tokio::test]
+    async fn a_new_title_is_free_in_the_old_session_too() {
+        let (_pool, notes, sessions) = setup().await;
+        let thesis = sessions.create("Thesis".into(), None).await.unwrap();
+        let reading = sessions.create("Reading".into(), None).await.unwrap();
+        let id = notes.create(Some(thesis.id), None, None, "A".into(), "x".into(), "concept".into()).await.unwrap().id;
+        notes.create(Some(thesis.id), None, None, "A (2)".into(), "x".into(), "concept".into()).await.unwrap();
+        notes.create(Some(reading.id), None, None, "A".into(), "x".into(), "concept".into()).await.unwrap();
+        // [[A (2)]] there already means another note
+        assert_eq!(notes.move_note(id, reading.id).await.unwrap().title, "A (3)");
+    }
+
+    #[tokio::test]
+    async fn undo_keeps_a_title_given_after_the_move() {
+        let (pool, notes, sessions) = setup().await;
+        let thesis = sessions.create("Thesis".into(), None).await.unwrap();
+        let reading = sessions.create("Reading".into(), None).await.unwrap();
+        let id = notes.create(Some(thesis.id), None, None, "Old".into(), "x".into(), "concept".into()).await.unwrap().id;
+        let moved = notes.move_note(id, reading.id).await.unwrap();
+        notes.update(id, "Better".into(), "x".into()).await.unwrap();
+        assert_eq!(notes.put_back(id, &moved.from, &moved.title).await.unwrap(), "Better");
+        assert_eq!(placed(&pool).await, [row("Thesis", None, "Better")]);
     }
 
     #[tokio::test]
@@ -259,7 +299,7 @@ mod tests {
         let moved = notes.move_note(id, thesis.id).await.unwrap();
         assert_eq!(placed(&pool).await, [row("Thesis", Some("Captures"), "Attention")]);
         assert!(notes.inbox().await.unwrap().is_empty());
-        assert_eq!(notes.put_back(id, &moved.from).await.unwrap(), "Attention");
+        assert_eq!(notes.put_back(id, &moved.from, &moved.title).await.unwrap(), "Attention");
         assert_eq!(full(&pool, id).await, before);
     }
 

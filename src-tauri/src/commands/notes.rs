@@ -109,9 +109,10 @@ pub async fn put_note_back(
     database: tauri::State<'_, Database>,
     note_id: String,
     place: NotePlace,
+    moved_title: String,
 ) -> Result<String, String> {
     let id = uuid::Uuid::parse_str(&note_id).map_err(|e| e.to_string())?;
-    database.notes().put_back(id, &place).await.map_err(|e| e.to_string())
+    database.notes().put_back(id, &place, &moved_title).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
