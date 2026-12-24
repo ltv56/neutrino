@@ -3,6 +3,7 @@ import { PaneContext } from '@/contexts/PaneContext';
 import { focusTarget, registerTarget, removeBlock, blockRange } from '@/lib/noteTargets';
 import { remoteContent } from '@/lib/remoteContent';
 import { noteService, noteLinkService } from '@/services';
+import { NOTE_MOVED, type NoteMoved } from '@/services/noteMove';
 import { listen } from '@tauri-apps/api/event';
 import { useNoteRenameLinks } from '@/hooks/useNoteRenameLinks';
 import { useClipboardCapture } from '@/hooks/useClipboardCapture';
@@ -219,6 +220,25 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     return () => window.removeEventListener('note-updated', handleNoteUpdate);
   }, [currentNoteId, editorViewRef]);
 
+  // Moved to another session: a later rename must change the links there, and the title can be another one
+  useEffect(() => {
+    const handleNoteMoved = (event: Event) => {
+      const { noteId: movedNoteId, sessionId: newSession, title: newTitle } = (event as CustomEvent<NoteMoved>).detail;
+      if (!currentNoteId || movedNoteId !== currentNoteId) return;
+      noteSessionIdRef.current = newSession;
+      committedTitleRef.current = newTitle;
+      // a save that is still waiting would write the old title back
+      if (pendingSaveRef.current?.title === lastSavedTitle) {
+        pendingSaveRef.current = { ...pendingSaveRef.current, title: newTitle };
+      }
+      // keeps a title that is being typed
+      setTitle((shown) => (shown === lastSavedTitle ? newTitle : shown));
+      setLastSavedTitle(newTitle);
+    };
+    window.addEventListener(NOTE_MOVED, handleNoteMoved);
+    return () => window.removeEventListener(NOTE_MOVED, handleNoteMoved);
+  }, [currentNoteId, lastSavedTitle, committedTitleRef, noteSessionIdRef]);
+
   const pendingSaveRef = useRef<{ noteId: string; title: string; content: string } | null>(null);
   // only the newest write may report its result
   const saveSeqRef = useRef(0);
@@ -234,7 +254,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       return;
     }
 
-    const titleToSave = titleForSave(newTitle, currentNoteId ? lastSavedTitle : '', !!titleError || hasInvalidChars);
+    const plannedTitle = titleForSave(newTitle, currentNoteId ? lastSavedTitle : '', !!titleError || hasInvalidChars);
 
     // Clear previous timeout
     if (saveTimeoutRef.current) {
@@ -242,12 +262,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     }
 
     if (currentNoteId) {
-      pendingSaveRef.current = { noteId: currentNoteId, title: titleToSave, content: newContent };
+      pendingSaveRef.current = { noteId: currentNoteId, title: plannedTitle, content: newContent };
     }
 
     // Debounce 300ms for both title and content
     const debounceTime = 300;
     saveTimeoutRef.current = setTimeout(async () => {
+      // a move to another session can have changed it
+      const titleToSave = pendingSaveRef.current?.title ?? plannedTitle;
       pendingSaveRef.current = null;
       const seq = ++saveSeqRef.current;
       try {
