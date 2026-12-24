@@ -344,6 +344,12 @@ pub fn run() {
             commands::update_research_session,
             commands::update_session_phase,
             commands::set_current_session,
+            commands::get_capture_notice,
+            commands::place_capture_card,
+            commands::hide_capture_card,
+            commands::undo_capture,
+            commands::retry_capture,
+            commands::copy_unsaved_capture,
             commands::save_context_snapshot,
             commands::get_context_snapshot,
 
@@ -547,6 +553,9 @@ pub fn run() {
                 let (config, keys) = services::shortcuts::load_config(&app_data_dir)
                     .register_available(|key| shortcuts.register(key).map_err(|e| e.to_string()));
                 log::info!("[Setup] {} global shortcuts active", keys.len());
+                if config.capture_selection.enabled {
+                    commands::prepare_card(app.handle());
+                }
                 *ACTIVE_SHORTCUTS.lock().unwrap() = ActiveShortcuts { config, keys };
             }
 

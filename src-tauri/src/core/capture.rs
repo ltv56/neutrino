@@ -1,5 +1,7 @@
 //! A passage selected in another app, turned into the text of a note.
 
+use super::overlay::Rect;
+
 const TITLE_CHARS: usize = 60;
 const SOURCE_TITLE_CHARS: usize = 120;
 
@@ -134,9 +136,80 @@ fn shorten(text: &str, max: usize) -> String {
     format!("{}…", head[..cut].trim_end_matches(|c: char| !c.is_alphanumeric()))
 }
 
+/// True when things next to each other on the screen came as lines of their own, like the cells
+/// of a table. `pieces` are the places of the text on the screen.
+pub fn splits_rows(text: &str, pieces: &[Rect]) -> bool {
+    let mut pieces = pieces.to_vec();
+    pieces.sort_by_key(|piece| piece.top);
+    let mut rows = 0;
+    let mut row_bottom = i32::MIN;
+    for piece in pieces {
+        if piece.center().1 >= row_bottom {
+            rows += 1;
+            row_bottom = piece.bottom;
+        }
+    }
+    let lines = text.lines().filter(|line| !line.trim().is_empty()).count();
+    rows > 0 && rows < lines
+}
+
+/// Puts the cells of a table back into rows, with tabs between them as copying does. None when the
+/// places do not make clear which cell belongs where: a cell of several lines, or a missing one.
+pub fn join_rows(text: &str, pieces: &[Rect]) -> Option<String> {
+    let cells: Vec<&str> = text.lines().map(str::trim).filter(|cell| !cell.is_empty()).collect();
+    if cells.len() != pieces.len() {
+        return None;
+    }
+    let mut rows: Vec<Vec<&str>> = Vec::new();
+    let mut before: Option<Rect> = None;
+    for (cell, &piece) in cells.into_iter().zip(pieces) {
+        let height = piece.center().1;
+        let is_beside = before.is_some_and(|b| piece.left >= b.right && b.top < height && height < b.bottom);
+        match rows.last_mut() {
+            Some(row) if is_beside => row.push(cell),
+            _ => rows.push(vec![cell]),
+        }
+        before = Some(piece);
+    }
+    let is_even = rows.windows(2).all(|pair| pair[0].len() == pair[1].len());
+    (is_even && !rows.is_empty()).then(|| rows.iter().map(|row| row.join("\t")).collect::<Vec<_>>().join("\n"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn piece(left: i32, top: i32, width: i32) -> Rect {
+        Rect { left, top, right: left + width, bottom: top + 20 }
+    }
+
+    #[test]
+    fn notices_a_table_that_lost_its_rows() {
+        let table = [piece(0, 0, 10), piece(100, 0, 80), piece(300, 2, 60), piece(0, 40, 10), piece(100, 40, 90), piece(300, 42, 70)];
+        assert!(splits_rows("7\nGroups\nShown\n8\nMessages\nPartly", &table));
+        assert!(!splits_rows("7\tGroups\tShown\n8\tMessages\tPartly", &table));
+    }
+
+    #[test]
+    fn puts_cells_back_into_rows() {
+        let two_rows = [piece(0, 0, 10), piece(100, 0, 80), piece(300, 2, 60), piece(0, 40, 10), piece(100, 40, 90), piece(300, 42, 70)];
+        let cells = "7\r\nGroups\r\nShown\r\n8\r\nMessages\r\nPartly";
+        assert_eq!(join_rows(cells, &two_rows).as_deref(), Some("7\tGroups\tShown\n8\tMessages\tPartly"));
+        // a wrapped cell has two places
+        assert_eq!(join_rows("7\nGroups\nShown\n8\nMessages", &two_rows), None);
+        // the second row has an empty cell: which one is not known
+        assert_eq!(join_rows("7\nGroups\nShown\n8\nPartly", &two_rows[..5]), None);
+        assert_eq!(join_rows("", &[]), None);
+    }
+
+    #[test]
+    fn plain_paragraphs_have_their_rows() {
+        // one paragraph over three rows, with a bold word in the second
+        let wrapped = [piece(0, 0, 500), piece(0, 24, 200), piece(200, 24, 60), piece(260, 24, 240), piece(0, 48, 90)];
+        assert!(!splits_rows("One long paragraph", &wrapped));
+        assert!(!splits_rows("Title\n\nFirst\nSecond", &[piece(0, 0, 90), piece(0, 40, 90), piece(0, 60, 90)]));
+        assert!(!splits_rows("No\nplaces\nknown", &[]));
+    }
 
     #[test]
     fn keeps_lines_and_paragraphs() {

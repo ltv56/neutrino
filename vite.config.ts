@@ -52,6 +52,7 @@ export default defineConfig({
     sourcemap: false,
     chunkSizeWarningLimit: 1500,
     rollupOptions: {
+      input: ['index.html', 'capture-card.html'],
       output: {
         manualChunks: {
           'react-core': ['react', 'react-dom', 'react-dom/client'],

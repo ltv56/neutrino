@@ -114,6 +114,11 @@ export const NotesList: React.FC<NotesListProps> = ({
     return () => window.removeEventListener('note-created', handleNoteCreated as EventListener);
   }, [loadNotes]);
 
+  useEffect(() => {
+    window.addEventListener('note-deleted', loadNotes);
+    return () => window.removeEventListener('note-deleted', loadNotes);
+  }, [loadNotes]);
+
   const handleNoteClick = (noteId: string, title: string) => {
     setSelectedFolderId(null); // Clear folder selection when a note is clicked
     onNoteSelect?.(noteId, title);
@@ -132,9 +137,8 @@ export const NotesList: React.FC<NotesListProps> = ({
   const handleDeleteNote = async (noteId: string): Promise<void> => {
     try {
       await noteService.delete(noteId);
-      loadNotes();
 
-      // Notify to close the tab
+      // closes its tab and reloads this list
       window.dispatchEvent(new CustomEvent('note-deleted', {
         detail: { noteId }
       }));

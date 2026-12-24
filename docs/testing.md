@@ -72,8 +72,17 @@ cd src-tauri && cargo test selection -- --ignored --test-threads=1   # clipboard
 1. Select text in a browser, a PDF in the browser, Word or a terminal and press the shortcut: the note holds the text as a quote with its line breaks, then the window title and the app. The other app keeps the focus.
 2. Copy a picture or a file first, then save a selection: pasting still gives the picture or the file.
 3. In a terminal running `ping` with nothing selected: the shortcut saves nothing and `ping` goes on.
-4. The log says `[Capture] Not saved` with the reason for: nothing selected (also VS Code, which copies the whole line), a password field, Neutrino itself in front, a window running as administrator.
+4. The card and the log give the reason, and nothing is saved, for: nothing selected (also VS Code, which copies the whole line), a password field, Neutrino itself in front, a window running as administrator.
 5. Save with the main window hidden in the tray: the note is there when it is shown again.
+6. The card shows next to the selection and never takes the focus: keep typing in the other app while it is there. It hides after 4 s, not while the mouse is on it. X closes it at once; going to another window does too, except when saving failed.
+7. Undo removes the note, its open tab, and the `Captures` folder if this capture made it. A note edited since then goes to the trash.
+8. Saving fails (on a copy of the data dir, add a trigger that aborts inserts into `notes`): the card stays with Try again and Copy text.
+9. On a chat page (ChatGPT): select rows of a table inside a message, save. The note keeps the rows, with a tab between cells.
+10. Keep Ctrl+Alt down for 2 s after pressing S: the text is still saved. In a terminal or a PDF it is saved when the keys are released.
+11. Press the shortcut many times on one selection: one note while the card is there. Press again just as the card hides (4 s): it comes back.
+12. Double-click Undo and Try again: nothing under the card gets the second click, and a retried note stays.
+13. In a terminal with nothing selected, keep Ctrl+Alt down and go to another window: nothing is copied or saved.
+14. The card stays on the screen and off the selection: at the edges, maximized, in full screen, on a second monitor with another scale. No dark line at its right edge.
 
 ## Find in a PDF (by hand)
 

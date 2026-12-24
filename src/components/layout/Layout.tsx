@@ -147,25 +147,21 @@ const Layout: React.FC = () => {
     window.addEventListener('command-palette:toggle', handleCommandPaletteToggle);
     window.addEventListener('workspace:open-settings', handleOpenSettings);
 
-    let cancelled = false;
-    let unlistenFloating: (() => void) | undefined;
-    void listen<{ noteId: string; sessionId: string }>('floating-note-saved', (event) => {
-      window.dispatchEvent(new CustomEvent('note-created', { detail: { noteId: event.payload.noteId } }));
-      window.dispatchEvent(new Event('session:documents-changed'));
-      void refetchSessionsRef.current();
-    }).then((fn) => {
-      if (cancelled) {
-        fn();
-      } else {
-        unlistenFloating = fn;
-      }
-    }).catch(() => {});
+    const listeners = [
+      listen<{ noteId: string; sessionId: string }>('floating-note-saved', (event) => {
+        window.dispatchEvent(new CustomEvent('note-created', { detail: { noteId: event.payload.noteId } }));
+        window.dispatchEvent(new Event('session:documents-changed'));
+        void refetchSessionsRef.current();
+      }),
+      listen<{ noteId: string }>('capture-undone', (event) => {
+        window.dispatchEvent(new CustomEvent('note-deleted', { detail: { noteId: event.payload.noteId } }));
+      }),
+    ];
 
     return () => {
-      cancelled = true;
+      listeners.forEach((listener) => listener.then((stop) => stop()).catch(() => {}));
       window.removeEventListener('command-palette:toggle', handleCommandPaletteToggle);
       window.removeEventListener('workspace:open-settings', handleOpenSettings);
-      if (unlistenFloating) unlistenFloating();
     };
   }, []);
 

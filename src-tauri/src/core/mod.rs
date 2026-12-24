@@ -9,3 +9,4 @@ pub mod highlight_meta;
 pub mod identifiers;
 pub mod file_name;
 pub mod capture;
+pub mod overlay;

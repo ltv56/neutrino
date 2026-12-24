@@ -9,6 +9,7 @@ const CAPTURES_FOLDER: &str = "Captures";
 pub struct SavedCapture {
     pub note_id: Uuid,
     pub session_id: String,
+    pub session_title: String,
 }
 
 impl NoteRepository {
@@ -30,6 +31,11 @@ impl NoteRepository {
             Some(id) => id,
             None => SessionRepository::quick_notes_in_tx(&mut tx).await?,
         };
+
+        let session_title: String = sqlx::query_scalar("SELECT title FROM research_sessions WHERE id = ?")
+            .bind(&session_id)
+            .fetch_one(&mut *tx)
+            .await?;
 
         let now = Utc::now().to_rfc3339();
         let folder: Option<String> = sqlx::query_scalar(
@@ -81,7 +87,39 @@ impl NoteRepository {
         if let Err(e) = self.resolve_incoming_links(note_id, &title, &now).await {
             log::warn!("[Capture] Could not resolve links to the new note: {e}");
         }
-        Ok(SavedCapture { note_id, session_id })
+        Ok(SavedCapture { note_id, session_id, session_title })
+    }
+
+    /// Takes back a passage that was just saved, and the folder if it was made for it.
+    /// A note edited since then goes to the trash instead.
+    pub async fn undo_capture(&self, id: Uuid) -> DbResult<()> {
+        let id_str = id.to_string();
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let untouched: Option<(Option<String>, String)> = sqlx::query_as(
+            "SELECT folder_id, created_at FROM notes
+             WHERE id = ? AND note_type = 'capture' AND updated_at = created_at",
+        )
+        .bind(&id_str)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some((folder_id, saved_at)) = untouched else {
+            drop(tx);
+            self.delete(id).await?;
+            return Ok(());
+        };
+
+        sqlx::query("DELETE FROM notes WHERE id = ?").bind(&id_str).execute(&mut *tx).await?;
+        sqlx::query(
+            "DELETE FROM folders WHERE id = ?1 AND created_at = ?2
+               AND NOT EXISTS (SELECT 1 FROM notes WHERE folder_id = ?1)
+               AND NOT EXISTS (SELECT 1 FROM folders WHERE parent_folder_id = ?1)",
+        )
+        .bind(&folder_id)
+        .bind(&saved_at)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
     }
 }
 
@@ -126,7 +164,7 @@ mod tests {
         let second = notes.save_capture(Some(thesis.id), "Attention", "> a").await.unwrap();
 
         assert_ne!(first.note_id, second.note_id);
-        assert_eq!(first.session_id, thesis.id.to_string());
+        assert_eq!((first.session_id, first.session_title), (thesis.id.to_string(), "Thesis".to_string()));
         assert_eq!(placed(&pool).await, [row("Thesis", "Attention"), row("Thesis", "Attention (2)")]);
         let folders: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM folders").fetch_one(&*pool).await.unwrap();
         assert_eq!(folders, 1);
@@ -143,6 +181,53 @@ mod tests {
 
         assert_eq!(placed(&pool).await, [row("Quick Notes", "One"), row("Quick Notes", "Two")]);
         assert_eq!(sessions.find_all().await.unwrap().len(), 1);
+    }
+
+    async fn count(pool: &SqlitePool, table: &str) -> i64 {
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}"))).fetch_one(pool).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn undo_leaves_nothing_behind() {
+        let (pool, notes, sessions) = setup().await;
+        let thesis = sessions.create("Thesis".into(), None).await.unwrap();
+        let saved = notes.save_capture(Some(thesis.id), "Attention", "> a").await.unwrap();
+        notes.undo_capture(saved.note_id).await.unwrap();
+        for table in ["notes", "folders", "trash"] {
+            assert_eq!(count(&pool, table).await, 0, "{table}");
+        }
+    }
+
+    #[tokio::test]
+    async fn undo_keeps_the_other_captures_and_a_folder_the_user_made() {
+        let (pool, notes, sessions) = setup().await;
+        let thesis = sessions.create("Thesis".into(), None).await.unwrap();
+        let first = notes.save_capture(Some(thesis.id), "One", "> 1").await.unwrap();
+        notes.save_capture(Some(thesis.id), "Two", "> 2").await.unwrap();
+        notes.undo_capture(first.note_id).await.unwrap();
+        assert_eq!(placed(&pool).await, [row("Thesis", "Two")]);
+
+        let other = sessions.create("Other".into(), None).await.unwrap();
+        sqlx::query("INSERT INTO folders (id, name, session_id, created_at, updated_at) VALUES ('mine', 'Captures', ?, 'then', 'then')")
+            .bind(other.id.to_string())
+            .execute(&*pool)
+            .await
+            .unwrap();
+        let third = notes.save_capture(Some(other.id), "Three", "> 3").await.unwrap();
+        notes.undo_capture(third.note_id).await.unwrap();
+        assert_eq!(count(&pool, "folders WHERE id = 'mine'").await, 1);
+    }
+
+    #[tokio::test]
+    async fn undo_of_an_edited_note_can_still_be_restored() {
+        let (pool, notes, sessions) = setup().await;
+        let thesis = sessions.create("Thesis".into(), None).await.unwrap();
+        let saved = notes.save_capture(Some(thesis.id), "Attention", "> a").await.unwrap();
+        notes.update(saved.note_id, "Attention".into(), "> a\n\nmy own words".into()).await.unwrap();
+        notes.undo_capture(saved.note_id).await.unwrap();
+        assert_eq!((count(&pool, "notes").await, count(&pool, "trash").await), (0, 1));
+        // pressing Undo twice is harmless
+        notes.undo_capture(saved.note_id).await.unwrap();
     }
 
     #[tokio::test]
