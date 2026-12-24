@@ -164,6 +164,10 @@ fn update_global_shortcuts(
     if let Ok(dir) = documents::storage::data_dir(&app) {
         let _ = services::shortcuts::save_config(&dir, &config);
     }
+    // it can have been off when the app started
+    if config.capture_selection.enabled {
+        commands::prepare_card(&app);
+    }
     *active = ActiveShortcuts { config: config.clone(), keys };
     Ok(config)
 }
