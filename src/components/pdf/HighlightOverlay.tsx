@@ -381,7 +381,6 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
                 <button
                   type="button"
                   role="menuitem"
-                  autoFocus
                   onClick={() => {
                     const target = hoveredHighlight;
                     setMenuAnchor(null);

@@ -178,7 +178,6 @@ const SessionDocumentsList: React.FC<SessionDocumentsListProps> = ({
             <button
               type="button"
               role="menuitem"
-              autoFocus
               onClick={() => {
                 const target = openMenu.doc;
                 setOpenMenu(null);

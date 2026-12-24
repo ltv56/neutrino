@@ -361,7 +361,6 @@ const LibraryTab: React.FC = () => {
           <button
             type="button"
             role="menuitem"
-            autoFocus
             onClick={() => {
               const target = menuState.doc;
               setMenuState(null);

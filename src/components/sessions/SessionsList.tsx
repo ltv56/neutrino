@@ -215,7 +215,6 @@ export const SessionsList: React.FC<SessionsListProps> = ({
             <button
               type="button"
               role="menuitem"
-              autoFocus
               onClick={() => {
                 const target = menuState.session;
                 setMenuState(null);
@@ -231,7 +230,6 @@ export const SessionsList: React.FC<SessionsListProps> = ({
           <button
             type="button"
             role="menuitem"
-            autoFocus={currentSession?.id === menuState.session.id}
             onClick={() => {
               const target = menuState.session;
               setMenuState(null);

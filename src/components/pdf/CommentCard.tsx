@@ -138,7 +138,6 @@ const CommentCard: React.FC<CommentCardProps> = ({
                 <button
                   type="button"
                   role="menuitem"
-                  autoFocus
                   onClick={() => {
                     setMenuAnchor(null);
                     onDelete();
