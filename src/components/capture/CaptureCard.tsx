@@ -226,10 +226,10 @@ export const CaptureCard: React.FC = () => {
     if (notice.kind !== 'saved') return;
     setProblem(null);
     try {
-      const session = await captureCardService.move(notice.noteId, sessionId);
+      const place = await captureCardService.move(notice.noteId, sessionId);
       if (latest.current !== notice) return;
       // not a new notice: what is being typed stays
-      const moved = { ...notice, sessionId, session, open: false };
+      const moved = { ...notice, ...place, sessionId, open: false };
       latest.current = moved;
       setNotice(moved);
     } catch {

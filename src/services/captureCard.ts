@@ -53,8 +53,8 @@ export const captureCardService = {
     return await invoke('get_research_sessions');
   },
 
-  /** Gives back the title of the session the passage is in now. */
-  async move(noteId: string, sessionId: string): Promise<string> {
+  /** Gives back the title of the new session, and the note the passage is in now. */
+  async move(noteId: string, sessionId: string): Promise<{ noteId: string; session: string }> {
     return await invoke('move_capture', { noteId, sessionId });
   },
 

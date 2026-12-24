@@ -21,10 +21,14 @@ pub struct ClipboardContent {
     pub context: Option<WindowContext>,
 }
 
-/// Off by default: nothing reads the clipboard before the user turns this on.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+/// All off by default. A file from an older version lacks the newer fields.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct CaptureConfig {
+    /// Nothing reads the clipboard before the user turns this on.
     pub clipboard_enabled: bool,
+    /// The capture shortcut collects the passages of one page or document in one note.
+    pub one_note_per_source: bool,
 }
 
 pub fn load_config(data_dir: &Path) -> CaptureConfig {
@@ -246,9 +250,13 @@ mod config_tests {
         assert!(!load_config(&dir).clipboard_enabled);
 
         for enabled in [true, false] {
-            save_config(&dir, &CaptureConfig { clipboard_enabled: enabled }).unwrap();
-            assert_eq!(load_config(&dir).clipboard_enabled, enabled);
+            let config = CaptureConfig { clipboard_enabled: enabled, one_note_per_source: !enabled };
+            save_config(&dir, &config).unwrap();
+            assert_eq!(load_config(&dir), config);
         }
+        // written before there was a second setting: the first one must survive
+        std::fs::write(dir.join("capture.json"), r#"{ "clipboard_enabled": true }"#).unwrap();
+        assert_eq!(load_config(&dir), CaptureConfig { clipboard_enabled: true, one_note_per_source: false });
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

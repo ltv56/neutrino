@@ -210,12 +210,13 @@ fn update_capture_settings(
     let data_dir = documents::storage::data_dir(&app).map_err(|e| e.to_string())?;
     // one lock for file and listener, so quick toggles cannot leave them disagreeing
     let monitor = get_clipboard_monitor().lock().unwrap();
+    let turned_off = !config.clipboard_enabled && services::clipboard_monitor::load_config(&data_dir).clipboard_enabled;
     // turning off stops first: a failed save must not keep the clipboard watched
     if !config.clipboard_enabled {
         monitor.stop();
     }
     services::clipboard_monitor::save_config(&data_dir, &config).map_err(|e| {
-        if config.clipboard_enabled {
+        if !turned_off {
             e
         } else {
             format!("Stopped for now, but it will start again at next launch. {e}")

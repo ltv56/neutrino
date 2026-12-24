@@ -86,6 +86,9 @@ cd src-tauri && cargo test selection -- --ignored --test-threads=1   # clipboard
 15. Press Add thought, or the shortcut again on the same text: the card opens. Type a thought, then Enter or Save: the app being read has the keyboard again and the thought is between the quote and the source. Esc drops what was typed; X, clicking away and going to another window keep it.
 16. Click the name of the session on the card and pick another one with the mouse, and with Tab, Enter, arrows, Enter: the note moves to the Captures folder there, and an empty folder made for it is gone. Undo still removes the note.
 17. Add a thought while the note is open in the editor: it appears there, and typing on does not remove it.
+18. Settings > Reader & Editor > One note per source: on. Save two passages of one page: one note, named after the page, with the source on its first line and the passages in the order they were saved. A page that only counts messages, `(3) Chat`, keeps its note, and so does a note that was renamed or lost its first line.
+19. In that note, Undo takes out only the last passage; with a thought a copy goes to the trash. Another session on the card moves only that passage. A thought goes under its own passage.
+20. Save a passage while its note is open in the editor: it appears there, and typing on keeps both.
 
 ## Find in a PDF (by hand)
 

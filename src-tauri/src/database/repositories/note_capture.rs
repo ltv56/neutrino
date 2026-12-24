@@ -1,7 +1,7 @@
 use super::session::unique_name;
 use super::{DbResult, NoteRepository, SessionRepository};
 use chrono::Utc;
-use sqlx::SqliteConnection;
+use sqlx::{Sqlite, SqliteConnection, Transaction};
 use uuid::Uuid;
 
 const CAPTURES_FOLDER: &str = "Captures";
@@ -24,43 +24,18 @@ impl NoteRepository {
     ) -> DbResult<SavedCapture> {
         // takes the write lock first: the title and folder checks must still hold at the insert
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
-        let open_session: Option<String> = sqlx::query_scalar("SELECT id FROM research_sessions WHERE id = ?")
-            .bind(session.map(|id| id.to_string()))
-            .fetch_optional(&mut *tx)
-            .await?;
-        let session_id = match open_session {
-            Some(id) => id,
-            None => SessionRepository::quick_notes_in_tx(&mut tx).await?,
-        };
-
-        let session_title: String = sqlx::query_scalar("SELECT title FROM research_sessions WHERE id = ?")
-            .bind(&session_id)
-            .fetch_one(&mut *tx)
-            .await?;
-
-        let now = Utc::now().to_rfc3339();
-        let folder_id = captures_folder(&mut tx, &session_id, &now).await?;
-        let title = free_title(&mut tx, &session_id, title).await?;
-        let note_id = Uuid::new_v4();
-        sqlx::query(
-            "INSERT INTO notes (id, session_id, folder_id, title, content, note_type, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, 'capture', ?6, ?6)",
-        )
-        .bind(note_id.to_string())
-        .bind(&session_id)
-        .bind(&folder_id)
-        .bind(&title)
-        .bind(content)
-        .bind(&now)
-        .execute(&mut *tx)
-        .await?;
+        let (session_id, session_title) = capture_session(&mut tx, session).await?;
+        let (note_id, title) = insert_capture(&mut tx, &session_id, title, content, None).await?;
         tx.commit().await?;
-
-        // the passage is saved; links that already point at this title can wait for the next edit
-        if let Err(e) = self.resolve_incoming_links(note_id, &title, &now).await {
-            log::warn!("[Capture] Could not resolve links to the new note: {e}");
-        }
+        self.link_new_capture(note_id, &title).await;
         Ok(SavedCapture { note_id, session_id, session_title })
+    }
+
+    /// The passage is saved by now; links that already point at this title can wait for the next edit.
+    pub(super) async fn link_new_capture(&self, id: Uuid, title: &str) {
+        if let Err(e) = self.resolve_incoming_links(id, title, &Utc::now().to_rfc3339()).await {
+            log::warn!("[Capture] Could not resolve links to the note: {e}");
+        }
     }
 
     /// Rewrites the text of a captured note. Gives back its title and the new text, or None when the note is gone.
@@ -122,10 +97,8 @@ impl NoteRepository {
         drop_folder_made_for(&mut tx, from_folder.as_deref(), &saved_at).await?;
         tx.commit().await?;
 
-        if new_title != title
-            && let Err(e) = self.resolve_incoming_links(id, &new_title, &Utc::now().to_rfc3339()).await
-        {
-            log::warn!("[Capture] Could not resolve links to the moved note: {e}");
+        if new_title != title {
+            self.link_new_capture(id, &new_title).await;
         }
         Ok(Some(moved))
     }
@@ -155,6 +128,51 @@ impl NoteRepository {
     }
 }
 
+/// Id and title of `session`, or of Quick Notes when that session is gone.
+pub(super) async fn capture_session(
+    tx: &mut Transaction<'_, Sqlite>,
+    session: Option<Uuid>,
+) -> DbResult<(String, String)> {
+    let open: Option<(String, String)> = sqlx::query_as("SELECT id, title FROM research_sessions WHERE id = ?")
+        .bind(session.map(|id| id.to_string()))
+        .fetch_optional(&mut **tx)
+        .await?;
+    if let Some(open) = open {
+        return Ok(open);
+    }
+    let id = SessionRepository::quick_notes_in_tx(tx).await?;
+    let title = sqlx::query_scalar("SELECT title FROM research_sessions WHERE id = ?").bind(&id).fetch_one(&mut **tx).await?;
+    Ok((id, title))
+}
+
+/// `source` is set on a note that collects the passages of one source. Gives back the id and the title the note got.
+pub(super) async fn insert_capture(
+    tx: &mut SqliteConnection,
+    session_id: &str,
+    title: &str,
+    content: &str,
+    source: Option<&str>,
+) -> DbResult<(Uuid, String)> {
+    let now = Utc::now().to_rfc3339();
+    let folder_id = captures_folder(tx, session_id, &now).await?;
+    let title = free_title(tx, session_id, title).await?;
+    let id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO notes (id, session_id, folder_id, title, content, note_type, created_at, updated_at, capture_source)
+         VALUES (?1, ?2, ?3, ?4, ?5, 'capture', ?6, ?6, ?7)",
+    )
+    .bind(id.to_string())
+    .bind(session_id)
+    .bind(&folder_id)
+    .bind(&title)
+    .bind(content)
+    .bind(&now)
+    .bind(source)
+    .execute(&mut *tx)
+    .await?;
+    Ok((id, title))
+}
+
 /// The "Captures" folder of a session. A new one gets the time of the note it is made for.
 async fn captures_folder(tx: &mut SqliteConnection, session_id: &str, saved_at: &str) -> DbResult<String> {
     let folder: Option<String> = sqlx::query_scalar(
@@ -180,7 +198,7 @@ async fn captures_folder(tx: &mut SqliteConnection, session_id: &str, saved_at: 
 }
 
 /// Removes the folder that was made for a note saved at `saved_at`, if it is empty now.
-async fn drop_folder_made_for(tx: &mut SqliteConnection, folder_id: Option<&str>, saved_at: &str) -> DbResult<()> {
+pub(super) async fn drop_folder_made_for(tx: &mut SqliteConnection, folder_id: Option<&str>, saved_at: &str) -> DbResult<()> {
     sqlx::query(
         "DELETE FROM folders WHERE id = ?1 AND created_at = ?2
            AND NOT EXISTS (SELECT 1 FROM notes WHERE folder_id = ?1)

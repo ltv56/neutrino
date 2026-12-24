@@ -24,6 +24,14 @@ pub struct Source {
     pub title: String,
 }
 
+/// The note that collects the passages of one source.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceNote {
+    pub title: String,
+    /// Its first line when it is new. The note also remembers it apart from its text, so the user can edit that line.
+    pub heading: String,
+}
+
 impl Source {
     pub fn new(program: &str, window_title: &str) -> Self {
         // Edge puts a zero-width space in its own name
@@ -38,6 +46,7 @@ impl Source {
             }
             None => named_in_title(program, title),
         };
+        let title = without_count(title);
         // a page title must not become a link in the note
         let title = title.replace("[[", "[").replace("]]", "]");
         Self { app, title: shorten(&title, SOURCE_TITLE_CHARS) }
@@ -51,6 +60,22 @@ impl Source {
             .collect::<Vec<_>>()
             .join(" · ")
     }
+
+    pub fn note(&self) -> SourceNote {
+        let line = self.line();
+        SourceNote {
+            title: note_title(if self.title.is_empty() { &self.app } else { &self.title }),
+            heading: if line.is_empty() { "Unknown source".into() } else { line },
+        }
+    }
+}
+
+/// "(3) Chat" is the page "Chat" with three new messages. A year stays.
+fn without_count(title: &str) -> &str {
+    let Some((count, page)) = title.strip_prefix('(').and_then(|rest| rest.split_once(") ")) else { return title };
+    let digits = count.strip_suffix('+').unwrap_or(count);
+    let is_count = (1..=3).contains(&digits.len()) && digits.chars().all(|c| c.is_ascii_digit());
+    if is_count { page.trim_start() } else { title }
 }
 
 /// "Paper and 2 more pages - Personal" is the page "Paper".
@@ -112,26 +137,51 @@ pub fn note_title(text: &str) -> String {
     shorten(&first.replace(['[', ']', '|'], ""), TITLE_CHARS)
 }
 
-/// What the note says once `thought` is written. `untouched` is what it said when the card wrote it last:
-/// a note edited since then keeps its text and gets the thought at the end.
-pub fn with_thought(content: &str, untouched: Option<(&str, &Source, &str)>, thought: &str) -> String {
-    if let Some((text, source, before)) = untouched
-        && content == note_content(text, source, before)
-    {
-        return note_content(text, source, thought);
-    }
-    if thought.is_empty() { content.to_string() } else { format!("{}\n\n{thought}", content.trim_end()) }
-}
-
-/// The passage as a quote, the reader's thought about it, and the source.
-pub fn note_content(text: &str, source: &Source, thought: &str) -> String {
+/// The passage as a quote, and the reader's thought about it.
+pub fn passage_block(text: &str, thought: &str) -> String {
     let quote = text
         .lines()
         .map(|line| if line.is_empty() { ">".to_string() } else { format!("> {line}") })
         .collect::<Vec<_>>()
         .join("\n");
-    let source = source.line();
-    [quote.as_str(), thought, &source].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("\n\n")
+    paragraphs(&[&quote, thought])
+}
+
+/// A note of one passage, with its source at the end.
+pub fn note_content(text: &str, source: &Source, thought: &str) -> String {
+    paragraphs(&[&passage_block(text, thought), &source.line()])
+}
+
+pub fn with_passage(content: &str, block: &str) -> String {
+    paragraphs(&[content.trim_end(), block])
+}
+
+/// None when the passage is not there as it was written.
+pub fn without_passage(content: &str, block: &str) -> Option<String> {
+    replace_block(content, block, "")
+}
+
+/// What the note says once `thought` is written under its passage. `written` is the passage and the thought it has now.
+/// When the user has changed them the thought goes to the end.
+pub fn with_thought(content: &str, written: Option<(&str, &str)>, thought: &str) -> String {
+    let in_place = written
+        .and_then(|(text, before)| replace_block(content, &passage_block(text, before), &passage_block(text, thought)));
+    in_place.unwrap_or_else(|| if thought.is_empty() { content.to_string() } else { with_passage(content, thought) })
+}
+
+/// Puts `new` where the paragraphs `old` are, the last ones when they are there twice.
+fn replace_block(content: &str, old: &str, new: &str) -> Option<String> {
+    let (before, after) = content.rmatch_indices(old).find_map(|(at, _)| {
+        let (before, after) = (&content[..at], &content[at + old.len()..]);
+        let is_whole =
+            (before.is_empty() || before.ends_with("\n\n")) && (after.trim().is_empty() || after.starts_with("\n\n"));
+        is_whole.then_some((before, after))
+    })?;
+    Some(paragraphs(&[before.trim_end_matches('\n'), new, after.trim_start_matches('\n')]))
+}
+
+fn paragraphs(parts: &[&str]) -> String {
+    parts.iter().filter(|part| !part.is_empty()).copied().collect::<Vec<_>>().join("\n\n")
 }
 
 /// One line of at most `max` characters, cut between words when it can be.
@@ -203,22 +253,64 @@ mod tests {
     fn a_thought_goes_between_the_quote_and_the_source() {
         let source = Source { app: "Chrome".into(), title: "Paper".into() };
         let saved = note_content("One.", &source, "");
-        let first = with_thought(&saved, Some(("One.", &source, "")), "Compare with sparse attention");
+        let first = with_thought(&saved, Some(("One.", "")), "Compare with sparse attention");
         assert_eq!(first, "> One.\n\nCompare with sparse attention\n\nPaper · Chrome");
         // written again from the same card: replaced, not added
-        let second = with_thought(&first, Some(("One.", &source, "Compare with sparse attention")), "Check the cost");
+        let second = with_thought(&first, Some(("One.", "Compare with sparse attention")), "Check the cost");
         assert_eq!(second, "> One.\n\nCheck the cost\n\nPaper · Chrome");
-        assert_eq!(with_thought(&second, Some(("One.", &source, "Check the cost")), ""), saved);
+        assert_eq!(with_thought(&second, Some(("One.", "Check the cost")), ""), saved);
     }
 
     #[test]
     fn a_thought_never_replaces_what_was_typed_in_the_editor() {
-        let source = Source { app: "Chrome".into(), title: "Paper".into() };
-        let edited = "> One.\n\nPaper · Chrome\n\nmy own words\n";
-        let expected = "> One.\n\nPaper · Chrome\n\nmy own words\n\nWhy?";
-        assert_eq!(with_thought(edited, Some(("One.", &source, "")), "Why?"), expected);
-        assert_eq!(with_thought(edited, None, "Why?"), expected);
+        let edited = "> One.\n\nPaper · Chrome\n\nmy own words";
+        let expected = "> One.\n\nWhy?\n\nPaper · Chrome\n\nmy own words";
+        assert_eq!(with_thought(edited, Some(("One.", "")), "Why?"), expected);
+        // the passage or the thought was changed
+        let at_the_end = "> One.\n\nPaper · Chrome\n\nmy own words\n\nWhy?";
+        assert_eq!(with_thought(edited, Some(("Two.", "")), "Why?"), at_the_end);
+        assert_eq!(with_thought(edited, Some(("One.", "Old")), "Why?"), at_the_end);
+        assert_eq!(with_thought(edited, None, "Why?"), at_the_end);
         assert_eq!(with_thought(edited, None, ""), edited);
+    }
+
+    #[test]
+    fn one_note_collects_the_passages_of_a_source() {
+        let note = Source::new("chrome.exe", "How attention works? - Google Chrome").note();
+        assert_eq!((note.title.as_str(), note.heading.as_str()), ("How attention works?", "How attention works? · Chrome"));
+
+        let one = with_passage(&note.heading, &passage_block("One.", ""));
+        let two = with_passage(&one, &passage_block("Two.\n\nThree.", ""));
+        assert_eq!(two, "How attention works? · Chrome\n\n> One.\n\n> Two.\n>\n> Three.");
+        let thought = with_thought(&two, Some(("One.", "")), "Why?");
+        assert_eq!(thought, "How attention works? · Chrome\n\n> One.\n\nWhy?\n\n> Two.\n>\n> Three.");
+
+        assert_eq!(without_passage(&thought, &passage_block("One.", "Why?")).unwrap(), "How attention works? · Chrome\n\n> Two.\n>\n> Three.");
+        assert_eq!(without_passage(&one, &passage_block("One.", "")).unwrap(), note.heading);
+    }
+
+    #[test]
+    fn only_the_passage_just_saved_is_taken_out() {
+        let twice = "Paper · Chrome\n\n> One.\n\nmine\n\n> One.\n\nalso mine\n";
+        assert_eq!(without_passage(twice, "> One.").unwrap(), "Paper · Chrome\n\n> One.\n\nmine\n\nalso mine\n");
+        // a part of a longer quote is another passage
+        for content in ["> One.\n> Two.", "> Zero.\n> One.", "> One. And more"] {
+            assert_eq!(without_passage(content, "> One."), None, "{content}");
+        }
+    }
+
+    #[test]
+    fn a_page_keeps_its_note_when_it_only_counts_messages() {
+        let title = |window: &str| Source::new("chrome.exe", window).title;
+        assert_eq!([title("(3) Chat"), title("(99+) Chat"), title("Chat")], ["Chat", "Chat", "Chat"]);
+        for stays in ["(2019) Results", "(a) Results", "(3)", "()  x"] {
+            assert_eq!(title(stays), stays.split_whitespace().collect::<Vec<_>>().join(" "));
+        }
+        // nothing known about the window
+        let unknown = Source::new("", "").note();
+        assert_eq!((unknown.title.as_str(), unknown.heading.as_str()), ("Captured text", "Unknown source"));
+        let terminal = Source { app: "Terminal".into(), title: String::new() }.note();
+        assert_eq!((terminal.title.as_str(), terminal.heading.as_str()), ("Terminal", "Terminal"));
     }
 
     #[test]

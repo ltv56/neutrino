@@ -6,10 +6,11 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use uuid::Uuid;
 
-use crate::core::capture::{clean_text, note_content, note_title, with_thought, Source};
+use crate::core::capture::{clean_text, note_content, note_title, passage_block, with_thought, Source};
 use crate::core::overlay::{Rect, Side};
-use crate::database::repositories::SavedCapture;
+use crate::database::repositories::{Collected, RewrittenNote, SavedCapture};
 use crate::database::Database;
+use crate::services::clipboard_monitor::load_config;
 use crate::services::overlay;
 use crate::services::selection::{self, Selection, Unread};
 
@@ -47,6 +48,8 @@ pub enum Notice {
 struct Passage {
     text: String,
     source: Source,
+    /// Saved into the note of its source, not as a note of its own.
+    collected: bool,
 }
 
 struct CardState {
@@ -148,15 +151,32 @@ fn passage(selection: Selection) -> Result<Passage, Unread> {
     Ok(Passage {
         text: clean_text(&selection.text).ok_or(Unread::Nothing)?,
         source: Source::new(&selection.window.app_name, &selection.window.window_title),
+        collected: false,
     })
 }
 
-async fn save(app: &AppHandle, passage: Passage) -> Notice {
+/// The setting is read each time, so a change in Settings counts from the next passage.
+fn one_note_per_source(app: &AppHandle) -> bool {
+    crate::documents::storage::data_dir(app).is_ok_and(|dir| load_config(&dir).one_note_per_source)
+}
+
+async fn save(app: &AppHandle, mut passage: Passage) -> Notice {
     let session = *CURRENT_SESSION.lock().unwrap();
-    let title = note_title(&passage.text);
-    let content = note_content(&passage.text, &passage.source, "");
-    let saved = match app.state::<Database>().notes().save_capture(session, &title, &content).await {
-        Ok(saved) => saved,
+    let database = app.state::<Database>();
+    let notes = database.notes();
+    passage.collected = one_note_per_source(app);
+    let result = if passage.collected {
+        notes.collect_passage(session, &passage.source.note(), &passage_block(&passage.text, "")).await
+    } else {
+        let content = note_content(&passage.text, &passage.source, "");
+        let saved = notes.save_capture(session, &note_title(&passage.text), &content).await;
+        saved.map(|saved| Collected { saved, rewritten: None })
+    };
+    let saved = match result {
+        Ok(Collected { saved, rewritten }) => {
+            show_in_editor(app, rewritten);
+            saved
+        }
         Err(e) => {
             log::error!("[Capture] Not saved: {e}");
             *UNSAVED.lock().unwrap() = Some(passage);
@@ -185,6 +205,13 @@ fn reload_lists(app: &AppHandle, saved: &SavedCapture) {
         "floating-note-saved",
         serde_json::json!({ "noteId": saved.note_id, "sessionId": saved.session_id }),
     );
+}
+
+/// The note can be open in the editor, which would write its old text back.
+fn show_in_editor(app: &AppHandle, rewritten: Option<RewrittenNote>) {
+    if let Some(RewrittenNote { id, title, content }) = rewritten {
+        let _ = app.emit("capture-rewritten", serde_json::json!({ "noteId": id, "title": title, "content": content }));
+    }
 }
 
 fn show_card(app: &AppHandle, notice: Notice, anchor: Rect) {
@@ -284,14 +311,41 @@ fn forget_notice() {
 #[tauri::command]
 pub async fn undo_capture(app: AppHandle, note_id: String) -> Result<(), String> {
     let id = Uuid::parse_str(&note_id).map_err(|e| e.to_string())?;
-    app.state::<Database>().notes().undo_capture(id).await.map_err(|e| {
-        log::error!("[Capture] Not removed: {e}");
-        e.to_string()
-    })?;
+    let rest = take_back(&app, id).await.inspect_err(|e| log::error!("[Capture] Not removed: {e}"))?;
     forget_notice();
     give_focus_back(&app);
-    let _ = app.emit("capture-undone", serde_json::json!({ "noteId": id }));
+    match rest {
+        Some(note) => show_in_editor(&app, Some(note)),
+        None => tell_undone(&app, id),
+    }
     Ok(())
+}
+
+/// Gives back the note when it holds other passages and stays.
+async fn take_back(app: &AppHandle, id: Uuid) -> Result<Option<RewrittenNote>, String> {
+    let written = CARD_STATE.lock().unwrap().written(id).map(|(passage, thought)| (passage.clone(), thought.to_string()));
+    let (passage, thought) = written.ok_or("The card is about another passage")?;
+    let database = app.state::<Database>();
+    let notes = database.notes();
+    if !passage.collected {
+        return notes.undo_capture(id).await.map(|()| None).map_err(|e| e.to_string());
+    }
+    let (note, block) = (passage.source.note(), passage_block(&passage.text, &thought));
+    if !thought.is_empty() {
+        // the reader's own words: a copy goes to the trash, as with a note of its own
+        let session = match &CARD_STATE.lock().unwrap().notice {
+            Some(Notice::Saved { session_id, .. }) => Uuid::parse_str(session_id).ok(),
+            _ => None,
+        };
+        let content = note_content(&passage.text, &passage.source, &thought);
+        let copy = notes.save_capture(session, &note_title(&passage.text), &content).await.map_err(|e| e.to_string())?;
+        notes.delete(copy.note_id).await.map_err(|e| e.to_string())?;
+    }
+    notes.take_out_passage(id, &note, &block).await.map_err(|e| e.to_string())
+}
+
+fn tell_undone(app: &AppHandle, id: Uuid) {
+    let _ = app.emit("capture-undone", serde_json::json!({ "noteId": id }));
 }
 
 /// Writes the reader's thought under the passage.
@@ -301,8 +355,8 @@ pub async fn set_capture_thought(app: AppHandle, note_id: String, thought: Strin
     let thought = thought.split_whitespace().collect::<Vec<_>>().join(" ");
     let written = CARD_STATE.lock().unwrap().written(id).map(|(passage, before)| (passage.clone(), before.to_string()));
     let rewrite = |content: &str| {
-        let untouched = written.as_ref().map(|(passage, before)| (passage.text.as_str(), &passage.source, before.as_str()));
-        with_thought(content, untouched, &thought)
+        let written = written.as_ref().map(|(passage, before)| (passage.text.as_str(), before.as_str()));
+        with_thought(content, written, &thought)
     };
     let rewritten = app.state::<Database>().notes().rewrite_capture(id, rewrite).await;
     let (title, content) = rewritten.map_err(|e| e.to_string()).and_then(|note| note.ok_or("The note is gone".into())).inspect_err(|e| {
@@ -314,28 +368,52 @@ pub async fn set_capture_thought(app: AppHandle, note_id: String, thought: Strin
         *shown = thought;
     }
     give_focus_back(&app);
-    // the note can be open in the editor, which would write its old text back
-    let _ = app.emit("capture-rewritten", serde_json::json!({ "noteId": id, "title": title, "content": content }));
+    show_in_editor(&app, Some(RewrittenNote { id, title, content }));
     Ok(())
 }
 
-/// Moves the saved passage to another session and says where it is now.
+/// Moves the saved passage to another session and says where it is now: in a note per source it changes notes.
 #[tauri::command]
-pub async fn move_capture(app: AppHandle, note_id: String, session_id: String) -> Result<String, String> {
+pub async fn move_capture(app: AppHandle, note_id: String, session_id: String) -> Result<Moved, String> {
     let id = Uuid::parse_str(&note_id).map_err(|e| e.to_string())?;
     let session = Uuid::parse_str(&session_id).map_err(|e| e.to_string())?;
-    let moved = app.state::<Database>().notes().move_capture(id, session).await;
-    let moved = moved.map_err(|e| e.to_string()).and_then(|note| note.ok_or("The note or the session is gone".into())).inspect_err(|e| {
-        log::error!("[Capture] Not moved: {e}");
-    })?;
+    let moved = move_to(&app, id, session).await.inspect_err(|e| log::error!("[Capture] Not moved: {e}"))?;
     if let Some(Notice::Saved { note_id, session_id, session, .. }) = &mut CARD_STATE.lock().unwrap().notice
         && *note_id == id
     {
+        *note_id = moved.note_id;
         session_id.clone_from(&moved.session_id);
         session.clone_from(&moved.session_title);
     }
     reload_lists(&app, &moved);
-    Ok(moved.session_title)
+    Ok(Moved { note_id: moved.note_id, session: moved.session_title })
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Moved {
+    note_id: Uuid,
+    session: String,
+}
+
+async fn move_to(app: &AppHandle, id: Uuid, session: Uuid) -> Result<SavedCapture, String> {
+    let written = CARD_STATE.lock().unwrap().written(id).map(|(passage, thought)| (passage.clone(), thought.to_string()));
+    // an old id must not move a whole note of collected passages
+    let (passage, thought) = written.ok_or("The card is about another passage")?;
+    let database = app.state::<Database>();
+    let notes = database.notes();
+    if !passage.collected {
+        let moved = notes.move_capture(id, session).await.map_err(|e| e.to_string())?;
+        return moved.ok_or("The note or the session is gone".into());
+    }
+    let block = passage_block(&passage.text, &thought);
+    let (moved, rest) = notes.move_passage(id, session, &passage.source.note(), &block).await.map_err(|e| e.to_string())?;
+    match rest {
+        Some(note) => show_in_editor(app, Some(note)),
+        None => tell_undone(app, id),
+    }
+    show_in_editor(app, moved.rewritten);
+    Ok(moved.saved)
 }
 
 #[tauri::command]
@@ -359,7 +437,7 @@ mod tests {
     use super::*;
 
     fn passage(text: &str) -> Passage {
-        Passage { text: text.into(), source: Source::new("chrome.exe", "Paper - Google Chrome") }
+        Passage { text: text.into(), source: Source::new("chrome.exe", "Paper - Google Chrome"), collected: false }
     }
 
     #[test]
