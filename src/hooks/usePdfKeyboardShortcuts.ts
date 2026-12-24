@@ -1,5 +1,5 @@
 import { useEffect, type RefObject } from 'react';
-import { isEditableEventTarget } from '@/lib/pdfShortcuts';
+import { isEditableEventTarget, OVERLAYS } from '@/lib/pdfShortcuts';
 
 interface PdfShortcutActions {
   isFocused: boolean;
@@ -13,9 +13,6 @@ interface PdfShortcutActions {
   /** Set while the find bar is open and Esc should close it. */
   closeFind?: () => void;
 }
-
-// What Esc and the other keys belong to while it is open
-const OVERLAYS = '[role="dialog"], .command-palette-content, [role="menu"]';
 
 export function usePdfKeyboardShortcuts({
   isFocused,

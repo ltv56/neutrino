@@ -57,6 +57,7 @@ const MainContent: React.FC<MainContentProps> = ({ activeTab, isFocused = true, 
       return (
         <NoteEditor
           noteId={activeTab.noteId}
+          isFocused={!isDimmed}
           sessionId={currentSession?.id}
           onSave={(noteId) => {
             log.debug('Note saved:', noteId);

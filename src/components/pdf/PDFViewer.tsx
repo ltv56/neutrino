@@ -21,7 +21,7 @@ import BacklinksSlidePanel from '@/components/links/BacklinksSlidePanel';
 import { useExitFade, type ExitOptions } from '@/lib/useExitFade';
 import SelectionToolbar from './SelectionToolbar';
 import PageSkeleton from './PageSkeleton';
-import FindBar from './FindBar';
+import FindBar from '@/components/common/FindBar';
 import FindMarks, { type DrawnText } from './FindMarks';
 import LinkLayer from './LinkLayer';
 import OutlineMenu from './OutlineMenu';
@@ -30,7 +30,7 @@ import { usePdfKeyboardShortcuts } from '@/hooks/usePdfKeyboardShortcuts';
 import { usePdfWheelZoom } from '@/hooks/usePdfWheelZoom';
 import { usePdfReadingProgress } from '@/hooks/usePdfReadingProgress';
 import { usePdfJumpEvents } from '@/hooks/usePdfJumpEvents';
-import { usePdfFind } from '@/hooks/usePdfFind';
+import { usePdfFind, type PdfFind } from '@/hooks/usePdfFind';
 import { usePdfOutline } from '@/hooks/usePdfOutline';
 import { chooseStartPage, type OpenAt } from '@/lib/pdfStartPage';
 import { formatQuoteBlock } from '@/lib/quoteToNote';
@@ -92,6 +92,13 @@ interface PDFViewerProps {
   initialScrollPosition?: number; // Optional - scroll position to restore
   isFocused?: boolean; // Only the focused split pane handles keyboard navigation
 }
+
+const findStatus = ({ query, total, position, isScanning, hasText }: PdfFind): string => {
+  if (!hasText) return 'No text in this PDF';
+  if (query.trim() === '') return '';
+  if (total > 0) return `${position || '–'} / ${total}`;
+  return isScanning ? '' : 'No results';
+};
 
 const toast = (type: 'error', message: string): void => {
   window.dispatchEvent(new CustomEvent('app:toast', { detail: { type, message } }));
@@ -1263,7 +1270,19 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
           </div>
         </div>
 
-        {find.isOpen && <FindBar find={find} side={isBacklinksPanelOpen ? 'left' : 'right'} />}
+        {find.isOpen && (
+          <FindBar
+            label="Find in PDF"
+            query={find.query}
+            status={findStatus(find)}
+            total={find.total}
+            focusRequest={find.focusRequest}
+            onQuery={find.setQuery}
+            onStep={find.step}
+            onClose={find.close}
+            side={isBacklinksPanelOpen ? 'left' : 'right'}
+          />
+        )}
 
         {/* until the first page is drawn */}
         {canvasDimensions.width === 0 && <PageSkeleton />}

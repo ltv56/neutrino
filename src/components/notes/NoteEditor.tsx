@@ -13,7 +13,9 @@ import { MarkdownToolbar } from '@/components/ui/MarkdownToolbar';
 import { useEditorInsert } from '@/hooks/useEditorInsert';
 import { useToolbarPreference } from '@/hooks';
 import { useLinkCount } from '@/hooks/useLinkCount';
+import { useNoteFind } from '@/hooks/useNoteFind';
 import NoteHeader from './NoteHeader';
+import NoteFindBar from './NoteFindBar';
 import { saveStatus, titleForSave } from '@/lib/noteSaveStatus';
 import { toExportMarkdown } from '@/lib/exportMarkdown';
 import SmartCaptureCard from '@/components/smartcapture/SmartCaptureCard';
@@ -32,6 +34,7 @@ interface NoteEditorProps {
   sessionId?: string;
   documentId?: string;
   onSave?: (noteId: string) => void;
+  isFocused?: boolean; // Only the focused split pane answers Ctrl+F
 }
 
 export const NoteEditor: React.FC<NoteEditorProps> = ({
@@ -39,6 +42,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   sessionId,
   documentId,
   onSave,
+  isFocused = true,
 }) => {
   const toast = useToast();
   const [title, setTitle] = useState('');
@@ -83,6 +87,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   // Toolbar preference (global, persisted in localStorage)
   const { showToolbar, toggleToolbar } = useToolbarPreference();
   const linkCount = useLinkCount(currentNoteId);
+  const find = useNoteFind({ viewRef: editorViewRef, rootRef, noteId, isFocused, isReadOnly: readingMode });
 
   const { committedTitleRef, noteSessionIdRef, pendingRenameTitleRef, rewriteLinksForRename } = useNoteRenameLinks();
 
@@ -621,7 +626,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       />
 
       {/* Content */}
-      <div className="flex-1 overflow-hidden flex justify-center px-4">
+      <div
+        className="relative flex-1 overflow-hidden flex justify-center px-4"
+        // the title moves down so the bar does not cover it
+        style={{ paddingTop: find.isOpen ? (find.isReplacing ? 64 : 32) : undefined }}
+      >
+        {find.isOpen && (
+          <NoteFindBar find={find} canReplace={!readingMode} side={isBacklinksPanelOpen && !canDockLinks ? 'left' : 'right'} />
+        )}
         <div className="h-full flex flex-col w-full" style={{ maxWidth: '800px' }}>
           {showToolbar && !readingMode && (
             <div
