@@ -139,6 +139,7 @@ const Sidebar: React.FC<SidebarProps> = ({
               <SidebarPanel onNoteSelect={onNoteSelect} onDocumentSelect={onOpenDocument} />
 
               <SidebarFooter
+                onOpenInbox={() => window.dispatchEvent(new Event('workspace:open-inbox'))}
                 onOpenLibrary={() => window.dispatchEvent(new Event('workspace:open-library'))}
                 onOpenTrash={() => window.dispatchEvent(new Event('workspace:open-trash'))}
               />

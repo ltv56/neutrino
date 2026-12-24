@@ -2,3 +2,4 @@
 src-tauri/migrations/022_trash.sql text eol=lf
 src-tauri/migrations/023_live_documents.sql text eol=lf
 src-tauri/migrations/024_note_capture_source.sql text eol=lf
+src-tauri/migrations/025_note_sorted_at.sql text eol=lf

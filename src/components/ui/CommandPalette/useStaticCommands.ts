@@ -30,6 +30,12 @@ export const useStaticCommands = (
             onClose();
           };
           break;
+        case 'nav-inbox':
+          action = () => {
+            window.dispatchEvent(new Event('workspace:open-inbox'));
+            onClose();
+          };
+          break;
         case 'nav-documents':
           action = () => {
             setQuery('@doc ');

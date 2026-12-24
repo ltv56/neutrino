@@ -13,7 +13,8 @@ interface ToastMessage {
 }
 
 interface ToastContextType {
-  showToast: (message: string, type?: ToastType, duration?: number, action?: ToastAction | ToastAction[]) => void;
+  /** Gives back a function that takes the toast away. */
+  showToast: (message: string, type?: ToastType, duration?: number, action?: ToastAction | ToastAction[]) => () => void;
   success: (message: string, duration?: number, action?: ToastAction | ToastAction[]) => void;
   error: (message: string, duration?: number) => void;
   info: (message: string, duration?: number, action?: ToastAction | ToastAction[]) => void;
@@ -69,19 +70,20 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     if (width && height) setSizes((prev) => (prev[id] ? prev : { ...prev, [id]: { width, height } }));
   }, []);
 
-  const showToast = useCallback(
-    (message: string, type: ToastType = 'info', duration = 4000, action?: ToastAction | ToastAction[]) => {
-      const id = Math.random().toString(36).substring(2, 9);
-      setToasts((prev) => [...prev, { id, message, type, duration, action }]);
-    },
-    []
-  );
-
   const removeToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((toast) => toast.id !== id));
     // A removed toast fires no pointerout.
     setExpanded(false);
   }, []);
+
+  const showToast = useCallback(
+    (message: string, type: ToastType = 'info', duration = 4000, action?: ToastAction | ToastAction[]) => {
+      const id = Math.random().toString(36).substring(2, 9);
+      setToasts((prev) => [...prev, { id, message, type, duration, action }]);
+      return () => removeToast(id);
+    },
+    [removeToast]
+  );
 
   const success = useCallback((message: string, duration = 4000, action?: ToastAction | ToastAction[]) => {
     showToast(message, 'success', duration, action);

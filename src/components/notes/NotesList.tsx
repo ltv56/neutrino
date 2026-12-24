@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useCallback, useRef, useDeferredValue } from 'react';
-import { FilePenLine, Plus, Trash, FolderPlus, Folder as FolderIcon, FolderOpen, Ellipsis, Pencil } from 'lucide-react';
+import { FilePenLine, FolderInput, Plus, Trash, FolderPlus, Folder as FolderIcon, FolderOpen, Ellipsis, Pencil } from 'lucide-react';
 import { noteService, folderService, type Note, type Folder } from '@/services';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useToast } from '@/contexts/ToastContext';
+import { moveNote, NOTE_MOVED } from '@/services/noteMove';
 import { trashService } from '@/services/trash';
 import { useSidebarGroupCollapsed, useNewIds } from '@/hooks';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
@@ -11,6 +12,7 @@ import SidebarGroupHeader, { HeaderAction } from '@/components/layout/sidebar/Si
 import SidebarRow, { SidebarRowAction } from '@/components/layout/sidebar/SidebarRow';
 import GroupMessage from '@/components/layout/sidebar/GroupMessage';
 import AnchoredMenu from '@/components/layout/sidebar/AnchoredMenu';
+import MoveToSessionMenu from './MoveToSessionMenu';
 
 const INLINE_INPUT_ROW_CLASS = 'mx-1.5 flex h-7 items-center gap-2 rounded-md px-2';
 
@@ -49,6 +51,7 @@ export const NotesList: React.FC<NotesListProps> = ({
   const folderInputRef = useRef<HTMLInputElement>(null);
   const [openFolderMenu, setOpenFolderMenu] = useState<{ folderId: string; anchor: HTMLElement } | null>(null);
   const [openNoteMenu, setOpenNoteMenu] = useState<{ note: Note; anchor: HTMLElement } | null>(null);
+  const [moveMenu, setMoveMenu] = useState<{ note: Note; anchor: HTMLElement } | null>(null);
   const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
   const [renameFolderName, setRenameFolderName] = useState('');
   const [originalFolderName, setOriginalFolderName] = useState('');
@@ -115,8 +118,9 @@ export const NotesList: React.FC<NotesListProps> = ({
   }, [loadNotes]);
 
   useEffect(() => {
-    window.addEventListener('note-deleted', loadNotes);
-    return () => window.removeEventListener('note-deleted', loadNotes);
+    const events = ['note-deleted', NOTE_MOVED];
+    events.forEach((name) => window.addEventListener(name, loadNotes));
+    return () => events.forEach((name) => window.removeEventListener(name, loadNotes));
   }, [loadNotes]);
 
   const handleNoteClick = (noteId: string, title: string) => {
@@ -148,6 +152,22 @@ export const NotesList: React.FC<NotesListProps> = ({
       console.error('Failed to delete note:', err);
       const errorMessage = err instanceof Error ? err.message : String(err);
       toast.error(`Failed to delete note: ${errorMessage}`);
+    }
+  };
+
+  const handleMoveNote = async (noteId: string, targetSessionId: string): Promise<void> => {
+    const fail = (what: string, err: unknown): void => {
+      console.error(`${what}:`, err);
+      toast.error(`${what}: ${err instanceof Error ? err.message : String(err)}`);
+    };
+    try {
+      const { session, undo } = await moveNote(noteId, targetSessionId);
+      toast.success(`Moved to ${session}`, 8000, {
+        label: 'Undo',
+        onClick: () => void undo().catch((err) => fail('Could not undo', err)),
+      });
+    } catch (err) {
+      fail('Could not move the note', err);
     }
   };
 
@@ -482,7 +502,6 @@ export const NotesList: React.FC<NotesListProps> = ({
           <button
             type="button"
             role="menuitem"
-            autoFocus
             onClick={() => {
               const target = openNoteMenu.note;
               setOpenNoteMenu(null);
@@ -493,6 +512,20 @@ export const NotesList: React.FC<NotesListProps> = ({
           >
             <FilePenLine size={12} strokeWidth={1.75} />
             <span>Open</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            aria-haspopup="menu"
+            onClick={() => {
+              setMoveMenu(openNoteMenu);
+              setOpenNoteMenu(null);
+            }}
+            className={`w-full px-3 py-1.5 text-left text-xs flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
+            style={{ color: 'var(--fg-primary)' }}
+          >
+            <FolderInput size={12} strokeWidth={1.75} />
+            <span>Move to session…</span>
           </button>
           <button
             type="button"
@@ -509,6 +542,18 @@ export const NotesList: React.FC<NotesListProps> = ({
             <span>Delete note</span>
           </button>
         </AnchoredMenu>
+      )}
+
+      {moveMenu && (
+        <MoveToSessionMenu
+          anchor={moveMenu.anchor}
+          sessionId={moveMenu.note.session_id ?? null}
+          onPick={(target) => {
+            setMoveMenu(null);
+            void handleMoveNote(moveMenu.note.id, target);
+          }}
+          onClose={() => setMoveMenu(null)}
+        />
       )}
 
       {/* Confirm Delete Folder Dialog */}

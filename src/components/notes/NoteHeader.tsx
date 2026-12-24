@@ -23,18 +23,16 @@ interface MenuItemProps {
   label: string;
   // set only for toggles
   checked?: boolean;
-  autoFocus?: boolean;
   onClick: () => void;
 }
 
 const BUTTON_CLASS = `rounded px-2 py-1 text-xs transition-colors hover:bg-[var(--bg-active)] ${FOCUS_RING_CLASS}`;
 
-const MenuItem: React.FC<MenuItemProps> = ({ icon: Icon, iconSize = 14, label, checked, autoFocus, onClick }) => (
+const MenuItem: React.FC<MenuItemProps> = ({ icon: Icon, iconSize = 14, label, checked, onClick }) => (
   <button
     type="button"
     role={checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
     aria-checked={checked}
-    autoFocus={autoFocus}
     onClick={onClick}
     className={`w-full px-3 py-1.5 text-left text-xs flex items-center gap-2 ${FOCUS_RING_CLASS}`}
     style={{ color: 'var(--fg-primary)' }}
@@ -104,7 +102,7 @@ const NoteHeader: React.FC<NoteHeaderProps> = ({
       </button>
       {menuAnchor && (
         <AnchoredMenu anchor={menuAnchor} onClose={closeMenu}>
-          <MenuItem icon={BookOpen} label="Reading mode" checked={readingMode} autoFocus onClick={choose(onToggleReadingMode)} />
+          <MenuItem icon={BookOpen} label="Reading mode" checked={readingMode} onClick={choose(onToggleReadingMode)} />
           <MenuItem icon={CaseSensitive} iconSize={18} label="Show toolbar" checked={showToolbar} onClick={choose(onToggleToolbar)} />
           <MenuItem icon={FileDown} label="Export…" onClick={choose(onExport)} />
         </AnchoredMenu>

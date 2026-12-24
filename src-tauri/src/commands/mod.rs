@@ -15,6 +15,7 @@ mod http_port;
 mod trash;
 mod export;
 mod capture;
+mod inbox;
 mod links;
 
 pub use backup::*;
@@ -34,4 +35,5 @@ pub use folders::*;
 pub use trash::*;
 pub use export::*;
 pub use capture::*;
+pub use inbox::*;
 pub use links::*;

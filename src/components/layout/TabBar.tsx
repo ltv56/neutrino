@@ -12,7 +12,7 @@ export interface Tab {
   id: string;
   title: string;
   content?: React.ReactNode;
-  type?: 'document' | 'chat' | 'welcome' | 'note' | 'library' | 'sessions' | 'trash';
+  type?: 'document' | 'chat' | 'welcome' | 'note' | 'library' | 'sessions' | 'trash' | 'inbox';
   documentId?: string;
   noteId?: string;
   openAt?: OpenAt; // For document tabs - the page a link asked for

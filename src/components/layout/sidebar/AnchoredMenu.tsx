@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { moveMenuFocus } from '@/lib/menuKeys';
 import { useSlidingHover } from '@/lib/useSlidingHover';
 import { useExitFade } from '@/lib/useExitFade';
 
@@ -12,6 +13,7 @@ interface AnchoredMenuProps {
 
 const GAP = 4;
 const VIEWPORT_MARGIN = 8;
+const ROWS = '[role^="menuitem"]:not(:disabled)';
 
 // Fixed in a portal so the scrolling sidebar list cannot clip it.
 const AnchoredMenu: React.FC<AnchoredMenuProps> = ({ anchor, onClose, children }) => {
@@ -36,10 +38,16 @@ const AnchoredMenu: React.FC<AnchoredMenuProps> = ({ anchor, onClose, children }
     setPosition({ top, left });
   }, [anchor]);
 
+  // autoFocus on a row does nothing: the menu is still hidden when it mounts
+  useLayoutEffect(() => {
+    if (position) menuRef.current?.querySelector<HTMLElement>(ROWS)?.focus();
+  }, [position]);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.preventDefault();
+      anchor.focus();
       onClose();
     };
     const handleMouseDown = (e: MouseEvent) => {
@@ -77,6 +85,7 @@ const AnchoredMenu: React.FC<AnchoredMenuProps> = ({ anchor, onClose, children }
         minWidth: '176px',
       }}
       onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => moveMenuFocus(e, ROWS)}
     >
       <div ref={hoverRef} className="sliding-hover-indicator" aria-hidden="true" />
       {children}

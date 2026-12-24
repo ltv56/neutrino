@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Check, ChevronsUpDown } from 'lucide-react';
+import { moveMenuFocus } from '@/lib/menuKeys';
 import { useSlidingHover } from '@/lib/useSlidingHover';
 import { captureCardService } from '@/services/captureCard';
 
@@ -26,22 +27,13 @@ const Menu: React.FC<{ sessions: { id: string; title: string }[]; sessionId: str
     menuRef.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
   }, []);
 
-  const move = (e: React.KeyboardEvent): void => {
-    const rows = [...(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? [])];
-    const at = rows.indexOf(document.activeElement as HTMLElement);
-    const next = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: rows.length - 1 }[e.key];
-    if (next === undefined) return;
-    e.preventDefault();
-    rows[(next + rows.length) % rows.length]?.focus();
-  };
-
   return (
     <div
       ref={menuRef}
       role="menu"
       aria-label="Session"
       data-sliding-hover="true"
-      onKeyDown={move}
+      onKeyDown={(e) => moveMenuFocus(e, '[role="menuitemradio"]')}
       // long names must not make the card wider
       className="custom-scrollbar relative max-h-[148px] w-0 min-w-full overflow-y-auto border-t border-[var(--border)] p-1"
     >

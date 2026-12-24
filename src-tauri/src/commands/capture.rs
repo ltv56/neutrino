@@ -403,8 +403,8 @@ async fn move_to(app: &AppHandle, id: Uuid, session: Uuid) -> Result<SavedCaptur
     let database = app.state::<Database>();
     let notes = database.notes();
     if !passage.collected {
-        let moved = notes.move_capture(id, session).await.map_err(|e| e.to_string())?;
-        return moved.ok_or("The note or the session is gone".into());
+        let moved = notes.move_note(id, session).await.map_err(|e| e.to_string())?;
+        return Ok(SavedCapture { note_id: id, session_id: session.to_string(), session_title: moved.session_title });
     }
     let block = passage_block(&passage.text, &thought);
     let (moved, rest) = notes.move_passage(id, session, &passage.source.note(), &block).await.map_err(|e| e.to_string())?;

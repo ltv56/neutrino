@@ -68,6 +68,14 @@ impl NoteRepository {
         // first out: in the same session it goes back into the same note
         let rest = take_out(&mut tx, id, note, block).await?;
         let (collected, new_title) = collect(&mut tx, target, note, block).await?;
+        if new_title.is_some() {
+            // the user picked its session, so it does not wait in the Inbox
+            sqlx::query("UPDATE notes SET sorted_at = ? WHERE id = ?")
+                .bind(Utc::now().to_rfc3339())
+                .bind(collected.saved.note_id.to_string())
+                .execute(&mut *tx)
+                .await?;
+        }
         tx.commit().await?;
         if let Some(title) = new_title {
             self.link_new_capture(collected.saved.note_id, &title).await;
