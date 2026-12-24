@@ -63,6 +63,16 @@ describe('zoom', () => {
     expect(wheelZoom(1, 0)).toBe(1);
   });
 
+  it('takes another range, and never moves the wrong way from outside it', () => {
+    const range = { min: 0.5, max: 3 };
+    expect(wheelZoom(2.9, -100, range)).toBe(3);
+    expect(wheelZoom(0.52, 100, range)).toBe(0.5);
+    expect(wheelZoom(0.4, 100, range)).toBe(0.4);
+    expect(wheelZoom(0.4, -100, range)).toBeCloseTo(0.44);
+    expect(wheelZoom(3.4, -100, range)).toBe(3.4);
+    expect(wheelZoom(3.4, 100, range)).toBeCloseTo(3.4 / 1.1);
+  });
+
   it('keeps the point under the pointer still', () => {
     expect(zoomedScroll(100, 50, 2)).toBe(250);
   });
