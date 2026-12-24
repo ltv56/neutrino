@@ -77,4 +77,9 @@ describe('restoreTabs trash', () => {
     const tabs = await restoreTabs([{ id: 'tab-trash', type: 'trash', title: 'Trash' }], { keepWelcome: true });
     expect(tabs).toEqual([{ id: 'tab-trash', title: 'Trash', type: 'trash' }]);
   });
+
+  it('restores the inbox tab', async () => {
+    const tabs = await restoreTabs([{ id: 'tab-inbox', type: 'inbox', title: 'Inbox' }], { keepWelcome: true });
+    expect(tabs).toEqual([{ id: 'tab-inbox', title: 'Inbox', type: 'inbox' }]);
+  });
 });

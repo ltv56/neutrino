@@ -90,6 +90,16 @@ cd src-tauri && cargo test selection -- --ignored --test-threads=1   # clipboard
 19. In that note, Undo takes out only the last passage; with a thought a copy goes to the trash. Another session on the card moves only that passage. A thought goes under its own passage.
 20. Save a passage while its note is open in the editor: it appears there, and typing on keeps both.
 
+## Inbox (by hand)
+
+1. Save text from another app, or save a floating note: the `Inbox` count in the sidebar rises. The tab lists both from every session, newest first.
+2. `Keep` leaves the note where it is, `Move…` puts it in another session, the trash icon deletes it. Each toast has `Undo`. Opening or editing a note does not take it out of the Inbox.
+3. Keys: arrows or `J` / `K`, `Enter` opens, `E` keeps, `M` moves, `Delete`, `Z` undoes one step at a time. They do nothing while a text field, a menu or the other pane has the focus.
+4. Move a note to a session that has a note with the same title: it becomes `Title (2)` and `[[Title]]` in the old session follows. `Undo` reverts both.
+5. `Move to session…` in the `…` menu of a sidebar note does the same for any note. An open editor keeps working and saves under the new title.
+6. Pick another session on the capture card: that note is not in the Inbox.
+7. Delete an Inbox note and restore it from the Trash: it is in the Inbox again. A kept one is not.
+
 ## Find in a PDF (by hand)
 
 - `Ctrl+F` in a PDF opens the bar; `Enter` / `Shift+Enter` move through the matches and wrap, `Esc` closes it and stays on the page. `Alt+Left` returns to where the search began.

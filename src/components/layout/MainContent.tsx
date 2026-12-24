@@ -3,6 +3,7 @@ import type { Tab } from './TabBar';
 import SessionsPage from '@/pages/SessionsPage';
 import LibraryTab from '@/components/library/LibraryTab';
 import TrashTab from '@/components/trash/TrashTab';
+import InboxTab from '@/components/inbox/InboxTab';
 import { NoteEditor } from '@/components/notes/NoteEditor';
 import { useSessionsContext } from '@/hooks';
 import './TabBar.css';
@@ -69,6 +70,7 @@ const MainContent: React.FC<MainContentProps> = ({ activeTab, isFocused = true, 
     if (activeTab.type === 'library') return <LibraryTab />;
     if (activeTab.type === 'sessions') return <SessionsPage />;
     if (activeTab.type === 'trash') return <TrashTab />;
+    if (activeTab.type === 'inbox') return <InboxTab isFocused={!isDimmed} />;
 
     return activeTab.content;
   };

@@ -20,6 +20,7 @@ import { restoreView } from '@/lib/pdfViews';
 import { paneShowing } from '@/lib/shownPane';
 import { cycleTab, tabAfterClose } from '@/lib/tabNavigation';
 
+const SINGLETON_TITLES = { inbox: 'Inbox', library: 'Library', sessions: 'Sessions', trash: 'Trash' } as const;
 // Shortcuts that move between tabs wait until these are closed
 const MODALS = '[aria-modal="true"], .command-palette-content';
 
@@ -529,12 +530,7 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
   }, [currentSession, refetch, selectSession, toast, activeTabId]);
 
   const openSingletonTab = useCallback(
-    (type: 'library' | 'sessions' | 'trash') => {
-      const titles: Record<'library' | 'sessions' | 'trash', string> = {
-        library: 'Library',
-        sessions: 'Sessions',
-        trash: 'Trash',
-      };
+    (type: keyof typeof SINGLETON_TITLES) => {
       const tabId = `tab-${type}`;
 
       // Focus if already open in either panel
@@ -549,7 +545,7 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
         return;
       }
 
-      const newTab: Tab = { id: tabId, title: titles[type], type };
+      const newTab: Tab = { id: tabId, title: SINGLETON_TITLES[type], type };
       if (splitViewOpen && focusedPanel === 'secondary') {
         setSecondaryTabs((prev) => insertOrReplaceWelcomeTab(prev, activeSecondaryTabId, newTab));
         setActiveSecondaryTabId(tabId);
@@ -582,6 +578,7 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
     const handleOpenLibrary = () => openSingletonTab('library');
     const handleOpenSessions = () => openSingletonTab('sessions');
     const handleOpenTrash = () => openSingletonTab('trash');
+    const handleOpenInbox = () => openSingletonTab('inbox');
 
     window.addEventListener('workspace:open-document', handleOpenDocument as EventListener);
     window.addEventListener('workspace:open-note', handleOpenNote as EventListener);
@@ -589,6 +586,7 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
     window.addEventListener('workspace:open-library', handleOpenLibrary);
     window.addEventListener('workspace:open-sessions', handleOpenSessions);
     window.addEventListener('workspace:open-trash', handleOpenTrash);
+    window.addEventListener('workspace:open-inbox', handleOpenInbox);
 
     return () => {
       window.removeEventListener('workspace:open-document', handleOpenDocument as EventListener);
@@ -597,6 +595,7 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
       window.removeEventListener('workspace:open-library', handleOpenLibrary);
       window.removeEventListener('workspace:open-sessions', handleOpenSessions);
       window.removeEventListener('workspace:open-trash', handleOpenTrash);
+      window.removeEventListener('workspace:open-inbox', handleOpenInbox);
     };
   }, [openDocumentTab, openNoteTab, createNewNote, openSingletonTab]);
 

@@ -7,6 +7,7 @@ import {
   FilePenLine,
   FileUp,
   Home,
+  Inbox,
 } from 'lucide-react';
 
 export interface Command {
@@ -36,6 +37,14 @@ export const AVAILABLE_COMMANDS: Omit<Command, 'action'>[] = [
     icon: <Layers size={18} strokeWidth={1.75} />,
     category: 'navigate',
     keywords: ['sessions', 'research', 'projects', 'manage', 'view'],
+  },
+  {
+    id: 'nav-inbox',
+    title: 'Go to Inbox',
+    subtitle: 'Sort saved text and quick notes',
+    icon: <Inbox size={18} strokeWidth={1.75} />,
+    category: 'navigate',
+    keywords: ['inbox', 'captures', 'quick notes', 'sort', 'triage'],
   },
   {
     id: 'nav-documents',
