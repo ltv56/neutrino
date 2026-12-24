@@ -34,6 +34,7 @@ uuid = { version = "1.0", features = ["v4", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
 anyhow = "1.0"
 thiserror = "1.0"
+url = "2"
 urlencoding = "2.1"
 http = "1.0"
 tiny_http = "0.12"

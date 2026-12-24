@@ -333,6 +333,7 @@ pub fn run() {
             commands::update_backup_settings,
             commands::back_up_now,
             commands::open_backup_folder,
+            commands::open_external_url,
 
             // ========== Context Detection & Clipboard ==========
             get_window_context,

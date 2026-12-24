@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
-import { Util, type PageViewport } from 'pdfjs-dist';
+import { Util, type PageViewport, type PDFPageProxy } from 'pdfjs-dist';
 import type { TextContent, TextItem } from 'pdfjs-dist/types/src/display/api';
 import type { MatchRef, TextSpan } from '@/lib/pdfFind';
 import { textBox, type PageBox } from '@/lib/pdfTextBoxes';
@@ -7,6 +7,7 @@ import { textBox, type PageBox } from '@/lib/pdfTextBoxes';
 /** The text of the page on screen, as it was drawn. */
 export interface DrawnText {
   page: number;
+  source: PDFPageProxy;
   content: TextContent;
   viewport: PageViewport;
 }

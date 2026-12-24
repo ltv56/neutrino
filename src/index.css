@@ -51,6 +51,8 @@
   --find-mark-line: color-mix(in srgb, #317746 65%, transparent);
   --find-active: color-mix(in srgb, #4da860 80%, transparent);
   --find-active-line: #1f5c33;
+  --pdf-link: color-mix(in srgb, #3b6ea5 22%, transparent);
+  --pdf-link-target: color-mix(in srgb, #3b6ea5 45%, transparent);
   /* neutral so the ring never reads as a status or action colour */
   --focus-ring: var(--fg-secondary);
 
@@ -436,6 +438,11 @@
     transform-origin: 0% 0% !important;
   }
 
+  .over-link .textLayer,
+  .over-link .textLayer :is(span, br) {
+    cursor: pointer !important;
+  }
+
   /* Enable text selection in select mode */
   .textLayer.text-selectable {
     pointer-events: auto !important;
@@ -481,6 +488,28 @@
 .find-mark-active {
   background: var(--find-active);
   box-shadow: 0 0 0 2px var(--find-active-line);
+}
+
+/* Always on the white page, so the colours are the same in both themes */
+.pdf-link-hover {
+  position: absolute;
+  border-radius: 2px;
+  background: var(--pdf-link);
+}
+
+/* Shows where a link led; a fade, so it also runs with reduced motion */
+.pdf-link-target {
+  position: absolute;
+  border-radius: 3px;
+  background: var(--pdf-link-target);
+  mix-blend-mode: multiply;
+  pointer-events: none;
+  animation: linkTargetFade 1400ms ease-in forwards;
+}
+
+@keyframes linkTargetFade {
+  0%, 35% { opacity: 1; }
+  100% { opacity: 0; }
 }
 
 /* Note body shares the title's left edge */

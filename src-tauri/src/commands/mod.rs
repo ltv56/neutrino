@@ -15,6 +15,7 @@ mod http_port;
 mod trash;
 mod export;
 mod capture;
+mod links;
 
 pub use backup::*;
 pub use sessions::*;
@@ -33,3 +34,4 @@ pub use folders::*;
 pub use trash::*;
 pub use export::*;
 pub use capture::*;
+pub use links::*;
