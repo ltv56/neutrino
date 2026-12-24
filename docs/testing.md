@@ -97,3 +97,9 @@ cd src-tauri && cargo test selection -- --ignored --test-threads=1   # clipboard
 - Case, accents (`d` finds `đ`), line breaks and hyphens after a letter are ignored: `self-attention` is found when broken across lines, `GPT-3` also finds `GPT3`.
 - Split view: the bar opens in the focused pane. `Esc` closes an open comment first, then the bar, never the split.
 - A scanned PDF shows `No text in this PDF`.
+
+## Tabs (by hand)
+
+- `Ctrl+Tab` / `Ctrl+Shift+Tab` go along the tab strip and wrap; `Ctrl+W` closes the shown tab and shows its right neighbour, or the left one at the end. In a split they act on the focused pane.
+- `Ctrl+W` on the last tab leaves a `New tab`, never closes the window. On the last tab of the right pane it closes the split. `Alt+Left` brings the closed tab back.
+- Holding `Ctrl+W` closes one tab. Nothing happens while a dialog or `Ctrl+K` is open. Text typed just before is saved.

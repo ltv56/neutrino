@@ -18,6 +18,10 @@ import { PaneContext } from '@/contexts/PaneContext';
 import { navHistory } from '@/lib/navHistory';
 import { restoreView } from '@/lib/pdfViews';
 import { paneShowing } from '@/lib/shownPane';
+import { cycleTab, tabAfterClose } from '@/lib/tabNavigation';
+
+// Shortcuts that move between tabs wait until these are closed
+const MODALS = '[aria-modal="true"], .command-palette-content';
 
 interface WorkspacePageProps {
   splitViewOpen: boolean;
@@ -106,18 +110,9 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
   }, [onSplitViewChange, splitViewOpen, activeSecondaryTabId]);
 
   const closeSecondaryTab = useCallback((tabId: string) => {
-    setSecondaryTabs(prevTabs => {
-      const newTabs = prevTabs.filter(t => t.id !== tabId);
-
-      if (newTabs.length === 0) {
-        setActiveSecondaryTabId('');
-      } else if (activeSecondaryTabId === tabId) {
-        setActiveSecondaryTabId(newTabs[0].id);
-      }
-
-      return newTabs;
-    });
-  }, [activeSecondaryTabId]);
+    setSecondaryTabs(secondaryTabs.filter((tab) => tab.id !== tabId));
+    setActiveSecondaryTabId(tabAfterClose(secondaryTabs, activeSecondaryTabId, tabId) ?? '');
+  }, [secondaryTabs, activeSecondaryTabId]);
 
   // Closing the last split tab closes the split; a parent setState must not run inside a state updater
   const secondaryCount = useRef(0);
@@ -281,7 +276,7 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
     const goForward = (): void => go('forward');
     const handleKeyDown = (e: KeyboardEvent): void => {
       if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
-      if (document.querySelector('[aria-modal="true"], .command-palette-content')) return;
+      if (document.querySelector(MODALS)) return;
       e.preventDefault();
       e.stopPropagation();
       go(e.key === 'ArrowLeft' ? 'back' : 'forward');
@@ -353,16 +348,41 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
     }
   }, [tabs, secondaryTabs, splitViewOpen, focusedPanel]);
 
-  const closeTab = (tabId: string) => {
-    if (tabs.length === 1) return;
-    const newTabs = tabs.filter(tab => tab.id !== tabId);
+  const closeTab = useCallback((tabId: string) => {
+    // the window always keeps a tab: the last one makes way for an empty one
+    if (tabs.length === 1 && tabs[0].type === 'welcome') return;
+    const rest = tabs.filter((tab) => tab.id !== tabId);
+    const newTabs = rest.length > 0 ? rest : [createEmptyTab()];
     setTabs(newTabs);
     // Clear position tracking for closed tab
     tabPositionTracker.clearPosition(tabId);
-    if (activeTabId === tabId) {
-      setActiveTabId(newTabs[0].id);
-    }
-  };
+    setActiveTabId(tabAfterClose(tabs, activeTabId, tabId) ?? newTabs[0].id);
+  }, [tabs, activeTabId]);
+
+  // Ctrl+W, Ctrl+Tab and Ctrl+Shift+Tab, in the focused pane
+  useEffect(() => {
+    const inSecondary = splitViewOpen && focusedPanel === 'secondary' && secondaryTabs.length > 0;
+    const handleKeyDown = (e: KeyboardEvent): void => {
+      if (e.altKey || !(e.ctrlKey || e.metaKey)) return; // AltGr arrives as Ctrl+Alt
+      const closes = e.key.toLowerCase() === 'w' && !e.shiftKey;
+      const cycles = e.key === 'Tab' && e.ctrlKey;
+      if ((!closes && !cycles) || document.querySelector(MODALS)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (closes) {
+        if (e.repeat) return; // a held key would close every tab
+        if (inSecondary) closeSecondaryTab(activeSecondaryTabId);
+        else closeTab(activeTabId);
+        return;
+      }
+      const direction = e.shiftKey ? -1 : 1;
+      if (inSecondary) setActiveSecondaryTabId((id) => cycleTab(secondaryTabs, id, direction) ?? id);
+      else setActiveTabId((id) => cycleTab(tabs, id, direction) ?? id);
+    };
+    // capture: the note editor has its own Tab
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [tabs, activeTabId, secondaryTabs, activeSecondaryTabId, splitViewOpen, focusedPanel, closeTab, closeSecondaryTab]);
 
   const insertOrReplaceWelcomeTab = (prevTabs: Tab[], currentActiveId: string, newTab: Tab): Tab[] => {
     const activeIdx = prevTabs.findIndex((t) => t.id === currentActiveId);
