@@ -93,7 +93,7 @@ cd src-tauri && cargo test selection -- --ignored --test-threads=1   # clipboard
 ## Find in a PDF (by hand)
 
 - `Ctrl+F` in a PDF opens the bar; `Enter` / `Shift+Enter` move through the matches and wrap, `Esc` closes it and stays on the page. `Alt+Left` returns to where the search began.
-- `Ctrl+F` again selects the text in the bar. While writing in a note or a comment it does nothing.
+- `Ctrl+F` again selects the text in the bar. While writing in a comment it does nothing; in a note it searches the note.
 - Case, accents (`d` finds `đ`), line breaks and hyphens after a letter are ignored: `self-attention` is found when broken across lines, `GPT-3` also finds `GPT3`.
 - Split view: the bar opens in the focused pane. `Esc` closes an open comment first, then the bar, never the split.
 - A scanned PDF shows `No text in this PDF`.
@@ -120,3 +120,10 @@ cd src-tauri && cargo test selection -- --ignored --test-threads=1   # clipboard
 
 - A PDF with an outline shows `Contents` at the left end of the bar under the page (an icon in a narrow pane); one without an outline shows nothing.
 - The list opens on the section being read. Arrow keys, `Home` and `End` move, `Enter` or a click goes there and closes it, `Esc` or a click elsewhere closes it. `Alt+Left` returns.
+
+## Find and replace in a note (by hand)
+
+- `Ctrl+F` in a note opens the same bar as in a PDF; selected text becomes the search. Case and accents are ignored. A match inside a quote outlines its card. `Esc` closes and returns to the text.
+- `Ctrl+H` or the arrow opens the replace row. There accents must match, and quotes and link targets are left out of the count. `Nothing to replace` means only such matches exist.
+- `Enter` in `Replace with` replaces the current match; `All` replaces the rest in one step. `Ctrl+Z` in the bar or in the note takes it back.
+- Reading mode finds but cannot replace. Switching to another note closes the bar. In a split the bar opens in the focused pane.

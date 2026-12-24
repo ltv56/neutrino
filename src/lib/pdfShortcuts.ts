@@ -4,6 +4,9 @@ export interface ShortcutTargetLike {
   closest?: (selector: string) => unknown;
 }
 
+// What Esc and the other keys belong to while it is open
+export const OVERLAYS = '[role="dialog"], .command-palette-content, [role="menu"]';
+
 const EDITABLE_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
 
 export function isEditableEventTarget(target: ShortcutTargetLike | null | undefined): boolean {

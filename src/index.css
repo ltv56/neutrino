@@ -51,6 +51,7 @@
   --find-mark-line: color-mix(in srgb, #317746 65%, transparent);
   --find-active: color-mix(in srgb, #4da860 80%, transparent);
   --find-active-line: #1f5c33;
+  --find-active-text: #0c1f12;
   --pdf-link: color-mix(in srgb, #3b6ea5 22%, transparent);
   --pdf-link-target: color-mix(in srgb, #3b6ea5 45%, transparent);
   /* neutral so the ring never reads as a status or action colour */
@@ -488,6 +489,26 @@
 .find-mark-active {
   background: var(--find-active);
   box-shadow: 0 0 0 2px var(--find-active-line);
+}
+
+.cm-find-match {
+  border-radius: 2px;
+  background: var(--find-mark);
+  box-shadow: 0 0 0 1px var(--find-mark-line);
+}
+
+.cm-find-active,
+.cm-find-active * {
+  color: var(--find-active-text) !important;
+}
+
+.cm-find-active {
+  background: var(--find-active);
+  box-shadow: 0 0 0 1px var(--find-active-line);
+}
+
+.cm-find-card .cm-quote-embed {
+  outline: 2px solid var(--find-active);
 }
 
 /* Always on the white page, so the colours are the same in both themes */
