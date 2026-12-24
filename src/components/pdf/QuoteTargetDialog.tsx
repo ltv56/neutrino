@@ -12,6 +12,7 @@ interface NoteOption {
 interface QuoteTargetDialogProps {
   anchor: { x: number; y: number }; // bottom-left of the quoted text
   from?: { noteId: string; title: string; box: DOMRect }; // moving: grows out of that toast
+  what: 'quote' | 'figure';
   defaultTitle: string;
   sessionId?: string; // titles are unique per session
   onPick: (note: NoteOption) => void;
@@ -23,7 +24,7 @@ const LIMIT = 5;
 const MIN_MOVE_WIDTH = 260; // a short toast is too narrow for a list
 
 /** Asks where a quote goes: when no note is open, or to move it from the "Added to" toast. */
-const QuoteTargetDialog: React.FC<QuoteTargetDialogProps> = ({ anchor, from, defaultTitle, sessionId, onPick, onCreate, onClose }) => {
+const QuoteTargetDialog: React.FC<QuoteTargetDialogProps> = ({ anchor, from, what, defaultTitle, sessionId, onPick, onCreate, onClose }) => {
   const boxRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({ left: anchor.x, top: anchor.y + 6 });
   const [search, setSearch] = useState('');
@@ -128,7 +129,7 @@ const QuoteTargetDialog: React.FC<QuoteTargetDialogProps> = ({ anchor, from, def
         <div
           ref={boxRef}
           role="dialog"
-          aria-label="Add quote to note"
+          aria-label={`Add ${what} to note`}
           onKeyDown={onKeyDown}
           className={`fixed rounded-lg ${from ? 'toast-expand' : 'w-60 motion-popover'}`}
           style={{
@@ -143,7 +144,7 @@ const QuoteTargetDialog: React.FC<QuoteTargetDialogProps> = ({ anchor, from, def
             autoFocus
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Add quote to…"
+            placeholder={`Add ${what} to…`}
             className="mb-1 w-full rounded-md px-2 py-1 text-xs"
             style={{ background: 'var(--bg-secondary)', border: '1px solid transparent', color: 'var(--fg-primary)' }}
           />

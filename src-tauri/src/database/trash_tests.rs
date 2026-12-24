@@ -618,3 +618,26 @@ async fn auto_empty_removes_an_expired_document_and_its_file() {
     assert_eq!(gone.files, ["Old.pdf"]);
     assert_eq!((count(&env, "documents").await, count(&env, "trash").await), (1, 2));
 }
+
+#[tokio::test]
+async fn a_captured_figure_is_called_a_figure_in_the_trash() {
+    let env = env().await;
+    let s = env.sessions.create("Research".into(), None).await.unwrap().id;
+    let doc = document(&env).await;
+    let n = note(&env, s, "N", "body").await;
+    let area = r#"{"area":{"x":1,"y":2,"width":30,"height":40}}"#;
+    for position in [area, "{}"] {
+        let id = env
+            .highlights
+            .create(doc, "highlight".into(), 3, Some(position.into()), None, None, None, Some(s))
+            .await
+            .unwrap()
+            .id;
+        env.highlights.link_to_note(id, n).await.unwrap();
+        assert_eq!(env.highlights.trash(id).await.unwrap(), Removal::Trashed);
+    }
+
+    let mut titles: Vec<_> = env.trash.list().await.unwrap().into_iter().map(|i| i.title).collect();
+    titles.sort();
+    assert_eq!(titles, ["Figure", "Highlight"]);
+}

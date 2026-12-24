@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ExternalLink, BookOpen, FilePenLine, Highlighter } from 'lucide-react';
 import { noteLinkService, highlightService, documentService } from '@/services';
 import type { BacklinksResult, Highlight } from '@/types';
+import { isFigure } from '@/lib/comments';
 import { stripMarkdown } from '@/lib/stripMarkdown';
 import { occurrenceKeys } from '@/lib/newIds';
 import { useNewIds } from '@/hooks';
@@ -221,7 +222,7 @@ export const LinksPanel: React.FC<LinksPanelProps> = ({
               icon={Highlighter}
               enter={freshHighlights.has(highlight.id)}
               title={highlight.documentTitle || 'Unknown document'}
-              snippet={highlight.content ? `“${stripMarkdown(highlight.content)}”` : undefined}
+              snippet={highlight.content ? `“${stripMarkdown(highlight.content)}”` : isFigure(highlight) ? 'Figure' : undefined}
               meta={`Page ${highlight.page_number}${highlight.note ? ` · ${highlight.note}` : ''}`}
               onClick={() => {
                 window.dispatchEvent(new CustomEvent('jump-to-highlight', {

@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { formatQuoteBlock, parseQuoteLine } from './quoteToNote';
+import { formatFigureBlock, formatQuoteBlock, parseQuoteLine } from './quoteToNote';
+import { parseQuoteEmbed } from './wikilink';
+
+describe('formatFigureBlock', () => {
+  it('is a line of its own that reads back as the captured area', () => {
+    const block = formatFigureBlock('A [draft] | v2', 3, 'hl-42');
+    expect(block).toBe('![[doc:A draft  v2#p3@hl-42]]');
+    expect(parseQuoteEmbed(block.slice(3, -2))).toEqual({ title: 'A draft  v2', page: 3, highlightId: 'hl-42' });
+  });
+});
 
 describe('formatQuoteBlock', () => {
   it('formats quote with doc page and highlight anchor link', () => {

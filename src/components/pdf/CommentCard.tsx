@@ -3,6 +3,7 @@ import { Link2, Ellipsis, Pencil, Trash } from 'lucide-react';
 import type { Highlight } from '@/types';
 import { useToast } from '@/contexts/ToastContext';
 import { highlightAccent } from '@/lib/highlightAccent';
+import { isFigure } from '@/lib/comments';
 import { formatCommentTime } from '@/lib/formatCommentTime';
 import AnchoredMenu from '@/components/layout/sidebar/AnchoredMenu';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
@@ -99,7 +100,9 @@ const CommentCard: React.FC<CommentCardProps> = ({
     ? highlight.content.length > QUOTE_MAX
       ? `${highlight.content.slice(0, QUOTE_MAX)}...`
       : highlight.content
-    : null;
+    : isFigure(highlight)
+      ? 'Figure'
+      : null;
   const accent = highlightAccent(highlight);
 
   return (

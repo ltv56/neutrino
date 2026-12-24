@@ -30,7 +30,7 @@ interface Preview {
 
 const previews = new Map<string, Promise<Preview>>();
 
-function loadDocument(documentId: string): Promise<pdfjsLib.PDFDocumentProxy> {
+export function loadDocument(documentId: string): Promise<pdfjsLib.PDFDocumentProxy> {
   let doc = docs.get(documentId);
   if (!doc) {
     doc = pdfService.getServerPort().then(
@@ -59,12 +59,12 @@ export function warmDocument(documentId: string): void {
 }
 
 // Lazy: only for cards that scroll into view, and only once the main thread is idle
-export function warmWhenSeen(card: HTMLElement, documentId: string): () => void {
+export function whenSeen(card: HTMLElement, run: () => void): () => void {
   let idle: number | undefined;
   const observer = new IntersectionObserver(([entry]) => {
     if (!entry.isIntersecting) return;
     observer.disconnect();
-    idle = window.requestIdleCallback(() => warmDocument(documentId), { timeout: 2000 });
+    idle = window.requestIdleCallback(run, { timeout: 2000 });
   });
   observer.observe(card);
   return () => {

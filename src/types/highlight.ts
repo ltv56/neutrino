@@ -29,6 +29,9 @@ export interface HighlightPosition {
 
   // Multi-rect format (new - for accurate multi-line highlights)
   rects?: HighlightRect[];
+
+  // A box drawn over a figure or table, instead of selected text
+  area?: HighlightRect;
 }
 
 export interface HighlightMetadata {

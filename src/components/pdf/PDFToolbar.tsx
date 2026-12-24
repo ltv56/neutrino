@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Minus, Plus, MessageSquare } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Minus, Plus, MessageSquare, SquareDashedMousePointer } from 'lucide-react';
 import Tooltip from '@/components/common/Tooltip';
 import { MIN_ZOOM, MAX_ZOOM, ZOOM_LEVELS } from '@/constants/pdfZoom';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
@@ -16,6 +16,8 @@ interface PDFToolbarProps {
   onFitPage: () => void;
   onFitWidth: () => void;
   onSetZoomLevel: (level: number) => void;
+  isPickingArea: boolean;
+  onTogglePickArea: () => void;
   isBacklinksOpen: boolean;
   linkCount: number;
   onToggleBacklinks: () => void;
@@ -41,6 +43,8 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
   onFitPage,
   onFitWidth,
   onSetZoomLevel,
+  isPickingArea,
+  onTogglePickArea,
   isBacklinksOpen,
   linkCount,
   onToggleBacklinks,
@@ -99,9 +103,9 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
     active ? { backgroundColor: 'var(--bg-active)' } : undefined;
 
   return (
-    <div
-      className="h-12 shrink-0 px-3 pb-1 grid grid-cols-[1fr_auto_1fr] items-center gap-2 select-none"
-    >
+    <div className="@container shrink-0 select-none">
+    {/* a narrow split keeps every button by giving up the space between them */}
+    <div className="h-12 px-3 pb-1 grid grid-cols-[1fr_auto_1fr] items-center gap-2 @max-[500px]:gap-1 @max-[500px]:px-1.5">
       <div className="justify-self-start">{start}</div>
 
       <div
@@ -255,7 +259,19 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
         </Tooltip>
       </div>
 
-      <div className="justify-self-end flex items-center gap-1">
+      <div className="justify-self-end flex items-center gap-1 @max-[500px]:gap-0">
+        <Tooltip content="Capture a figure (Alt + drag)" placement="top">
+          <button
+            type="button"
+            aria-label="Capture a figure (Alt + drag)"
+            aria-pressed={isPickingArea}
+            onClick={onTogglePickArea}
+            className={`${stripButton} inline-flex items-center ${isPickingArea ? 'bg-[var(--bg-active)]' : ''}`}
+            style={{ color: isPickingArea ? 'var(--info-text)' : 'var(--fg-secondary)' }}
+          >
+            <SquareDashedMousePointer size={14} strokeWidth={1.75} />
+          </button>
+        </Tooltip>
         <Tooltip content={commentsOpen ? 'Hide comments' : 'Show comments'} placement="top">
           <button
             type="button"
@@ -281,6 +297,7 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
           Links {linkCount}
         </button>
       </div>
+    </div>
     </div>
   );
 };

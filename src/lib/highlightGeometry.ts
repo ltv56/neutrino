@@ -79,6 +79,7 @@ export function pointInRects(point: { x: number; y: number }, rects: Rect[], pad
 
 // Handles both stored formats: a single rect or the multi-line `rects` list.
 export function anchorRects(position: HighlightPosition): Rect[] {
+  if (position.area) return [position.area];
   const raw = position.rects ?? [{ x: position.x!, y: position.y!, width: position.width!, height: position.height! }];
   // Older versions also saved line-break boxes (no width) and wrapper boxes starting at the page edge
   const inked = raw.filter((r) => r.width > 0);

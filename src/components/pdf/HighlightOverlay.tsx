@@ -4,7 +4,7 @@ import { DEFAULT_HIGHLIGHT_COLOR, displayHighlightColor } from '@/constants/high
 import { anchorRects, scaleRects, type Rect } from '@/lib/highlightGeometry';
 import { anchorLanes, hitsAt, overlapGroups } from '@/lib/anchorLanes';
 import { markerSpot, mergeNearbyMarkers, type MarkerGroup } from '@/lib/commentMarker';
-import { hasComment, isCommentOnly } from '@/lib/comments';
+import { hasComment, isCommentOnly, isFigure } from '@/lib/comments';
 import type { Pulse } from '@/hooks/useHighlights';
 import { Pencil, Link2, MessageSquare, Ellipsis, Trash } from 'lucide-react';
 import AnchoredMenu from '@/components/layout/sidebar/AnchoredMenu';
@@ -169,7 +169,7 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
 
   const lanes = anchorLanes(
     highlights
-      .filter(isCommentOnly)
+      .filter((h) => isCommentOnly(h) && !isFigure(h))
       .sort((a, b) => a.created_at.localeCompare(b.created_at))
       .map((h) => ({ id: h.id, rects: scaled(pdfRects(h)) }))
   );
@@ -215,6 +215,22 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
           const flashing = highlight.id === flashId;
           const color = displayHighlightColor(highlight.metadata?.color || DEFAULT_HIGHLIGHT_COLOR);
           const canvasRects = scaled(pdfRects(highlight));
+
+          if (isFigure(highlight)) {
+            const [box] = canvasRects;
+            return (
+              <rect
+                key={highlight.id}
+                {...box}
+                rx={3}
+                fill="var(--info)"
+                fillOpacity={flashing ? 0.35 : 0}
+                stroke="var(--info)"
+                strokeWidth={flashing || highlight.id === activeId ? 2.5 : 1.5}
+                style={{ transition: 'fill-opacity 150ms' }}
+              />
+            );
+          }
 
           return (
             <g key={highlight.id}>
@@ -391,7 +407,7 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
                   style={{ color: 'var(--danger)' }}
                 >
                   <Trash size={13} strokeWidth={1.75} />
-                  <span>Delete highlight</span>
+                  <span>{isFigure(hoveredHighlight) ? 'Remove figure' : 'Delete highlight'}</span>
                 </button>
               </AnchoredMenu>
             )}
