@@ -6,10 +6,11 @@ const TITLE_CHARS: usize = 60;
 const SOURCE_TITLE_CHARS: usize = 120;
 
 /// Program file, the name people use, what the program adds to its window titles.
-const APPS: [(&str, &str, &str); 8] = [
+const APPS: [(&str, &str, &str); 9] = [
     ("chrome.exe", "Chrome", " - Google Chrome"),
     ("msedge.exe", "Edge", " - Microsoft Edge"),
     ("firefox.exe", "Firefox", " — Mozilla Firefox"),
+    ("zen.exe", "Zen", " — Zen Browser"),
     ("vivaldi.exe", "Vivaldi", " - Vivaldi"),
     ("brave.exe", "Brave", " - Brave"),
     ("winword.exe", "Word", " - Word"),
@@ -41,7 +42,12 @@ impl Source {
         let (app, title) = match known {
             Some((_, name, suffix)) => {
                 let title = title.strip_suffix(suffix).unwrap_or(title);
-                let title = if *name == "Edge" { without_edge_extras(title) } else { title };
+                let title = match *name {
+                    "Edge" => without_edge_extras(title),
+                    // "draft.docx  -  Protected View": the mode changes while the document is open
+                    "Word" => title.split("  -  ").next().unwrap_or(title),
+                    _ => title,
+                };
                 (name.to_string(), title)
             }
             None => named_in_title(program, title),
@@ -107,10 +113,10 @@ fn named_in_title<'a>(program: &str, title: &'a str) -> (String, &'a str) {
 pub fn clean_text(raw: &str) -> Option<String> {
     let mut lines: Vec<String> = Vec::new();
     // Word ends paragraphs with \r and soft line breaks with \u{b}
-    for line in raw.replace("\r\n", "\n").split(['\n', '\r', '\u{b}', '\u{c}', '\u{2028}', '\u{2029}']) {
+    for line in word_rows(&raw.replace("\r\n", "\n")).split(['\n', '\r', '\u{b}', '\u{c}', '\u{2028}', '\u{2029}']) {
         let line: String = line
             .chars()
-            .map(|c| if matches!(c, '\u{a0}' | '\u{7}') { ' ' } else { c })
+            .map(|c| if c == '\u{a0}' { ' ' } else { c })
             .filter(|c| *c == '\t' || !(c.is_control() || matches!(c, '\u{fffc}' | '\u{feff}' | '\u{200b}')))
             .collect();
         let line = line.trim_end();
@@ -124,6 +130,16 @@ pub fn clean_text(raw: &str) -> Option<String> {
         lines.pop();
     }
     (!lines.is_empty()).then(|| lines.join("\n"))
+}
+
+/// Word ends a table cell with \u{7} and a row with one more. An empty cell inside a row looks like the end of it.
+fn word_rows(text: &str) -> String {
+    let mut text = text.to_string();
+    // empty cells at the end of a row
+    while text.contains("\u{7}\u{7}\u{7}") {
+        text = text.replace("\u{7}\u{7}\u{7}", "\u{7}\u{7}");
+    }
+    text.replace("\u{7}\u{7}", "\n").replace('\u{7}', "\t")
 }
 
 /// The first words of the passage.
@@ -250,6 +266,26 @@ mod tests {
     }
 
     #[test]
+    fn a_table_from_word_keeps_its_rows() {
+        let raw = "Before.\rModel\u{7}Cost\u{7}\u{7}Sparse\u{7}\u{7}\u{7}Dense\u{7}High\u{7}\u{7}After.";
+        assert_eq!(clean_text(raw).unwrap(), "Before.\nModel\tCost\nSparse\nDense\tHigh\nAfter.");
+        assert_eq!(clean_text("Model\u{7}Cost\u{7}\u{7}").unwrap(), "Model\tCost");
+    }
+
+    #[test]
+    fn a_word_document_has_one_name_in_every_mode() {
+        for mode in ["", "  -  Compatibility Mode", "  -  Protected View", "  -  Read-Only  -  Compatibility Mode"] {
+            let source = Source::new("WINWORD.EXE", &format!("Thesis - draft.docx{mode} - Word"));
+            assert_eq!(source.line(), "Thesis - draft.docx · Word", "{mode}");
+        }
+    }
+
+    #[test]
+    fn zen_is_named_once() {
+        assert_eq!(Source::new("zen.exe", "Paper — Zen Browser").line(), "Paper · Zen");
+    }
+
+    #[test]
     fn a_thought_goes_between_the_quote_and_the_source() {
         let source = Source { app: "Chrome".into(), title: "Paper".into() };
         let saved = note_content("One.", &source, "");
@@ -342,7 +378,7 @@ mod tests {
             // Windows Terminal pads lines, VS Code's terminal adds the empty screen
             ("first line      \r\nsecond line     \r\n\r\n\r\n\r\n", "first line\nsecond line"),
             ("fn main() {\n    run();\n}", "fn main() {\n    run();\n}"),
-            ("cell\u{7}next\u{a0}one", "cell next one"),
+            ("cell\u{7}next\u{a0}one", "cell\tnext one"),
         ] {
             assert_eq!(clean_text(raw).as_deref(), Some(clean));
         }
