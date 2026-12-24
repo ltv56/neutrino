@@ -64,8 +64,9 @@ export function renderScale(page: { width: number; height: number }): number {
 }
 
 // One mouse notch is one step; a touchpad pinch sends many small deltas and moves in proportion
-export function wheelZoom(zoom: number, deltaY: number): number {
-  return clamp(zoom * ZOOM_STEP ** clamp(-deltaY / WHEEL_NOTCH, -1, 1), MIN_ZOOM, MAX_ZOOM);
+export function wheelZoom(zoom: number, deltaY: number, { min, max } = { min: MIN_ZOOM, max: MAX_ZOOM }): number {
+  // a zoom already outside the range may only come back towards it
+  return clamp(zoom * ZOOM_STEP ** clamp(-deltaY / WHEEL_NOTCH, -1, 1), Math.min(min, zoom), Math.max(max, zoom));
 }
 
 // `matrix` places a text item on screen; only left-to-right text helps to find columns

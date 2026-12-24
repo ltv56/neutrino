@@ -25,6 +25,7 @@ import FindBar from './FindBar';
 import FindMarks, { type DrawnText } from './FindMarks';
 import { useSplitRefit } from '@/hooks/useSplitRefit';
 import { usePdfKeyboardShortcuts } from '@/hooks/usePdfKeyboardShortcuts';
+import { usePdfWheelZoom } from '@/hooks/usePdfWheelZoom';
 import { usePdfReadingProgress } from '@/hooks/usePdfReadingProgress';
 import { usePdfJumpEvents } from '@/hooks/usePdfJumpEvents';
 import { usePdfFind } from '@/hooks/usePdfFind';
@@ -765,6 +766,53 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       at: performance.now(),
     };
   }, [highlights, currentScale]);
+
+  // The page point under the wheel, held for as long as the pointer stays still
+  const wheelPointRef = useRef({ ux: 0, uy: 0 });
+  usePdfWheelZoom({
+    containerRef,
+    isReady: !loading && !error,
+    getScale: () =>
+      canvasDimensions.width > 0 && drawnPageRef.current?.pageNumber === currentPage ? currentScale : undefined,
+    // Stretches the picture already drawn: drawing at every notch would fall behind the wheel
+    zoomTo: (scale, { x, y }, isNewPoint) => {
+      const page = drawnPageRef.current;
+      const canvas = canvasRef.current;
+      const container = containerRef.current;
+      if (!page || !canvas || !container) return;
+      focusRestoreRef.current = null;
+      zoomAnchorRef.current = null;
+      restoringRef.current = null;
+      // a page drawn at the old scale must not land on this one, and a moving page cannot be measured
+      renderGenRef.current += 1;
+      renderTaskRef.current?.cancel();
+      renderTaskRef.current = null;
+      pageRef.current?.getAnimations().forEach((animation) => animation.cancel());
+
+      if (isNewPoint) {
+        const before = canvas.getBoundingClientRect();
+        wheelPointRef.current = { ux: (x - before.left) / currentScale, uy: (y - before.top) / currentScale };
+      }
+      const { width, height } = page.getViewport({ scale });
+      for (const layer of [canvas, textLayerRef.current]) {
+        if (!layer) continue;
+        layer.style.width = `${width}px`;
+        layer.style.height = `${height}px`;
+      }
+      textLayerRef.current?.style.setProperty('--scale-factor', scale.toString());
+      flushSync(() => {
+        clearTextSelection();
+        setZoomMode('manual');
+        setManualZoom(scale);
+        setCanvasDimensions({ width, height });
+        setCurrentScale(scale);
+      });
+      const after = canvas.getBoundingClientRect();
+      container.scrollTop += after.top + wheelPointRef.current.uy * scale - y;
+      container.scrollLeft += after.left + wheelPointRef.current.ux * scale - x;
+    },
+    settle: requestRender,
+  });
 
   // The new scale is on screen: place the spot (kept where it was, or in the middle), then let the page grow or shrink from there.
   useLayoutEffect(() => {
