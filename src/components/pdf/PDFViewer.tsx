@@ -16,11 +16,13 @@ import { COMMENT_COLUMN_WIDTH, COMMENT_COLUMN_MIN_CONTAINER } from '@/constants/
 import CommentColumn from './CommentColumn';
 import CommentDock from './CommentDock';
 import { countComments, hasComment, isFigure } from '@/lib/comments';
+import { figuresGoToNote } from '@/lib/figureCapture';
 import { anchorRects, scaleRects, type Rect } from '@/lib/highlightGeometry';
 import BacklinksSlidePanel from '@/components/links/BacklinksSlidePanel';
 import { useExitFade, type ExitOptions } from '@/lib/useExitFade';
 import SelectionToolbar from './SelectionToolbar';
 import AreaSelectLayer from './AreaSelectLayer';
+import AreaActions from './AreaActions';
 import PageSkeleton from './PageSkeleton';
 import FindBar from '@/components/common/FindBar';
 import FindMarks, { type DrawnText } from './FindMarks';
@@ -242,7 +244,12 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   });
 
   const [isPickingArea, setIsPickingArea] = useState(false);
-  const cancelArea = useCallback((): void => setIsPickingArea(false), []);
+  // drawn, and waiting for the reader to say where it goes
+  const [pickedArea, setPickedArea] = useState<Rect | null>(null);
+  const cancelArea = useCallback((): void => {
+    setIsPickingArea(false);
+    setPickedArea(null);
+  }, []);
   useEffect(() => cancelArea, [documentId, currentPage, cancelArea]);
 
   // Reset textLayer ready flag when page changes
@@ -955,7 +962,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     zoomOut,
     fitToPage,
     openFind: find.open,
-    closeFind: find.isOpen && !commentTakesEsc && !isPickingArea ? find.close : undefined,
+    closeFind: find.isOpen && !commentTakesEsc && !isPickingArea && !pickedArea ? find.close : undefined,
   });
   // page 1 before the document has loaded is not a position: saving it would wipe the real one
   usePdfReadingProgress(!loading && !error && document?.id === documentId ? documentId : undefined, currentPage);
@@ -1066,12 +1073,12 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     [textSelection, document, createFromSelection, addQuote]
   );
 
-  const addFigure = async (area: Rect): Promise<void> => {
+  const addFigure = async (area: Rect, choose: boolean): Promise<void> => {
     const docTitle = document?.title;
     const page = canvasRef.current?.getBoundingClientRect();
     if (!docTitle || !page) return;
     const anchor = { x: page.left + area.x * currentScale, y: page.top + (area.y + area.height) * currentScale };
-    const note = currentTarget();
+    const note = choose ? undefined : currentTarget();
 
     const created = await createFromArea(area);
     if (!created) return;
@@ -1082,7 +1089,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
 
   const pickArea = (area: Rect): void => {
     setIsPickingArea(false);
-    void addFigure(area);
+    if (figuresGoToNote()) void addFigure(area, false);
+    else setPickedArea(area);
   };
 
   // Restore scroll position on mount
@@ -1262,10 +1270,29 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
                   height={canvasDimensions.height}
                   scale={currentScale}
                   isPicking={isPickingArea}
-                  picked={null}
+                  picked={pickedArea}
                   onPick={pickArea}
                   onCancel={cancelArea}
                 />
+                {pickedArea && (
+                  <AreaActions
+                    box={scaleRects([pickedArea], currentScale)[0]}
+                    pageWidth={canvasDimensions.width}
+                    onAddToNote={(choose) => {
+                      setPickedArea(null);
+                      void addFigure(pickedArea, choose);
+                    }}
+                    onComment={() => {
+                      setPickedArea(null);
+                      void createFromArea(pickedArea, 'comment');
+                    }}
+                    onKeep={() => {
+                      setPickedArea(null);
+                      void createFromArea(pickedArea);
+                    }}
+                    onClose={() => setPickedArea(null)}
+                  />
+                )}
                 {/* A floating Links panel sits under the cards (z 1000), so they step aside while it is open */}
                 {!showColumn && !showDock && !isBacklinksPanelOpen && (
                   <div
@@ -1370,7 +1397,10 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
           onFitWidth={fitToWidth}
           onSetZoomLevel={setZoomLevel}
           isPickingArea={isPickingArea}
-          onTogglePickArea={() => setIsPickingArea(!isPickingArea)}
+          onTogglePickArea={() => {
+            setPickedArea(null);
+            setIsPickingArea(!isPickingArea);
+          }}
           isBacklinksOpen={isBacklinksPanelOpen}
           linkCount={linkCount}
           onToggleBacklinks={() => setIsBacklinksPanelOpen(!isBacklinksPanelOpen)}
