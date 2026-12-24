@@ -41,13 +41,22 @@ fn payload_error(e: serde_json::Error) -> DatabaseError {
     DatabaseError::InternalError { message: format!("Bad trash payload: {}", e) }
 }
 
+fn is_figure(position_data: Option<&str>) -> bool {
+    position_data
+        .and_then(|p| serde_json::from_str::<serde_json::Value>(p).ok())
+        .is_some_and(|p| p.get("area").is_some())
+}
+
 fn trash_title(highlight: &HighlightSnapshot) -> String {
     let text = [&highlight.content, &highlight.note]
         .into_iter()
         .flatten()
         .map(|t| t.split_whitespace().collect::<Vec<_>>().join(" "))
         .find(|t| !t.is_empty())
-        .unwrap_or_else(|| "Highlight".into());
+        .unwrap_or_else(|| match is_figure(highlight.position_data.as_deref()) {
+            true => "Figure".into(),
+            false => "Highlight".into(),
+        });
     text.chars().take(TITLE_CHARS).collect()
 }
 

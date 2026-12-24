@@ -4,7 +4,7 @@ import type { Highlight } from '@/types';
 import CommentCard from './CommentCard';
 import { highlightAccent } from '@/lib/highlightAccent';
 import { formatCommentTime } from '@/lib/formatCommentTime';
-import { hasComment } from '@/lib/comments';
+import { hasComment, isFigure } from '@/lib/comments';
 import { anchorRects } from '@/lib/highlightGeometry';
 import { useExitFade, type ExitOptions } from '@/lib/useExitFade';
 import type { Pulse } from '@/hooks/useHighlights';
@@ -163,7 +163,7 @@ const DockRow: React.FC<{ highlight: Highlight; onPick: () => void }> = ({ highl
     <span aria-hidden className="mt-0.5 w-[3px] shrink-0 self-stretch rounded-full" style={{ backgroundColor: highlightAccent(highlight), opacity: 0.85 }} />
     <div className="min-w-0 flex-1">
       <div className="truncate text-[11px]" style={{ color: 'var(--fg-tertiary)' }}>
-        {highlight.content}
+        {highlight.content ?? (isFigure(highlight) ? 'Figure' : null)}
       </div>
       <div
         className="mt-0.5 line-clamp-2 break-words text-[13px] leading-snug"

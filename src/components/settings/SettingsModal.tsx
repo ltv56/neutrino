@@ -3,6 +3,7 @@ import { Moon, SlidersHorizontal, Sun, BookOpen, Keyboard, RotateCcw, X, Databas
 import { useToolbarPreference } from '@/hooks';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 import { Dialog } from '@/components/ui/Dialog';
+import { figuresGoToNote, setFiguresGoToNote } from '@/lib/figureCapture';
 import { withThemeTransition } from '@/lib/themeTransition';
 import { windowService, type GlobalShortcutsConfig } from '@/services';
 import { BackupSettings } from './BackupSettings';
@@ -63,6 +64,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
       return true;
     }
   });
+  const [figuresToNote, setFiguresToNote] = useState(figuresGoToNote);
   const { showToolbar, toggleToolbar } = useToolbarPreference();
   const [shortcuts, setShortcuts] = useState<GlobalShortcutsConfig>(DEFAULT_SHORTCUTS);
   const [recordingKey, setRecordingKey] = useState<keyof GlobalShortcutsConfig | null>(null);
@@ -259,6 +261,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                   description="Keep the margin comment column open on wide PDF panes."
                   checked={commentsDefault}
                   onToggle={toggleCommentsDefault}
+                />
+                <SettingToggleRow
+                  title="Add captured figures straight to the note"
+                  description="Off: after you draw a box, choose to add it to a note, comment on it or keep it on the page."
+                  checked={figuresToNote}
+                  onToggle={() => {
+                    setFiguresGoToNote(!figuresToNote);
+                    setFiguresToNote(!figuresToNote);
+                  }}
                 />
                 <SettingToggleRow
                   title="Show note formatting toolbar"

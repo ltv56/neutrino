@@ -1,15 +1,23 @@
-import { WidgetType } from '@codemirror/view';
+import { WidgetType, type EditorView } from '@codemirror/view';
 import { highlightService } from '@/services';
 import { isPageVisible, subscribePage } from '@/lib/visiblePages';
-import { anchorRects } from '@/lib/highlightGeometry';
+import { anchorRects, type Rect } from '@/lib/highlightGeometry';
 import type { Highlight } from '@/types';
 import type { QuoteEmbed } from '../../../../lib/wikilink';
 import { openDocumentByTitle } from '../openDocumentByTitle';
-import { hidePreview, renderPreview, showPreview, warmWhenSeen } from './quotePreview';
+import { figureImage } from './figureImage';
+import { hidePreview, renderPreview, showPreview, warmDocument, whenSeen } from './quotePreview';
 
 const HOVER_DELAY_MS = 400;
 // Stored positions carry no page size; A4/Letter height is close enough for a 24px map
 const ASSUMED_PAGE_HEIGHT = 820;
+
+// A small formula blown up to the width of the note would shout over the text
+const MAX_FIGURE_ZOOM = 1.6;
+const MAX_FIGURE_HEIGHT = 420;
+
+// Known boxes, so a figure that scrolls back in takes its full height at once
+const areas = new Map<string, Rect>();
 
 const cleanups = new WeakMap<HTMLElement, () => void>();
 
@@ -29,7 +37,7 @@ export class QuoteEmbedWidget extends WidgetType {
     return this.noteText === other.noteText && a.highlightId === b.highlightId && a.title === b.title && a.page === b.page;
   }
 
-  toDOM(): HTMLElement {
+  toDOM(view: EditorView): HTMLElement {
     const { title, page, highlightId } = this.embed;
     const card = document.createElement('span');
     card.className = 'cm-quote-embed';
@@ -45,6 +53,23 @@ export class QuoteEmbedWidget extends WidgetType {
     source.textContent = `p.${page} · ${title}`;
     // Filled before the lookup so the card keeps its height when the highlight arrives
     if (this.noteText) quote.textContent = `“${this.noteText}”`;
+
+    let picture: HTMLElement | undefined;
+    const addPicture = (area: Rect): HTMLElement => {
+      card.classList.add('is-figure');
+      quote.remove();
+      const frame = document.createElement('span');
+      frame.className = 'cm-figure';
+      const image = frame.appendChild(document.createElement('img'));
+      image.alt = `Figure from page ${page} of ${title}`;
+      image.draggable = false;
+      image.style.aspectRatio = `${area.width} / ${area.height}`;
+      image.style.width = `${Math.min(area.width * MAX_FIGURE_ZOOM, (MAX_FIGURE_HEIGHT * area.width) / area.height)}px`;
+      text.prepend(frame);
+      return frame;
+    };
+    const knownArea = this.noteText ? undefined : areas.get(highlightId);
+    if (knownArea) picture = addPicture(knownArea);
 
     let disposed = false;
     let sourceDocument: string | undefined;
@@ -63,14 +88,45 @@ export class QuoteEmbedWidget extends WidgetType {
       .then((highlight) => {
         if (disposed) return;
         sourceDocument = highlight?.document_id;
+        const area = highlight?.position_data?.area;
+        if (highlight && area) {
+          areas.set(highlightId, area);
+          picture ??= addPicture(area);
+          view.requestMeasure();
+          unsubscribe = showFigure(highlight, area, picture);
+          return;
+        }
+        if (picture) {
+          picture.remove();
+          text.prepend(quote);
+          card.classList.remove('is-figure');
+          view.requestMeasure();
+        }
         const content = highlight?.content?.replace(/\s+/g, ' ').trim();
         const shown = this.noteText ?? content;
         card.classList.toggle('is-orphaned', !shown);
         // textContent only: the quote comes from an untrusted PDF
-        quote.textContent = shown ? `“${shown}”` : 'Highlight not found';
+        quote.textContent = shown ? `“${shown}”` : 'No longer marked in the PDF';
         if (highlight) unsubscribe = addLocator(highlight);
         else if (this.noteText) source.textContent = `p.${page} · ${title} · highlight removed`;
       });
+
+    const showFigure = (highlight: Highlight, area: Rect, frame: HTMLElement): (() => void) => {
+      const image = frame.querySelector('img')!;
+      return whenSeen(card, () => {
+        figureImage({ highlightId, documentId: highlight.document_id, page: highlight.page_number, area })
+          .then((url) => {
+            if (!disposed) image.src = url;
+          })
+          .catch((err) => {
+            console.error('[figure]', err);
+            if (disposed) return;
+            frame.remove();
+            source.textContent = `p.${page} · ${title} · could not read the PDF`;
+            view.requestMeasure();
+          });
+      });
+    };
 
     const addLocator = (highlight: Highlight): (() => void) => {
       const { document_id: documentId, page_number: pageNumber, position_data: position } = highlight;
@@ -118,7 +174,7 @@ export class QuoteEmbedWidget extends WidgetType {
       };
       setShown(isPageVisible(documentId, pageNumber));
       const unsubscribeShown = subscribePage(documentId, pageNumber, setShown);
-      const stopWarming = warmWhenSeen(card, documentId);
+      const stopWarming = whenSeen(card, () => warmDocument(documentId));
       return () => {
         unsubscribeShown();
         stopWarming();

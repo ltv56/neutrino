@@ -8,8 +8,13 @@ export function formatQuoteBlock(
   highlightId: string
 ): string {
   const cleanedQuote = quote.replace(/\s+/g, ' ').trim();
+  return `> "${cleanedQuote}" — ${formatFigureBlock(documentTitle, pageNumber, highlightId)}`;
+}
+
+// A captured figure is only the link: the picture is drawn from the PDF.
+export function formatFigureBlock(documentTitle: string, pageNumber: number, highlightId: string): string {
   const safeTitle = documentTitle.replace(/[[\]|]/g, '').trim() || 'Document';
-  return `> "${cleanedQuote}" — ![[doc:${safeTitle}#p${pageNumber}@${highlightId}]]`;
+  return `![[doc:${safeTitle}#p${pageNumber}@${highlightId}]]`;
 }
 
 const QUOTE_LINE = /^>\s?"(.*)"\s+—\s+!\[\[([^\]]+)\]\]\s*$/;

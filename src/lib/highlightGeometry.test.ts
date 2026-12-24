@@ -97,6 +97,12 @@ describe('anchorRects', () => {
   });
 });
 
+describe('anchorRects of a captured area', () => {
+  it('keeps the box as drawn', () => {
+    expect(anchorRects({ area: r(0, 10, 300, 200) })).toEqual([r(0, 10, 300, 200)]);
+  });
+});
+
 describe('anchorRects with legacy data', () => {
   it('ignores zero-width line breaks and page-edge wrapper boxes saved by older versions', () => {
     const out = anchorRects({ rects: [r(0, 73, 0, 13), r(0, 255, 273, 13), r(56, 255, 217, 13), r(56, 268, 200, 13)] });

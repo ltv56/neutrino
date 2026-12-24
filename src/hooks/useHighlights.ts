@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { highlightService } from '@/services';
 import { trashService } from '@/services/trash';
 import type { Highlight, HighlightPosition } from '@/types';
-import { mergeLineRects } from '@/lib/highlightGeometry';
+import { mergeLineRects, type Rect } from '@/lib/highlightGeometry';
 import { DEFAULT_HIGHLIGHT_COLOR } from '@/constants/highlight';
 import { textNodeRects } from '@/components/pdf/selectionRects';
 import { useToast } from '@/contexts/ToastContext';
@@ -175,6 +175,24 @@ export function useHighlights({
     }
   }, [textSelection, documentId, canvasRef, currentScale, addHighlight, clearTextSelection]);
 
+  const createFromArea = useCallback(
+    async (area: Rect, kind?: 'comment'): Promise<Highlight | null> => {
+      try {
+        const created = await addHighlight({ area }, undefined, kind);
+        if (kind === 'comment') {
+          setActiveId(created.id);
+          setEditingId(created.id);
+        }
+        return created;
+      } catch (err) {
+        console.error('Failed to save a captured figure:', err);
+        toast.error('Could not save the figure');
+        return null;
+      }
+    },
+    [addHighlight, toast]
+  );
+
   const restoreHighlight = useCallback(async (snapshot: Highlight) => {
     try {
       const kind = snapshot.metadata?.kind;
@@ -327,6 +345,7 @@ export function useHighlights({
     cancelEdit,
     setEditingDraft,
     createFromSelection,
+    createFromArea,
     saveNote,
     deleteHighlight,
   };

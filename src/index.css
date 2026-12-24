@@ -444,6 +444,12 @@
     cursor: pointer !important;
   }
 
+  .picking-area,
+  .picking-area .textLayer,
+  .picking-area .textLayer :is(span, br) {
+    cursor: crosshair !important;
+  }
+
   /* Enable text selection in select mode */
   .textLayer.text-selectable {
     pointer-events: auto !important;
@@ -512,6 +518,13 @@
 }
 
 /* Always on the white page, so the colours are the same in both themes */
+.pdf-area-box {
+  position: absolute;
+  border: 1.5px solid var(--info);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--info) 14%, transparent);
+}
+
 .pdf-link-hover {
   position: absolute;
   border-radius: 2px;
@@ -746,6 +759,41 @@
   margin-top: 2px;
   font-size: 0.8em;
   color: var(--fg-tertiary);
+}
+
+.cm-quote-embed.is-figure {
+  padding: 8px 8px 7px;
+}
+
+.cm-figure {
+  /* a wide picture must shrink to the note, not widen it */
+  contain: inline-size;
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--bg-active);
+}
+
+/* white like the page in both themes, but not while it is still empty */
+.cm-figure:has(img[src]) {
+  background: #fff;
+}
+
+.cm-figure img {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+}
+
+/* an image without an address would draw its alt text and a border */
+.cm-figure img:not([src]) {
+  visibility: hidden;
+}
+
+.is-figure .cm-quote-embed-source {
+  margin-top: 6px;
+  line-height: 1.3;
 }
 
 .cm-quote-embed.is-orphaned .cm-quote-embed-text {

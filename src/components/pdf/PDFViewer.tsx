@@ -15,11 +15,14 @@ import { ZOOM_STEP, MIN_ZOOM, MAX_ZOOM, PDF_TOOLBAR_HEIGHT } from '@/constants/p
 import { COMMENT_COLUMN_WIDTH, COMMENT_COLUMN_MIN_CONTAINER } from '@/constants/comments';
 import CommentColumn from './CommentColumn';
 import CommentDock from './CommentDock';
-import { countComments, hasComment } from '@/lib/comments';
-import { anchorRects, scaleRects } from '@/lib/highlightGeometry';
+import { countComments, hasComment, isFigure } from '@/lib/comments';
+import { figuresGoToNote } from '@/lib/figureCapture';
+import { anchorRects, scaleRects, type Rect } from '@/lib/highlightGeometry';
 import BacklinksSlidePanel from '@/components/links/BacklinksSlidePanel';
 import { useExitFade, type ExitOptions } from '@/lib/useExitFade';
 import SelectionToolbar from './SelectionToolbar';
+import AreaSelectLayer from './AreaSelectLayer';
+import AreaActions from './AreaActions';
 import PageSkeleton from './PageSkeleton';
 import FindBar from '@/components/common/FindBar';
 import FindMarks, { type DrawnText } from './FindMarks';
@@ -33,7 +36,7 @@ import { usePdfJumpEvents } from '@/hooks/usePdfJumpEvents';
 import { usePdfFind, type PdfFind } from '@/hooks/usePdfFind';
 import { usePdfOutline } from '@/hooks/usePdfOutline';
 import { chooseStartPage, type OpenAt } from '@/lib/pdfStartPage';
-import { formatQuoteBlock } from '@/lib/quoteToNote';
+import { formatFigureBlock, formatQuoteBlock } from '@/lib/quoteToNote';
 import { setVisiblePage } from '@/lib/visiblePages';
 import { navHistory } from '@/lib/navHistory';
 import { mountView, takeWaitingView, type PdfView } from '@/lib/pdfViews';
@@ -99,6 +102,8 @@ const findStatus = ({ query, total, position, isScanning, hasText }: PdfFind): s
   if (total > 0) return `${position || '–'} / ${total}`;
   return isScanning ? '' : 'No results';
 };
+
+const nameOf = (h: Highlight): 'quote' | 'figure' => (isFigure(h) ? 'figure' : 'quote');
 
 const toast = (type: 'error', message: string): void => {
   window.dispatchEvent(new CustomEvent('app:toast', { detail: { type, message } }));
@@ -226,6 +231,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     cancelEdit,
     setEditingDraft,
     createFromSelection,
+    createFromArea,
     saveNote,
     deleteHighlight,
   } = useHighlights({
@@ -236,6 +242,15 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     textSelection,
     clearTextSelection,
   });
+
+  const [isPickingArea, setIsPickingArea] = useState(false);
+  // drawn, and waiting for the reader to say where it goes
+  const [pickedArea, setPickedArea] = useState<Rect | null>(null);
+  const cancelArea = useCallback((): void => {
+    setIsPickingArea(false);
+    setPickedArea(null);
+  }, []);
+  useEffect(() => cancelArea, [documentId, currentPage, cancelArea]);
 
   // Reset textLayer ready flag when page changes
   useEffect(() => {
@@ -947,7 +962,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     zoomOut,
     fitToPage,
     openFind: find.open,
-    closeFind: find.isOpen && !commentTakesEsc ? find.close : undefined,
+    closeFind: find.isOpen && !commentTakesEsc && !isPickingArea && !pickedArea ? find.close : undefined,
   });
   // page 1 before the document has loaded is not a position: saving it would wipe the real one
   usePdfReadingProgress(!loading && !error && document?.id === documentId ? documentId : undefined, currentPage);
@@ -999,7 +1014,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
           if (!note || rest === null) throw new Error('quote was edited');
           await saveClosedNote(noteId, note.title, rest);
         };
-        const failed = (): void => toast('error', `Could not undo: the quote in ${title} was changed`);
+        const failed = (): void => toast('error', `Could not undo: the ${nameOf(highlight)} in ${title} was changed`);
         showSuccess(open ? `Added to ${title}` : 'Added to', 8000, [
           // a closed note: its name is the way to open it
           ...(open
@@ -1014,7 +1029,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       } catch (err) {
         console.error('Failed to add quote to note:', err);
         void navigator.clipboard.writeText(markdown).catch(() => {});
-        toast('error', 'Could not save to the note, quote copied instead');
+        toast('error', `Could not save to the note, ${nameOf(highlight)} copied instead`);
         return false;
       }
     },
@@ -1057,6 +1072,26 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     },
     [textSelection, document, createFromSelection, addQuote]
   );
+
+  const addFigure = async (area: Rect, choose: boolean): Promise<void> => {
+    const docTitle = document?.title;
+    const page = canvasRef.current?.getBoundingClientRect();
+    if (!docTitle || !page) return;
+    const anchor = { x: page.left + area.x * currentScale, y: page.top + (area.y + area.height) * currentScale };
+    const note = choose ? undefined : currentTarget();
+
+    const created = await createFromArea(area);
+    if (!created) return;
+    const quote = { markdown: formatFigureBlock(docTitle, created.page_number, created.id), highlight: created, anchor };
+    if (note) void addQuote(quote, { id: note.id });
+    else setPendingQuote(quote);
+  };
+
+  const pickArea = (area: Rect): void => {
+    setIsPickingArea(false);
+    if (figuresGoToNote()) void addFigure(area, false);
+    else setPickedArea(area);
+  };
 
   // Restore scroll position on mount
   useEffect(() => {
@@ -1229,6 +1264,35 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
                     onQuoteToNote={(choose) => void handleQuoteToNote(choose)}
                   />
                 )}
+                <AreaSelectLayer
+                  containerRef={containerRef}
+                  width={canvasDimensions.width}
+                  height={canvasDimensions.height}
+                  scale={currentScale}
+                  isPicking={isPickingArea}
+                  picked={pickedArea}
+                  onPick={pickArea}
+                  onCancel={cancelArea}
+                />
+                {pickedArea && (
+                  <AreaActions
+                    box={scaleRects([pickedArea], currentScale)[0]}
+                    pageWidth={canvasDimensions.width}
+                    onAddToNote={(choose) => {
+                      setPickedArea(null);
+                      void addFigure(pickedArea, choose);
+                    }}
+                    onComment={() => {
+                      setPickedArea(null);
+                      void createFromArea(pickedArea, 'comment');
+                    }}
+                    onKeep={() => {
+                      setPickedArea(null);
+                      void createFromArea(pickedArea);
+                    }}
+                    onClose={() => setPickedArea(null)}
+                  />
+                )}
                 {/* A floating Links panel sits under the cards (z 1000), so they step aside while it is open */}
                 {!showColumn && !showDock && !isBacklinksPanelOpen && (
                   <div
@@ -1284,6 +1348,16 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
           />
         )}
 
+        {isPickingArea && (
+          <div
+            role="status"
+            className="motion-fade pointer-events-none absolute left-1/2 top-3 z-[1100] -translate-x-1/2 whitespace-nowrap rounded-md px-2.5 py-1 text-xs"
+            style={{ background: 'var(--bg-popup)', border: '1px solid var(--pane-focus)', color: 'var(--fg-primary)' }}
+          >
+            Drag over a figure or table · Esc to cancel
+          </div>
+        )}
+
         {/* until the first page is drawn */}
         {canvasDimensions.width === 0 && <PageSkeleton />}
 
@@ -1322,6 +1396,11 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
           onFitPage={fitToPage}
           onFitWidth={fitToWidth}
           onSetZoomLevel={setZoomLevel}
+          isPickingArea={isPickingArea}
+          onTogglePickArea={() => {
+            setPickedArea(null);
+            setIsPickingArea(!isPickingArea);
+          }}
           isBacklinksOpen={isBacklinksPanelOpen}
           linkCount={linkCount}
           onToggleBacklinks={() => setIsBacklinksPanelOpen(!isBacklinksPanelOpen)}
@@ -1360,6 +1439,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
           anchor={pendingQuote.anchor}
           from={pendingQuote.from}
           sessionId={currentSession?.id}
+          what={nameOf(pendingQuote.highlight)}
           defaultTitle={document?.title.replace(/\.pdf$/i, '') ?? 'Quotes'}
           onPick={(note) => sendQuote({ id: note.id })}
           onCreate={(newTitle) => sendQuote({ newTitle })}
