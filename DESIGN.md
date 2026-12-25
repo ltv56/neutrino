@@ -32,7 +32,7 @@ When work shows a rule is missing or wrong, ask the owner before adding or chang
 - Every popup closes on Esc and works with the keyboard.
 
 ## Choices
-- When two options both serve real users (minimal or full app style, sizes, fonts), ship one as the default and note the other as a setting in the UI backlog. A setting is not a way to skip deciding.
+- When two options both serve real users (minimal or full app style, sizes, fonts), ship both: the recommended one as the default, the other as a setting. Leave one out only when they conflict, confuse, or cost a lot to keep, and say why. The default is still a decision.
 
 ## Performance
 - No polling; update on events, subscribe only to what a component shows.
