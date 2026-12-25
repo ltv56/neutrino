@@ -12,7 +12,7 @@ export interface NoteMath {
   isBlock: boolean;
 }
 
-interface Signs {
+export interface Signs {
   to: number;
   tex: string;
   isDisplay: boolean;
@@ -26,8 +26,10 @@ export function mathAt(text: string, start: number): Signs | null {
   const open = start + (isDisplay ? 2 : 1);
   if (!isDisplay && isSpace(text[open])) return null;
   for (let i = open; i < text.length; i++) {
-    if (text[i] === '\\') i++;
-    else if (!isDisplay && text[i] === '\n') return null;
+    if (text[i] === '\\') {
+      i++;
+      if (!isDisplay && text[i] === '\n') return null;
+    } else if (!isDisplay && text[i] === '\n') return null;
     else if (text[i] === '$' && (!isDisplay || text[i + 1] === '$')) {
       const tex = text.slice(open, i);
       if (tex.trim() === '') return null;
@@ -107,13 +109,17 @@ function findInParagraph(text: string, offset: number): NoteMath[] {
   return found;
 }
 
-/** The formulas of a note: $...$ on one line, $$...$$ over lines without an empty one between. */
-export function findMath(text: string): NoteMath[] {
+/**
+ * The formulas of a note: $...$ on one line, $$...$$ over lines without an empty one between.
+ * None is in or runs through the lines set apart, given in order.
+ */
+export function findMath(text: string, apart: { from: number; to: number }[] = []): NoteMath[] {
   if (!text.includes('$')) return [];
   const found: NoteMath[] = [];
   let fence: string | null = null;
   let start = 0;
   let offset = 0;
+  let nextApart = 0;
   const close = (end: number): void => {
     if (end > start) found.push(...findInParagraph(text.slice(start, end), start));
   };
@@ -121,7 +127,9 @@ export function findMath(text: string): NoteMath[] {
     const wasOpen = fence !== null;
     fence = nextFence(fence, line);
     const next = offset + line.length + 1;
-    if (wasOpen || fence !== null || line.trim() === '') {
+    while (nextApart < apart.length && apart[nextApart].to < offset) nextApart++;
+    const isApart = nextApart < apart.length && apart[nextApart].from < next;
+    if (isApart || wasOpen || fence !== null || line.trim() === '') {
       close(offset - 1);
       start = next;
     }

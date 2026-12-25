@@ -29,10 +29,7 @@ const sourceMark = Decoration.mark({ class: 'cm-math-source' });
 const sourceLine = (isFirst: boolean, isLast: boolean): Decoration =>
   Decoration.line({ class: `cm-math-line${isFirst ? ' cm-math-first' : ''}${isLast ? ' cm-math-last' : ''}` });
 
-function read(state: EditorState): NoteMath[] {
-  const tables = state.field(tableField, false)?.tables ?? [];
-  return findMath(state.doc.toString()).filter(({ from, to }) => !tables.some((table) => from >= table.from && to <= table.to));
-}
+const read = (state: EditorState): NoteMath[] => findMath(state.doc.toString(), state.field(tableField, false)?.tables);
 
 /** The open formula when a \ was just typed before its last $: a command starts there, the formula did not end. */
 function heldOpen({ math, open }: MathState, tr: Transaction): NoteMath | null {

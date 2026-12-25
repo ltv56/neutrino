@@ -26,6 +26,7 @@ describe('findMath', () => {
 
   it('keeps a formula with single signs on one line', () => {
     expect(findMath('$a\nb$')).toEqual([]);
+    expect(findMath('$a\\\nb$')).toEqual([]);
   });
 
   it('finds a block and takes its whole lines', () => {
@@ -42,6 +43,12 @@ describe('findMath', () => {
   it('ends an open block at an empty line, so it cannot swallow the note', () => {
     expect(found('$$\na\n\ntext $b$\n\n$$\nc\n$$')).toEqual(['$b$', '$$\nc\n$$']);
     expect(found('$$\na\n   \nb\n$$')).toEqual([]);
+  });
+
+  it('does not run into or out of a part that is set apart', () => {
+    const text = 'Prices in $$:\n| $$ |\n$x$ and $$';
+    const from = text.indexOf('|');
+    expect(findMath(text, [{ from, to: text.indexOf('\n$x$') }]).map((math) => math.tex)).toEqual(['x']);
   });
 
   it('drops the marks of a quote around a block', () => {

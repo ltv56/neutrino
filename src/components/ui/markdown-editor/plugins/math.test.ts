@@ -29,6 +29,11 @@ describe('mathField', () => {
     expect(drawn(stateAt(0))).toEqual(['$a$', '$b$', '$$\nc\n$$']);
   });
 
+  it('does not pair a sign beside a table with one inside it', () => {
+    const text = 'In $$:\n| a |\n| - |\n| $$ |\n$$ or $x$';
+    expect(drawn(EditorState.create({ doc: text, extensions: [tableField, mathField] }))).toEqual(['$x$']);
+  });
+
   it('shows the text of the formula the cursor is in or beside', () => {
     expect(drawn(stateAt(4))).toEqual(['$b$', '$$\nc\n$$']);
     expect(drawn(stateAt(7))).toEqual(['$b$', '$$\nc\n$$']);
