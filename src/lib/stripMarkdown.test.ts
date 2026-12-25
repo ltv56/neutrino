@@ -44,4 +44,9 @@ describe('stripMarkdown', () => {
     expect(stripMarkdown('| a | b |\n| --- | -...')).toBe('a b');
     expect(stripMarkdown('either a | b')).toBe('either a | b');
   });
+
+  it('keeps a formula as it is written, without its signs', () => {
+    expect(stripMarkdown('Take $x^*$ and $y^*$, **bold $a_1*b$**, for $5')).toBe('Take x^* and y^*, bold a_1*b, for $5');
+    expect(stripMarkdown('Loss:\n$$\n- a\n+ [[1]]\n$$\nend')).toBe('Loss: - a + [[1]] end');
+  });
 });
