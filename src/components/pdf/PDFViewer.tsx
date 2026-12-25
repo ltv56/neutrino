@@ -1,7 +1,6 @@
 import React, { useContext, useId, useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import { flushSync } from 'react-dom';
-import * as pdfjsLib from 'pdfjs-dist';
-import { TextLayer } from 'pdfjs-dist';
+import type * as pdfjsLib from 'pdfjs-dist';
 import { documentPositionTracker } from '@/services';
 import { tabPositionTracker } from '@/services/tabPositionTracker';
 import type { Document } from '@/types';
@@ -28,11 +27,10 @@ import AreaSelectLayer from './AreaSelectLayer';
 import AreaActions from './AreaActions';
 import PageSkeleton from './PageSkeleton';
 import FindBar from '@/components/common/FindBar';
-import FindMarks, { type DrawnText } from './FindMarks';
+import FindMarks from './FindMarks';
 import LinkLayer from './LinkLayer';
 import { openInBrowser } from './openInBrowser';
 import OutlineMenu from './OutlineMenu';
-import { useSplitRefit } from '@/hooks/useSplitRefit';
 import { usePdfKeyboardShortcuts } from '@/hooks/usePdfKeyboardShortcuts';
 import { usePdfWheelZoom } from '@/hooks/usePdfWheelZoom';
 import { usePdfReadingProgress } from '@/hooks/usePdfReadingProgress';
@@ -40,6 +38,7 @@ import { usePdfJumpEvents } from '@/hooks/usePdfJumpEvents';
 import { useCitationPreferences } from '@/hooks/useCitationPreferences';
 import { usePaperCitations } from '@/hooks/usePaperCitations';
 import { usePdfDocument } from '@/hooks/usePdfDocument';
+import { usePdfPageDrawing, type Drawn } from '@/hooks/usePdfPageDrawing';
 import { usePdfFind, type PdfFind } from '@/hooks/usePdfFind';
 import { usePdfOutline } from '@/hooks/usePdfOutline';
 import { chooseStartPage, type OpenAt } from '@/lib/pdfStartPage';
@@ -53,7 +52,6 @@ import { nextPlace, type CitedPaper } from '@/lib/citations/citedHere';
 import type { VisiblePart } from '@/lib/pdfOutline';
 import { PaneContext } from '@/contexts/PaneContext';
 import QuoteTargetDialog from './QuoteTargetDialog';
-import { log } from '../../lib/logger';
 
 const COMMENTS_OPEN_KEY = 'neutrino.commentsOpen';
 // The column is a flex child that takes the page's room, so its clone is pinned in place while it fades.
@@ -98,11 +96,7 @@ const toast = (type: 'error', message: string): void => {
 };
 
 const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initialScrollPosition, isFocused = true }) => {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const textLayerRef = useRef<HTMLDivElement>(null);
-  const renderTaskRef = useRef<pdfjsLib.RenderTask | null>(null);
-  const renderGenRef = useRef(0);
   const lastContainerSizeRef = useRef({ width: 0, height: 0 });
 
   const [currentPage, setCurrentPage] = useState(1);
@@ -119,13 +113,44 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   // ux/uy: the spot in page units. mode: 'keep' holds it where it was on screen, 'centre' brings it to the middle of the viewer, 'none' only animates.
   const zoomAnchorRef = useRef<{ ux: number; uy: number; x: number; y: number; scale: number; mode: 'keep' | 'centre' | 'none'; at: number } | null>(null);
   const pageRef = useRef<HTMLDivElement>(null);
-  const drawnPageRef = useRef<pdfjsLib.PDFPageProxy | null>(null);
   const scaleForRef = useRef<(page: pdfjsLib.PDFPageProxy) => number>(() => 1);
   const pane = useContext(PaneContext);
   // the view Back or Forward asked for, or the place a link leads to: scrolled to once its page is drawn
   const restoringRef = useRef<PdfView | PageSpot | null>(null);
   const linkClickRef = useRef(0);
   const [linkTarget, setLinkTarget] = useState<(PageSpot & { click: number }) | null>(null);
+  const placeView = useCallback(({ pageNumber, scale, canvas, container }: Drawn): void => {
+    const restoring = restoringRef.current;
+    restoringRef.current = null;
+    if (restoring?.page === pageNumber) {
+      const box = container.getBoundingClientRect();
+      const drawn = canvas.getBoundingClientRect();
+      const x = drawn.left + restoring.x * scale - box.left;
+      const y = drawn.top + restoring.y * scale - box.top;
+      if ('zoomMode' in restoring) {
+        container.scrollTop += y - container.clientHeight / 2;
+        container.scrollLeft += x - container.clientWidth / 2;
+      } else {
+        container.scrollTop += y - container.clientHeight * LINK_TOP;
+        if (x < 0 || x > container.clientWidth * (1 - LINK_TOP)) container.scrollLeft += x - container.clientWidth * LINK_TOP;
+        setLinkTarget({ ...restoring, click: linkClickRef.current });
+      }
+    }
+  }, []);
+  const {
+    canvasRef,
+    textLayerRef,
+    drawnPageRef,
+    size: canvasDimensions,
+    scale: currentScale,
+    text: drawnText,
+    isTextLayerReady,
+    draw,
+    cancel: cancelDrawing,
+    stretchTo,
+    followSplit,
+  } = usePdfPageDrawing({ containerRef, pageRef, scaleForRef, currentPage, onDrawn: placeView });
+
   const showView = useCallback((view: PdfView): void => {
     focusRestoreRef.current = null;
     zoomAnchorRef.current = null;
@@ -151,13 +176,9 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   }, [documentId, tabId, pane, showView, openAt, requestRender]);
   const { document, totalPages, loading, error, getPdf, getLoad } = usePdfDocument(documentId, openPdf);
 
-  const [canvasDimensions, setCanvasDimensions] = useState({ width: 0, height: 0 });
-  const [currentScale, setCurrentScale] = useState(1.0); // Track current viewport scale
   const [isBacklinksPanelOpen, setIsBacklinksPanelOpen] = useState(false);
   const columnExitRef = useExitFade<HTMLDivElement>(undefined, COLUMN_EXIT);
   const overlayExitRef = useExitFade<HTMLDivElement>();
-  const [isTextLayerReady, setIsTextLayerReady] = useState(false);
-  const [drawnText, setDrawnText] = useState<DrawnText | null>(null);
   const { showAt, isUnderlined } = useCitationPreferences();
   const [clickedCitation, setClickedCitation] = useState<ClickedCitation | null>(null);
   const citedBeside = showAt === 'side' ? clickedCitation : null;
@@ -185,18 +206,6 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     setVisiblePage(viewerId, { documentId, page: currentPage });
   }, [viewerId, documentId, currentPage, loading]);
   useEffect(() => () => setVisiblePage(viewerId, null), [viewerId]);
-
-  const { follow: followSplit, release: releaseSplit } = useSplitRefit({
-    containerRef,
-    canvasRef,
-    pageRef,
-    targetSize: () => {
-      const page = drawnPageRef.current;
-      if (!page) return undefined;
-      const { width, height } = page.getViewport({ scale: scaleForRef.current(page) });
-      return { width, height };
-    },
-  });
 
   useEffect(() => {
     const el = containerRef.current;
@@ -271,11 +280,6 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   }, []);
   useEffect(() => cancelArea, [documentId, currentPage, cancelArea]);
 
-  // Reset textLayer ready flag when page changes
-  useEffect(() => {
-    setIsTextLayerReady(false);
-  }, [currentPage]);
-
   const hasPageComments = highlights.some((h) => h.id === editingId || hasComment(h));
 
   const persistCommentsOpen = useCallback(
@@ -337,160 +341,12 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     return Math.min((container.clientHeight - verticalPadding) / base.height, toWidth);
   };
 
-  const renderPage = useCallback(async (pdf: pdfjsLib.PDFDocumentProxy, pageNumber: number) => {
-    const gen = ++renderGenRef.current;
-
-    // Cancel previous render if still running
-    if (renderTaskRef.current) {
-      renderTaskRef.current.cancel();
-      renderTaskRef.current = null;
-    }
-
-    const page = await pdf.getPage(pageNumber);
-
-    const canvas = canvasRef.current;
-    const container = containerRef.current;
-    const textLayer = textLayerRef.current;
-    if (!canvas || !container || gen !== renderGenRef.current) return;
-
-    const context = canvas.getContext('2d');
-    if (!context) return;
-    const finalScale = scaleForRef.current(page);
-    const viewport = page.getViewport({ scale: finalScale });
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
-
-    // Draw off screen and swap when done: resizing the visible canvas first would flash it white
-    const buffer = window.document.createElement('canvas');
-    buffer.width = Math.floor(viewport.width * dpr);
-    buffer.height = Math.floor(viewport.height * dpr);
-    const bufferContext = buffer.getContext('2d');
-    if (!bufferContext) return;
-
-    const renderContext = {
-      canvasContext: bufferContext,
-      viewport: viewport,
-      transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined,
-    };
-
-    renderTaskRef.current = page.render(renderContext);
-
-    try {
-      await renderTaskRef.current.promise;
-      if (gen !== renderGenRef.current) return;
-      renderTaskRef.current = null;
-
-      canvas.width = buffer.width;
-      canvas.height = buffer.height;
-      canvas.style.width = `${viewport.width}px`;
-      canvas.style.height = `${viewport.height}px`;
-      context.drawImage(buffer, 0, 0);
-      canvas.classList.add('pdf-page-shown');
-      drawnPageRef.current = page;
-      releaseSplit(); // same task as the swap, so the shrunk picture never shows on the new size
-      // Store CSS canvas dimensions and current scale for highlight overlay
-      // committed now, in the same task as the canvas swap: the zoom animation must be set before the new size is ever painted
-      flushSync(() => {
-        setCanvasDimensions({ width: viewport.width, height: viewport.height });
-        setCurrentScale(finalScale);
-        // a zoom keeps the marks; another page must not show the old ones
-        setDrawnText((prev) => (prev?.page === pageNumber ? prev : null));
-      });
-      const restoring = restoringRef.current;
-      restoringRef.current = null;
-      if (restoring?.page === pageNumber) {
-        const box = container.getBoundingClientRect();
-        const drawn = canvas.getBoundingClientRect();
-        const x = drawn.left + restoring.x * finalScale - box.left;
-        const y = drawn.top + restoring.y * finalScale - box.top;
-        if ('zoomMode' in restoring) {
-          container.scrollTop += y - container.clientHeight / 2;
-          container.scrollLeft += x - container.clientWidth / 2;
-        } else {
-          container.scrollTop += y - container.clientHeight * LINK_TOP;
-          if (x < 0 || x > container.clientWidth * (1 - LINK_TOP)) container.scrollLeft += x - container.clientWidth * LINK_TOP;
-          setLinkTarget({ ...restoring, click: linkClickRef.current });
-        }
-      }
-
-      // Render text layer using PDF.js built-in TextLayer class
-      if (textLayer) {
-        try {
-          // Clear previous content and set dimensions to match viewport
-          textLayer.innerHTML = '';
-          textLayer.style.width = `${viewport.width}px`;
-          textLayer.style.height = `${viewport.height}px`;
-          textLayer.style.setProperty('--scale-factor', viewport.scale.toString());
-
-          const textContent = await page.getTextContent();
-          // a newer render owns the layer now: adding to it would double the text
-          if (gen !== renderGenRef.current) return;
-          setDrawnText({ page: pageNumber, source: page, content: textContent, viewport });
-
-          if (!textContent || !textContent.items || textContent.items.length === 0) {
-            console.warn('[PDFViewer] No text content available for this page');
-            return;
-          }
-
-          // Use PDF.js built-in TextLayer class
-          const pdfTextLayer = new TextLayer({
-            textContentSource: textContent,
-            viewport: viewport,
-            container: textLayer,
-          });
-
-          await pdfTextLayer.render();
-          if (gen !== renderGenRef.current) return;
-
-          const endOfContent = window.document.createElement('div');
-          endOfContent.className = 'endOfContent';
-          textLayer.append(endOfContent);
-
-          // Set textLayer ready flag
-          setIsTextLayerReady(true);
-
-          // Debug: log span dimensions
-          const spans = Array.from(textLayer.querySelectorAll('span')).slice(0, 3);
-          log.debug('[PDFViewer] Text layer rendered:', {
-            spanCount: textLayer.querySelectorAll('span').length,
-            firstThreeSpans: spans.map((span, i) => {
-              const el = span as HTMLElement;
-              return {
-                index: i,
-                text: span.textContent?.substring(0, 15),
-                styles: {
-                  left: el.style.left,
-                  top: el.style.top,
-                  width: el.style.width,
-                  height: el.style.height,
-                  fontSize: el.style.fontSize,
-                  transform: el.style.transform
-                },
-                computed: {
-                  width: el.offsetWidth,
-                  height: el.offsetHeight,
-                  boundingBox: el.getBoundingClientRect()
-                }
-              };
-            })
-          });
-        } catch (textLayerError) {
-          console.error('[PDFViewer] Text layer rendering error:', textLayerError);
-        }
-      }
-    } catch (err: unknown) {
-      // Ignore cancellation errors
-      if (err && typeof err === 'object' && 'name' in err && err.name !== 'RenderingCancelledException') {
-        console.error('Render error:', err);
-      }
-    }
-  }, [releaseSplit]);
-
   // Whatever was being drawn belongs to the document before
   useEffect(
     () => () => {
-      renderTaskRef.current?.cancel();
+      cancelDrawing();
     },
-    [documentId, openPdf]
+    [documentId, openPdf, cancelDrawing]
   );
 
   // Render page when canvas is ready and we have a PDF to render
@@ -498,8 +354,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     const pdf = getPdf();
     if (renderRequest === renderServedRef.current || !pdf || !canvasRef.current) return;
     renderServedRef.current = renderRequest;
-    renderPage(pdf, currentPage);
-  }, [renderRequest, currentPage, renderPage, getPdf]);
+    void draw(pdf, currentPage);
+  }, [renderRequest, currentPage, draw, getPdf, canvasRef]);
 
   // Page navigation handlers
   const goToPage = useCallback((pageNum: number) => {
@@ -625,7 +481,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       mode: 'keep',
       at: performance.now(),
     };
-  }, [currentScale]);
+  }, [canvasRef, currentScale]);
 
   const zoomIn = useCallback(() => {
     focusRestoreRef.current = null;
@@ -716,36 +572,25 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       canvasDimensions.width > 0 && drawnPageRef.current?.pageNumber === currentPage ? currentScale : undefined,
     // Stretches the picture already drawn: drawing at every notch would fall behind the wheel
     zoomTo: (scale, { x, y }, isNewPoint) => {
-      const page = drawnPageRef.current;
       const canvas = canvasRef.current;
       const container = containerRef.current;
-      if (!page || !canvas || !container) return;
+      if (!drawnPageRef.current || !canvas || !container) return;
       focusRestoreRef.current = null;
       zoomAnchorRef.current = null;
       restoringRef.current = null;
       // a page drawn at the old scale must not land on this one, and a moving page cannot be measured
-      renderGenRef.current += 1;
-      renderTaskRef.current?.cancel();
-      renderTaskRef.current = null;
+      cancelDrawing();
       pageRef.current?.getAnimations().forEach((animation) => animation.cancel());
 
       if (isNewPoint) {
         const before = canvas.getBoundingClientRect();
         wheelPointRef.current = { ux: (x - before.left) / currentScale, uy: (y - before.top) / currentScale };
       }
-      const { width, height } = page.getViewport({ scale });
-      for (const layer of [canvas, textLayerRef.current]) {
-        if (!layer) continue;
-        layer.style.width = `${width}px`;
-        layer.style.height = `${height}px`;
-      }
-      textLayerRef.current?.style.setProperty('--scale-factor', scale.toString());
       flushSync(() => {
         clearTextSelection();
         setZoomMode('manual');
         setManualZoom(scale);
-        setCanvasDimensions({ width, height });
-        setCurrentScale(scale);
+        stretchTo(scale);
       });
       const after = canvas.getBoundingClientRect();
       container.scrollTop += after.top + wheelPointRef.current.uy * scale - y;
