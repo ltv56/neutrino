@@ -69,8 +69,8 @@ function draw(state: EditorState, math: NoteMath[], open: number): DecorationSet
 
 /** The formula the popup is for: open, in a line, with nothing selected in it. */
 function popupFor(state: EditorState): NoteMath | null {
-  const { math, open, isPopupHidden } = state.field(mathField);
-  const one = open === -1 || isPopupHidden ? null : math[open];
+  const { math, open, isFocused, isPopupHidden } = state.field(mathField);
+  const one = open === -1 || !isFocused || isPopupHidden ? null : math[open];
   return one && !one.isBlock && state.selection.main.empty ? one : null;
 }
 
@@ -153,16 +153,20 @@ const enter = (dir: 1 | -1) => (view: EditorView): boolean => {
   return true;
 };
 
+/** Another window in front keeps the formula open; a click elsewhere in the app does not. */
+function followFocus(view: EditorView): void {
+  // Not focusChangeEffect: CodeMirror drops it when a table cell is filled in the same moment
+  window.setTimeout(() => {
+    const isFocused = document.activeElement === view.contentDOM;
+    if (view.dom.isConnected && isFocused !== view.state.field(mathField).isFocused) view.dispatch({ effects: setMathFocus.of(isFocused) });
+  });
+}
+
 export const noteMath: Extension = [
   mathField,
-  EditorView.focusChangeEffect.of((_, isFocusing) => (isFocusing ? setMathFocus.of(true) : null)),
   EditorView.domEventHandlers({
-    // Another window in front keeps the formula open; a click elsewhere in the app does not
-    blur: (_, view) => {
-      window.setTimeout(() => {
-        if (view.dom.isConnected && document.activeElement !== view.contentDOM) view.dispatch({ effects: setMathFocus.of(false) });
-      });
-    },
+    focus: (_, view) => followFocus(view),
+    blur: (_, view) => followFocus(view),
     mousedown: (e, view) => {
       const drawn = e.target instanceof Element ? e.target.closest<HTMLElement>('.cm-math') : null;
       if (!drawn || e.button !== 0 || e.shiftKey || e.ctrlKey || e.metaKey || !view.state.facet(EditorView.editable)) return false;

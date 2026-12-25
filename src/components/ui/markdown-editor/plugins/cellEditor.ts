@@ -15,11 +15,13 @@ import {
   type NoteTable,
   type TableAction,
 } from '@/lib/markdownTable';
+import { mathSyntax } from '@/lib/markdownMath';
 import { formatKeymap } from '../config/formatKeymap';
 import { highlightingExtension, markdownTheme } from '../theme/editorTheme';
 import { EDITING_CLASS, drawCell, drawnTable, tableButton } from '../widgets/TableWidget';
 import { isOnEdge } from './isOnEdge';
 import { livePreviewPlugin } from './livePreviewPlugin';
+import { noteMath } from './math';
 import { selectionBubble } from './selectionBubble';
 import TableMenu, { type TableChoice, type TableMenuProps } from './TableMenu';
 import { setCell, showAsText, tableField, type ActiveCell } from './tables';
@@ -318,11 +320,12 @@ class CellHost {
       parent: box,
       extensions: [
         cellTheme,
-        markdown({ base: markdownLanguage, extensions: INLINE_ONLY }),
+        markdown({ base: markdownLanguage, extensions: [INLINE_ONLY, mathSyntax] }),
         markdownTheme,
         highlightingExtension,
         keymap.of([...cellKeys(this.note), ...formatKeymap, ...defaultKeymap]),
         livePreviewPlugin,
+        noteMath,
         wikiLinkClickHandler,
         selectionBubble,
         cellLinkAutocomplete,

@@ -1,4 +1,6 @@
+import { EditorView } from '@codemirror/view';
 import type { KatexOptions } from 'katex';
+import { log } from '@/lib/logger';
 
 type Render = (tex: string, element: HTMLElement, options: KatexOptions) => void;
 
@@ -30,4 +32,21 @@ export function drawMath(element: HTMLElement, tex: string, isDisplay: boolean):
   }
   element.replaceChildren(...drawn.childNodes);
   return null;
+}
+
+/** Fills a box that holds the text of a formula. One that KaTeX cannot read stays as that text, underlined. */
+export function fillMath(box: HTMLElement, tex: string, isDisplay: boolean): void {
+  if (!isMathLoaded()) {
+    loadMath()
+      .then(() => {
+        fillMath(box, tex, isDisplay);
+        EditorView.findFromDOM(box)?.requestMeasure();
+      })
+      .catch((err) => log.error('Could not load KaTeX:', err));
+    return;
+  }
+  const problem = drawMath(box, tex, isDisplay);
+  if (problem === null) return;
+  box.classList.add('is-wrong');
+  box.dataset.tooltip = problem;
 }

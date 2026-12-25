@@ -1,5 +1,6 @@
 import { WidgetType, type EditorView } from '@codemirror/view';
 import { cellParts, findTables, type CellMark, type FoundRange } from '@/lib/markdownTable';
+import { fillMath } from './drawMath';
 
 const MARK_CLASS: Record<CellMark, string> = {
   strong: 'cm-strong',
@@ -36,6 +37,10 @@ export function drawCell(cell: HTMLElement): void {
       if (part.wikiLink !== undefined) {
         span.classList.add('cm-wikilink-text');
         span.dataset.wikiLink = part.wikiLink;
+      }
+      if (part.math) {
+        span.classList.add('cm-math');
+        fillMath(span, part.math.tex, part.math.isDisplay);
       }
       return span;
     })
