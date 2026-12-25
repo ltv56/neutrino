@@ -11,6 +11,7 @@ import { withThemeTransition } from '@/lib/themeTransition';
 import { windowService, type GlobalShortcutsConfig } from '@/services';
 import { BackupSettings } from './BackupSettings';
 import { CaptureSettings } from './CaptureSettings';
+import { HighlightColorSettings } from './HighlightColorSettings';
 import { SettingChoiceRow } from './SettingChoiceRow';
 import { SettingToggleRow } from './SettingToggleRow';
 import { TrashSettings } from './TrashSettings';
@@ -244,6 +245,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                   checked={commentsDefault}
                   onToggle={toggleCommentsDefault}
                 />
+                <HighlightColorSettings />
                 <SettingToggleRow
                   title="Add captured figures straight to the note"
                   description="Off: after you draw a box, choose to add it to a note, comment on it or keep it on the page."

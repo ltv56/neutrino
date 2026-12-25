@@ -1,14 +1,18 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Tooltip from '@/components/common/Tooltip';
 import { currentTarget } from '@/lib/noteTargets';
-import { Highlighter, MessageSquarePlus, Quote } from 'lucide-react';
+import { ChevronRight, MessageSquarePlus, Quote } from 'lucide-react';
+import { displayHighlightColor, type HighlightColor } from '@/constants/highlight';
+import { useHighlightColors } from '@/hooks/useHighlightColors';
+import { colorLabel, defaultHighlightColor, setHighlightColors, shownColors } from '@/lib/highlightColors';
+import { isEditableEventTarget, OVERLAYS } from '@/lib/pdfShortcuts';
 import { placeSelectionToolbar } from '@/lib/selectionToolbarPosition';
 import { useExitFade } from '@/lib/useExitFade';
 
 interface SelectionToolbarProps {
   position: { x: number; top: number; bottom: number };
   pageWidth: number;
-  onHighlight: () => void;
+  onHighlight: (color: string) => void;
   onComment: () => void;
   onQuoteToNote?: (choose: boolean) => void;
 }
@@ -19,14 +23,19 @@ const quoteHint = (): string => {
 };
 
 const CANVAS_OFFSET = 16;
-const TOOLBAR_WIDTH = 96;
+const BUTTON = 28;
+const DOT_BUTTON = 24;
+const GAP = 2;
+const PADDING = 3;
+const BORDER = 1;
+const DIVIDER = 7;
 const TOOLBAR_HEIGHT = 36;
 
 const buttonStyle: React.CSSProperties = {
   display: 'grid',
   placeItems: 'center',
-  width: 28,
-  height: 28,
+  width: BUTTON,
+  height: BUTTON,
   border: 'none',
   borderRadius: '50%',
   background: 'transparent',
@@ -34,11 +43,13 @@ const buttonStyle: React.CSSProperties = {
   cursor: 'pointer',
 };
 
+const dotButtonStyle: React.CSSProperties = { ...buttonStyle, width: DOT_BUTTON };
+
 const hover = (on: boolean) => (e: React.MouseEvent<HTMLButtonElement>) => {
   e.currentTarget.style.background = on ? 'var(--bg-active)' : 'transparent';
 };
 
-/** Small icon pill shown above the selected text: Highlight, Comment, or Quote to Note. */
+/** Small pill shown above the selected text: a color to highlight with, Comment, or Quote to Note. */
 const SelectionToolbar: React.FC<SelectionToolbarProps> = ({
   position,
   pageWidth,
@@ -47,12 +58,44 @@ const SelectionToolbar: React.FC<SelectionToolbarProps> = ({
   onQuoteToNote,
 }) => {
   const exitRef = useExitFade<HTMLDivElement>();
+  const preferences = useHighlightColors();
+  const [isExpanded, setIsExpanded] = useState(false);
+  const shown = shownColors(preferences);
+  const isFolded = preferences.picker === 'last' && shown.length > 1 && !isExpanded;
+  const onBar = isFolded ? shown.filter((color) => color.value === defaultHighlightColor()) : shown;
+
+  const mark = (color: string): void => {
+    setHighlightColors({ last: color });
+    onHighlight(color);
+  };
+
+  const nameOf = ({ value, name, hint }: HighlightColor): string => {
+    const label = colorLabel(preferences, value);
+    return label === name ? `${name}, e.g. ${hint.toLowerCase()}` : label;
+  };
+
+  // 1 to 8 mark with the color at that place, also while the bar shows only the last one
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      const color = shown[Number(e.key) - 1];
+      if (!color || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.defaultPrevented) return;
+      if (isEditableEventTarget(e.target as HTMLElement | null) || window.document.querySelector(OVERLAYS)) return;
+      e.preventDefault();
+      mark(color.value);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  const others = onQuoteToNote ? 2 : 1;
+  const width =
+    onBar.length * (DOT_BUTTON + GAP) + (isFolded ? DOT_BUTTON + GAP : 0) + DIVIDER + others * (GAP + BUTTON) + 2 * (PADDING + BORDER);
   const { left, top } = placeSelectionToolbar({
     x: position.x,
     top: position.top,
     bottom: position.bottom,
     pageWidth,
-    toolbarWidth: TOOLBAR_WIDTH,
+    toolbarWidth: width,
     toolbarHeight: TOOLBAR_HEIGHT,
     canvasOffset: CANVAS_OFFSET,
   });
@@ -70,26 +113,44 @@ const SelectionToolbar: React.FC<SelectionToolbarProps> = ({
         top: `${top}px`,
         zIndex: 999,
         display: 'flex',
-        gap: 2,
-        padding: 3,
+        alignItems: 'center',
+        gap: GAP,
+        padding: PADDING,
         background: 'var(--bg-secondary)',
         border: '1px solid var(--border)',
         borderRadius: 999,
         boxShadow: '0 2px 8px rgba(0, 0, 0, 0.3)',
       }}
     >
-      <Tooltip content="Highlight">
-        <button
-          type="button"
-          onClick={onHighlight}
-          aria-label="Highlight"
-          style={buttonStyle}
-          onMouseEnter={hover(true)}
-          onMouseLeave={hover(false)}
-        >
-          <Highlighter size={15} strokeWidth={1.75} />
-        </button>
-      </Tooltip>
+      {onBar.map((color) => (
+        <Tooltip key={color.value} content={`${nameOf(color)} · ${shown.indexOf(color) + 1}`}>
+          <button
+            type="button"
+            onClick={() => mark(color.value)}
+            aria-label={`Highlight: ${colorLabel(preferences, color.value)}`}
+            style={dotButtonStyle}
+            onMouseEnter={hover(true)}
+            onMouseLeave={hover(false)}
+          >
+            <span className="w-3.5 h-3.5 rounded-full" style={{ backgroundColor: displayHighlightColor(color.value) }} />
+          </button>
+        </Tooltip>
+      ))}
+      {isFolded && (
+        <Tooltip content="More colors">
+          <button
+            type="button"
+            onClick={() => setIsExpanded(true)}
+            aria-label="More colors"
+            style={dotButtonStyle}
+            onMouseEnter={hover(true)}
+            onMouseLeave={hover(false)}
+          >
+            <ChevronRight size={14} strokeWidth={1.75} />
+          </button>
+        </Tooltip>
+      )}
+      <span aria-hidden className="w-px h-4 mx-[3px] shrink-0" style={{ backgroundColor: 'var(--border)' }} />
       <Tooltip content="Comment">
         <button
           type="button"

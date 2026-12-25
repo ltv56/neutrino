@@ -800,7 +800,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
                   <SelectionToolbar
                     position={textSelection.position}
                     pageWidth={canvasDimensions.width}
-                    onHighlight={() => void createFromSelection()}
+                    onHighlight={(color) => void createFromSelection(undefined, color)}
                     onComment={() => void createFromSelection('comment')}
                     onQuoteToNote={(choose) => void addText(textSelection.text, choose)}
                   />

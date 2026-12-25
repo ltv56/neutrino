@@ -4,6 +4,7 @@ import { trashService } from '@/services/trash';
 import type { Highlight, HighlightPosition } from '@/types';
 import { mergeLineRects, type Rect } from '@/lib/highlightGeometry';
 import { DEFAULT_HIGHLIGHT_COLOR } from '@/constants/highlight';
+import { defaultHighlightColor } from '@/lib/highlightColors';
 import { textNodeRects } from '@/components/pdf/selectionRects';
 import { useToast } from '@/contexts/ToastContext';
 import type { TextSelectionState } from './useTextSelection';
@@ -118,13 +119,13 @@ export function useHighlights({
   }, [documentId, loadHighlights]);
 
   const addHighlight = useCallback(
-    async (position: HighlightPosition, content?: string, kind?: 'comment') => {
+    async (position: HighlightPosition, content?: string, kind?: 'comment', color = defaultHighlightColor()) => {
       const created = await highlightService.create(
         documentId,
         currentPage,
         position,
         content,
-        kind ? undefined : DEFAULT_HIGHLIGHT_COLOR,
+        kind ? undefined : color,
         kind,
         sessionId
       );
@@ -142,9 +143,11 @@ export function useHighlights({
     [documentId, currentPage, sessionId]
   );
 
-  const createFromSelection = useCallback(async (kind?: 'comment'): Promise<Highlight | null> => {
+  const markingRef = useRef(false);
+  const createFromSelection = useCallback(async (kind?: 'comment', color?: string): Promise<Highlight | null> => {
     const canvas = canvasRef.current;
-    if (!textSelection?.range || !documentId || !canvas) return null;
+    // a second key press before the first is stored would mark the text twice
+    if (markingRef.current || !textSelection?.range || !documentId || !canvas) return null;
 
     const rects = textNodeRects(textSelection.range);
     if (rects.length === 0) return null;
@@ -160,8 +163,9 @@ export function useHighlights({
       }))
     );
 
+    markingRef.current = true;
     try {
-      const created = await addHighlight({ rects: lineRects }, textSelection.text, kind);
+      const created = await addHighlight({ rects: lineRects }, textSelection.text, kind, color);
       if (kind === 'comment') {
         setActiveId(created.id);
         setEditingId(created.id);
@@ -172,6 +176,8 @@ export function useHighlights({
     } catch (err) {
       console.error('Failed to create highlight from selection:', err);
       return null;
+    } finally {
+      markingRef.current = false;
     }
   }, [textSelection, documentId, canvasRef, currentScale, addHighlight, clearTextSelection]);
 
