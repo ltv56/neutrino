@@ -29,6 +29,7 @@ import PageSkeleton from './PageSkeleton';
 import FindBar from '@/components/common/FindBar';
 import FindMarks, { type DrawnText } from './FindMarks';
 import LinkLayer from './LinkLayer';
+import { openInBrowser } from './openInBrowser';
 import OutlineMenu from './OutlineMenu';
 import { useSplitRefit } from '@/hooks/useSplitRefit';
 import { usePdfKeyboardShortcuts } from '@/hooks/usePdfKeyboardShortcuts';
@@ -51,7 +52,7 @@ import { nextPlace, type CitedPaper } from '@/lib/citations/citedHere';
 import type { VisiblePart } from '@/lib/pdfOutline';
 import { PaneContext } from '@/contexts/PaneContext';
 import { appendToNote } from '@/lib/clipboardInsert';
-import { highlightService, noteService, noteLinkService, windowService } from '@/services';
+import { highlightService, noteService, noteLinkService } from '@/services';
 import { useToast } from '@/contexts/ToastContext';
 import { useSessionsContext } from '@/hooks/sessions/useSessionsContext';
 import { currentTarget, findTarget, removeBlock } from '@/lib/noteTargets';
@@ -697,10 +698,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
 
   const openLink = useCallback(async (link: LinkTarget): Promise<void> => {
     if ('url' in link) {
-      await windowService.openExternalUrl(link.url).catch((err) => {
-        log.error('Failed to open a link:', err);
-        toast('error', 'Could not open the link');
-      });
+      await openInBrowser(link.url);
       return;
     }
     const pdf = pdfDocRef.current;

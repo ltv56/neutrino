@@ -28,8 +28,8 @@ export interface LibraryPaper {
 
 const MIN_TITLE = 15;
 const MAX_TITLE = 300;
-const DOI = /\b10\.\d{4,9}\/[^\s"'<>{}|\\^`]+/gi;
-const ARXIV = /(?:arxiv[:.]\s*(?:abs\/)?|arxiv\.org\/(?:abs|pdf)\/|abs\/)(\d{4}\.\d{4,5})/gi;
+export const DOI = /\b10\.\d{4,9}\/[^\s"'<>{}|\\^`]+/gi;
+export const ARXIV = /(?:arxiv[:.]\s*(?:abs\/)?|arxiv\.org\/(?:abs|pdf)\/|abs\/)(\d{4}\.\d{4,5})/gi;
 const PHYS_REV = [/PhysRev(?:Lett|[A-EX])\.(\d+)\.(\d+)/i, /Phys\.?\s*Rev\.?\s*(?:Lett|[A-EX])\.?\s*(\d+)\s*,\s*(\d{4,6})/i];
 
 const doisIn = (text: string): string[] =>
