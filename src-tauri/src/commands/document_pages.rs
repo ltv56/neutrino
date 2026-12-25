@@ -25,32 +25,26 @@ pub async fn save_document_pages(
         .await
         .map_err(|e| e.to_string())?;
 
-    if identifiers.doi.is_some() || identifiers.arxiv_id.is_some() {
-        if let Err(e) = database
+    if (identifiers.doi.is_some() || identifiers.arxiv_id.is_some())
+        && let Err(e) = database
             .documents()
             .set_identifiers(id, identifiers.doi.as_deref(), identifiers.arxiv_id.as_deref())
             .await
-        {
-            log::warn!("[DocumentPages] could not store identifiers: {}", e);
-        }
+    {
+        log::warn!("[DocumentPages] could not store identifiers: {}", e);
     }
 
     // Backfill text anchors for highlights created before this PDF's pages were indexed
-    if let Ok(unanchored) = database.reading_events().list_unanchored_highlights(id).await {
-        if !unanchored.is_empty() {
-            let doc_hash = database.documents().get_doc_hash(id).await.ok().flatten();
-            for (hl_id, page_num, quote) in unanchored {
-                if let Some(page_text) = page_map.get(&page_num) {
-                    if let Some(anchor) = crate::core::anchor::make_anchor_from_quote(page_num, page_text, &quote) {
-                        if let Err(e) = database
-                            .reading_events()
-                            .set_anchor(hl_id, &anchor, doc_hash.as_deref())
-                            .await
-                        {
-                            log::warn!("[DocumentPages] could not backfill anchor {}: {}", hl_id, e);
-                        }
-                    }
-                }
+    if let Ok(unanchored) = database.reading_events().list_unanchored_highlights(id).await
+        && !unanchored.is_empty()
+    {
+        let doc_hash = database.documents().get_doc_hash(id).await.ok().flatten();
+        for (hl_id, page_num, quote) in unanchored {
+            if let Some(page_text) = page_map.get(&page_num)
+                && let Some(anchor) = crate::core::anchor::make_anchor_from_quote(page_num, page_text, &quote)
+                && let Err(e) = database.reading_events().set_anchor(hl_id, &anchor, doc_hash.as_deref()).await
+            {
+                log::warn!("[DocumentPages] could not backfill anchor {}: {}", hl_id, e);
             }
         }
     }

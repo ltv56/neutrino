@@ -94,15 +94,14 @@ pub async fn find_document_by_identifier(
     doi: Option<String>,
     arxiv_id: Option<String>,
 ) -> Result<Option<models::Document>, String> {
-    if let Some(raw_doi) = doi.as_deref().and_then(crate::core::identifiers::extract_doi) {
-        if let Some(doc) = database
+    if let Some(raw_doi) = doi.as_deref().and_then(crate::core::identifiers::extract_doi)
+        && let Some(doc) = database
             .documents()
             .find_by_doi(&raw_doi)
             .await
             .map_err(|e| e.to_string())?
-        {
-            return Ok(Some(doc));
-        }
+    {
+        return Ok(Some(doc));
     }
     if let Some(raw_arxiv) = arxiv_id
         .as_deref()
