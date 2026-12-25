@@ -32,6 +32,8 @@ interface BacklinksSlidePanelProps {
   bottomInset?: number;
   onNoteSelect?: (noteId: string, title: string) => void;
   onDocumentSelect?: (documentId: string, title: string) => void;
+  // More sections, under the links.
+  children?: React.ReactNode;
 }
 
 const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
@@ -45,6 +47,7 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
   bottomInset = 0,
   onNoteSelect,
   onDocumentSelect,
+  children,
 }) => {
   const [width, setWidth] = React.useState(defaultWidth);
   const [isResizing, setIsResizing] = React.useState(false);
@@ -197,6 +200,7 @@ const BacklinksSlidePanel: React.FC<BacklinksSlidePanelProps> = ({
             onNoteSelect={onNoteSelect}
             onDocumentSelect={onDocumentSelect}
           />
+          {children}
         </div>
       </div>
     </>

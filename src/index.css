@@ -54,6 +54,7 @@
   --find-active-text: #0c1f12;
   --pdf-link: color-mix(in srgb, #3b6ea5 22%, transparent);
   --pdf-cited-known: #15803d;
+  --pdf-cited-lit: color-mix(in srgb, #15803d 32%, transparent);
   --pdf-link-target: color-mix(in srgb, #3b6ea5 45%, transparent);
   /* neutral so the ring never reads as a status or action colour */
   --focus-ring: var(--fg-secondary);
@@ -536,6 +537,13 @@
 .pdf-cited-known {
   position: absolute;
   border-bottom: 1.5px solid var(--pdf-cited-known);
+}
+
+/* The places that cite the paper picked in the Links panel */
+.pdf-cited-lit {
+  position: absolute;
+  border-radius: 2px;
+  background: var(--pdf-cited-lit);
 }
 
 /* Shows where a link led; a fade, so it also runs with reduced motion */
