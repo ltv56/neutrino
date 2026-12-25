@@ -12,6 +12,8 @@ export interface PaperFacts {
   arxiv_id: string | null;
   /** The text of page one. */
   page1: string;
+  /** 0 until the text of the PDF was read. */
+  page_count: number;
 }
 
 export interface LibraryPaper {
@@ -33,7 +35,7 @@ const PHYS_REV = [/PhysRev(?:Lett|[A-EX])\.(\d+)\.(\d+)/i, /Phys\.?\s*Rev\.?\s*(
 const doisIn = (text: string): string[] =>
   (text.match(DOI) ?? []).map((doi) => doi.toLowerCase().replace(/[.,;:)\]]+$/, ''));
 
-export function toLibraryPaper({ id, paper_title, doi, arxiv_id, page1 }: PaperFacts): LibraryPaper {
+export function toLibraryPaper({ id, paper_title, doi, arxiv_id, page1 }: Omit<PaperFacts, 'page_count'>): LibraryPaper {
   const place = PHYS_REV.map((pattern) => pattern.exec(page1)).find((match) => match !== null);
   // An id found on page two only may be that of a paper it cites
   const shown = page1.toLowerCase();
@@ -79,7 +81,7 @@ function hasTitle(text: string, titleKey: string): boolean {
 }
 
 /** The paper in the library that a reference stands for; null when there is none or it is not certain. */
-export function findInLibrary({ text, authors }: ReferenceEntry, library: LibraryPaper[]): LibraryPaper | null {
+export function findInLibrary({ text, authors }: Pick<ReferenceEntry, 'text' | 'authors'>, library: LibraryPaper[]): LibraryPaper | null {
   const written = plain(text);
   // a DOI may be broken at the end of a line
   const joined = written.replace(/(doi\.org\/|doi:?\s*|10\.\d{4,9}\/\S*)\s+(?=\S)/gi, '$1');

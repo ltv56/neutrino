@@ -33,6 +33,7 @@ import { usePdfKeyboardShortcuts } from '@/hooks/usePdfKeyboardShortcuts';
 import { usePdfWheelZoom } from '@/hooks/usePdfWheelZoom';
 import { usePdfReadingProgress } from '@/hooks/usePdfReadingProgress';
 import { usePdfJumpEvents } from '@/hooks/usePdfJumpEvents';
+import { usePaperCitations } from '@/hooks/usePaperCitations';
 import { usePdfFind, type PdfFind } from '@/hooks/usePdfFind';
 import { usePdfOutline } from '@/hooks/usePdfOutline';
 import { chooseStartPage, type OpenAt } from '@/lib/pdfStartPage';
@@ -936,6 +937,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   }, [activeId, editingId, requestRender, captureZoomAnchor]);
 
   const getPdf = useCallback(() => pdfDocRef.current, []);
+  const citations = usePaperCitations(documentId, getPdf, drawnText?.page ?? 0, drawnText !== null);
   const outline = usePdfOutline(getPdf, canvasDimensions.width > 0);
   const getVisiblePart = (): VisiblePart | undefined => {
     const page = drawnPageRef.current;
@@ -1224,6 +1226,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
                     viewport={drawnText.viewport}
                     width={canvasDimensions.width}
                     height={canvasDimensions.height}
+                    citations={citations}
                     onOpen={(link) => void openLink(link)}
                   />
                 )}
