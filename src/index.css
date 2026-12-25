@@ -765,7 +765,6 @@
   }
 }
 
-/* Padding, not margin: the editor measures the box */
 .cm-math {
   cursor: text;
 }
@@ -780,17 +779,14 @@
   text-align: center;
 }
 
-.cm-math .katex-display {
+.cm-math .katex-display,
+.cm-math-drawing .katex-display {
   margin: 0;
 }
 
 .cm-math-drawing {
   overflow-x: auto;
   overflow-y: hidden;
-}
-
-.cm-math-drawing .katex-display {
-  margin: 0;
 }
 
 .cm-math-drawing.is-stale {
@@ -865,6 +861,7 @@
   border-radius: 6px;
 }
 
+/* Padding, not margin: the editor measures the box */
 .cm-table {
   /* Or a wide table would widen the whole note */
   contain: inline-size;

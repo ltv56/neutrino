@@ -79,18 +79,23 @@ function popupFor(state: EditorState): NoteMath | null {
 
 // One function for all, so CodeMirror keeps the popup and its last good drawing while the formula changes
 const createPopup = (view: EditorView): TooltipView => {
-  const first = popupFor(view.state);
-  const preview = new MathPreview(view, first?.isDisplay ?? false);
+  let shown = popupFor(view.state);
+  const preview = new MathPreview();
   preview.dom.classList.add('cm-math-popup');
-  let shown = first?.tex ?? '';
-  preview.show(shown);
+  if (shown) preview.show(shown.tex, shown.isDisplay);
   return {
     dom: preview.dom,
-    update: ({ state }) => {
+    update: ({ state, changes }) => {
       const next = popupFor(state);
-      if (!next || next.tex === shown) return;
-      shown = next.tex;
-      preview.show(shown);
+      if (!next) return;
+      // The last good drawing of another formula says nothing about this one
+      if (shown && changes.mapPos(shown.from, 1) !== next.from) preview.clear();
+      else if (shown?.tex === next.tex && shown.isDisplay === next.isDisplay) {
+        shown = next;
+        return;
+      }
+      shown = next;
+      preview.show(next.tex, next.isDisplay);
     },
     // Under the last row of a formula that wraps
     getCoords: (pos) => {

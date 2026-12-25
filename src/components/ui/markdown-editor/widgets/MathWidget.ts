@@ -16,7 +16,7 @@ export class MathWidget extends WidgetType {
   }
 
   eq(other: MathWidget): boolean {
-    return this.source === other.source && this.math.isBlock === other.math.isBlock;
+    return this.source === other.source && this.math.tex === other.math.tex && this.math.isBlock === other.math.isBlock;
   }
 
   get estimatedHeight(): number {

@@ -1,35 +1,29 @@
-import { WidgetType, type EditorView } from '@codemirror/view';
-import { log } from '@/lib/logger';
-import { drawMath, isMathLoaded, loadMath } from './drawMath';
+import { WidgetType } from '@codemirror/view';
+import { drawMath, whenLoaded } from './drawMath';
 
 /** The formula being typed. Half typed, it is wrong most of the time: the last good drawing stays, dimmed. */
 export class MathPreview {
   readonly dom = document.createElement('div');
   private readonly drawing = document.createElement('div');
   private readonly reason = document.createElement('div');
-  private readonly isDisplay: boolean;
-  private readonly view: EditorView;
   private tex = '';
+  private isDisplay = true;
 
-  constructor(view: EditorView, isDisplay: boolean) {
-    this.view = view;
-    this.isDisplay = isDisplay;
+  constructor() {
     this.dom.className = 'cm-math-preview';
     this.drawing.className = 'cm-math-drawing';
     this.reason.className = 'cm-math-reason';
     this.dom.append(this.drawing, this.reason);
   }
 
-  show(tex: string): void {
+  show(tex: string, isDisplay = true): void {
     this.tex = tex;
-    if (!isMathLoaded()) {
-      loadMath()
-        .then(() => {
-          this.draw();
-          this.view.requestMeasure();
-        })
-        .catch((err) => log.error('Could not load KaTeX:', err));
-    } else this.draw();
+    this.isDisplay = isDisplay;
+    whenLoaded(this.dom, () => this.draw());
+  }
+
+  clear(): void {
+    this.drawing.replaceChildren();
   }
 
   private draw(): void {
@@ -54,8 +48,8 @@ export class MathPreviewWidget extends WidgetType {
     return this.tex === other.tex;
   }
 
-  toDOM(view: EditorView): HTMLElement {
-    const preview = new MathPreview(view, true);
+  toDOM(): HTMLElement {
+    const preview = new MathPreview();
     previews.set(preview.dom, preview);
     preview.show(this.tex);
     return preview.dom;
