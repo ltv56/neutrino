@@ -31,3 +31,7 @@ export const cycleTab = (tabs: WithId[], activeId: string, direction: 1 | -1): s
   if (at === -1) return tabs[0]?.id;
   return tabs[(at + direction + tabs.length) % tabs.length].id;
 };
+
+/** The tab a pane shows: the chosen one, or the first once that one is gone. */
+export const shownTabId = (tabs: WithId[], chosenId: string): string =>
+  (tabs.find((tab) => tab.id === chosenId) ?? tabs[0])?.id ?? '';
