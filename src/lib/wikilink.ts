@@ -31,3 +31,23 @@ export function parseQuoteEmbed(inner: string): QuoteEmbed | null {
   if (page === null || highlightId === null) return null;
   return { title, page, highlightId };
 }
+
+/** Splits [[target|shown text]]. In a table the pipe is written \|. */
+export function splitAlias(inner: string): { target: string; alias: string | null } {
+  const pipe = inner.indexOf('|');
+  if (pipe === -1) return { target: inner, alias: null };
+  return { target: inner.slice(0, inner[pipe - 1] === '\\' ? pipe - 1 : pipe), alias: inner.slice(pipe + 1) };
+}
+
+/** How a note shows [[...]] when it is not being edited. */
+export function wikiLinkLabel(rawInner: string): string {
+  const { alias } = splitAlias(rawInner);
+  if (alias !== null) return alias.trim() || rawInner;
+  const cleaned = rawInner.replace(/^(?:doc|note):/i, '');
+  const split = splitPageSuffix(cleaned);
+  if (split.page !== null) {
+    const title = split.title.replace(/\.md$/i, '').trim();
+    return `${title} · p.${split.page}`;
+  }
+  return cleaned.replace(/\.md$/i, '');
+}

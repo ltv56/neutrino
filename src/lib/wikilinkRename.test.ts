@@ -19,6 +19,11 @@ describe('rewriteWikiLinksOnRename', () => {
     });
   });
 
+  it('renames a link in a table, where the pipe is escaped', () => {
+    const res = rewriteWikiLinksOnRename('| [[Old\\|alias]] | [[Old#s\\|b]] |', 'Old', 'New');
+    expect(res).toEqual({ content: '| [[New\\|alias]] | [[New#s\\|b]] |', count: 2 });
+  });
+
   it('preserves note: prefix and .md suffix, and ignores doc: links', () => {
     const input = '[[note:Old]] [[Old.md|Label]] [[doc:Old]] [[doc:Old#page=3]]';
     const res = rewriteWikiLinksOnRename(input, 'Old', 'New');

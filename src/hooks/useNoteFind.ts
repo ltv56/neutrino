@@ -3,7 +3,10 @@ import { redo, undo } from '@codemirror/commands';
 import { StateEffect, type TransactionSpec } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { findField, seekMatch, setSearch, type FindState } from '@/components/ui/markdown-editor/plugins/findMatches';
-import { findInNote } from '@/lib/noteFind';
+import { editorInUse } from '@/components/ui/markdown-editor/plugins/cellEditor';
+import { isInTable } from '@/components/ui/markdown-editor/plugins/tables';
+import { escapeCell } from '@/lib/markdownTable';
+import { findInNote, type NoteMatch } from '@/lib/noteFind';
 import { OVERLAYS } from '@/lib/pdfShortcuts';
 
 const MAX_PREFILL = 200;
@@ -56,10 +59,29 @@ function show(view: EditorView): void {
   if (!match) return;
   view.dispatch({ selection: { anchor: match.from } });
   const box = view.dom.parentElement?.getBoundingClientRect();
+  if (isInTable(view.state, match.from) && showInTable(view, box)) return;
   const at = view.coordsAtPos(match.from);
   if (box && at && at.top >= box.top + EDGE && at.bottom <= box.bottom - EDGE) return;
   view.dispatch({ effects: EditorView.scrollIntoView(match.from, { y: 'center' }) });
 }
+
+/** Scrolls to the match in a drawn table, which has no places the editor knows. False when it is not drawn. */
+function showInTable(view: EditorView, box: DOMRect | undefined): boolean {
+  const find = (): HTMLElement | null => view.dom.querySelector('.cm-table .cm-find-active');
+  const el = find();
+  if (el && box) {
+    const { top, bottom } = el.getBoundingClientRect();
+    const isInSight = top >= box.top + EDGE && bottom <= box.bottom - EDGE;
+    el.scrollIntoView({ block: isInSight ? 'nearest' : 'center', inline: 'nearest' });
+    return true;
+  }
+  // Too far away to be drawn yet: the editor scrolls to the table first
+  window.requestAnimationFrame(() => window.requestAnimationFrame(() => find()?.scrollIntoView({ block: 'center', inline: 'nearest' })));
+  return false;
+}
+
+/** The replacement as it is written at a place: a pipe would split a table cell. */
+const replacementAt = (view: EditorView, { from }: NoteMatch, text: string): string => (isInTable(view.state, from) ? escapeCell(text) : text);
 
 export function useNoteFind({ viewRef, rootRef, noteId, isFocused, isReadOnly }: UseNoteFindOptions): NoteFind {
   const [isOpen, setIsOpen] = useState(false);
@@ -117,8 +139,9 @@ export function useNoteFind({ viewRef, rootRef, noteId, isFocused, isReadOnly }:
   const open = (replacing: boolean): void => {
     const view = viewRef.current;
     if (!view) return;
-    const { from, to } = view.state.selection.main;
-    const selected = view.hasFocus && to - from <= MAX_PREFILL ? view.state.sliceDoc(from, to) : '';
+    const { state, hasFocus } = editorInUse(view);
+    const { from, to } = state.selection.main;
+    const selected = hasFocus && to - from <= MAX_PREFILL ? state.sliceDoc(from, to) : '';
     const text = selected.trim() && !selected.includes('\n') ? selected : query;
     const next = !isReadOnly && (replacing || (isOpen && wantsReplace));
     if (!isOpen || text !== query) originRef.current = placeOf(view);
@@ -165,9 +188,10 @@ export function useNoteFind({ viewRef, rootRef, noteId, isFocused, isReadOnly }:
     if (!view || !now || isReadOnly) return;
     const match = now.matches[now.active];
     if (!match) return step(1);
-    originRef.current = match.from + replacement.length;
+    const insert = replacementAt(view, match, replacement);
+    originRef.current = match.from + insert.length;
     view.dispatch({
-      changes: { ...match, insert: replacement },
+      changes: { ...match, insert },
       effects: seekMatch.of(originRef.current),
       userEvent: 'input.replace',
     });
@@ -180,7 +204,7 @@ export function useNoteFind({ viewRef, rootRef, noteId, isFocused, isReadOnly }:
     const view = viewRef.current;
     const now = view && fieldOf(view);
     if (!view || !now || isReadOnly || now.matches.length === 0) return;
-    view.dispatch({ changes: now.matches.map((match) => ({ ...match, insert: replacement })), userEvent: 'input.replace.all' });
+    view.dispatch({ changes: now.matches.map((match) => ({ ...match, insert: replacementAt(view, match, replacement) })), userEvent: 'input.replace.all' });
     setReplaced(now.matches.length);
     canUndoRef.current = true;
   };

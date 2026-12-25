@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { NoteLink, LinkTarget, BacklinksResult, ParsedLink, LinkType } from '@/types';
-import { splitPageSuffix } from '../lib/wikilink';
+import { splitAlias, splitPageSuffix } from '../lib/wikilink';
 
 export const noteLinkService = {
   /**
@@ -106,10 +106,7 @@ export const noteLinkService = {
         }
 
         // Strip optional |alias before parsing page/anchor suffixes
-        const pipeIdx = cleanText.indexOf('|');
-        if (pipeIdx !== -1) {
-          cleanText = cleanText.slice(0, pipeIdx);
-        }
+        cleanText = splitAlias(cleanText).target;
 
         // Parse page number (or generic #anchor on non-document links)
         const split = splitPageSuffix(cleanText);

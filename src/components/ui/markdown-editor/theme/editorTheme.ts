@@ -312,9 +312,21 @@ export const markdownTheme = EditorView.theme({
     borderRadius: '8px !important',
     boxShadow: '0 4px 12px rgba(0, 0, 0, 0.3) !important',
     padding: '4px !important',
-    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important',
+    fontFamily: 'inherit !important',
+  },
+  '.cm-link-icon': {
+    width: '14px',
+    height: '14px',
+    flexShrink: '0',
+    fill: 'none',
+    stroke: 'var(--fg-secondary)',
+    strokeWidth: '1.75',
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
   },
   '.cm-tooltip-autocomplete ul': {
+    // CodeMirror's own is monospace
+    fontFamily: 'inherit !important',
     maxHeight: '300px !important',
     overflowY: 'auto !important',
     margin: '0 !important',

@@ -1,3 +1,4 @@
+import { findTables } from './markdownTable';
 import { findInPage, foldPage } from './pdfFind';
 import { parseQuoteLine } from './quoteToNote';
 import { splitPageSuffix } from './wikilink';
@@ -42,6 +43,21 @@ function readZones(text: string): Zones {
   }
   for (const { 0: line, index } of text.matchAll(/^>.*$/gm)) {
     if (parseQuoteLine(line)) locked.push([index, index + line.length]);
+  }
+  for (const { from, to, rows } of findTables(text)) {
+    // All but the cells: pipes, the rule, cells past the last column
+    const between: Zone[] = [];
+    let end = from;
+    for (const cell of rows.flat()) {
+      between.push([end, cell.from]);
+      end = cell.to;
+    }
+    between.push([end, to]);
+    for (const { 0: sign, index } of text.slice(from, to).matchAll(/\\\||<br\s*\/?>/gi)) {
+      between.push([from + index, from + index + sign.length]);
+    }
+    hidden.push(...between);
+    locked.push(...between);
   }
   return { hidden, locked };
 }

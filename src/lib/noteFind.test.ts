@@ -73,3 +73,21 @@ describe('nextMatch', () => {
     expect(nextMatch([], 3)).toBe(-1);
   });
 });
+
+describe('in a table', () => {
+  const table = 'top\n\n| Model | a \\| b |\n| --- | --- |\n| BERT<br>large | [[T5\\|the paper]] |\n';
+  const found = (query: string): string[] => findInNote(table, query).map(({ from, to }) => table.slice(from, to));
+  const replaced = (query: string): string[] => findToReplace(table, query).map(({ from, to }) => table.slice(from, to));
+
+  it('finds what a cell shows, not the lines of the table', () => {
+    expect(found('model')).toEqual(['Model']);
+    expect(found('paper')).toEqual(['paper']);
+    for (const hidden of ['---', 'br', ' | ', 'T5']) expect(found(hidden)).toEqual([]);
+  });
+
+  it('never replaces the lines of the table', () => {
+    expect(replaced('bert')).toEqual(['BERT']);
+    expect(replaced('paper')).toEqual(['paper']);
+    for (const kept of ['-', 'br', '|', 'T5']) expect(replaced(kept)).toEqual([]);
+  });
+});
