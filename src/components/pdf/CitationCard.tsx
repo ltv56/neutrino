@@ -4,6 +4,7 @@ import { highlightAccent } from '@/lib/highlightAccent';
 import type { PageCitation } from '@/lib/citations/citedAt';
 import { findOnline } from '@/lib/citations/findOnline';
 import type { PaperFacts } from '@/lib/citations/library';
+import type { CitingPaper } from '@/lib/citations/sameWork';
 import { count, joinBroken, progressLabel, recall, withoutLabel } from '@/lib/citations/recall';
 import { openInBrowser } from './openInBrowser';
 import { openPaper } from './openPaper';
@@ -52,7 +53,8 @@ const FindButton: React.FC<{ reference: string; onDone: () => void }> = ({ refer
   return (
     <button
       type="button"
-      data-tooltip={placeOf(url)} data-tooltip-placement="bottom"
+      data-tooltip={placeOf(url)}
+      data-tooltip-placement="bottom"
       className={BUTTON}
       style={BUTTON_STYLE}
       onClick={() => {
@@ -71,7 +73,8 @@ const FindRow: React.FC<{ reference: string; onDone: () => void }> = ({ referenc
   return (
     <button
       type="button"
-      data-tooltip={placeOf(url)} data-tooltip-placement="bottom"
+      data-tooltip={placeOf(url)}
+      data-tooltip-placement="bottom"
       className={`${ROW} group flex! mx-0 w-full items-start gap-2`}
       style={{ color: 'var(--fg-secondary)' }}
       onClick={() => {
@@ -84,6 +87,29 @@ const FindRow: React.FC<{ reference: string; onDone: () => void }> = ({ referenc
     </button>
   );
 };
+
+/** What the reader has that cites the same work: a sign that it matters, and a way to where it is used. */
+const CitingPapers: React.FC<{ papers: CitingPaper[]; onOpen: (paper: CitingPaper) => void }> = ({ papers, onOpen }) => (
+  <div>
+    <div style={{ color: 'var(--fg-secondary)' }}>
+      {count(papers.length, 'other paper')} of yours {papers.length === 1 ? 'cites' : 'cite'} it too
+    </div>
+    <div className="-mx-1.5 max-h-[78px] overflow-y-auto">
+      {papers.map((paper) => (
+        <button
+          key={paper.id}
+          type="button"
+          data-tooltip={paper.title}
+          data-tooltip-placement="bottom"
+          className={`${ROW} mx-0 w-full truncate`}
+          onClick={() => onOpen(paper)}
+        >
+          {paper.title}
+        </button>
+      ))}
+    </div>
+  </div>
+);
 
 const HighlightRow: React.FC<{ highlight: Highlight; onOpen: () => void }> = ({ highlight, onOpen }) => (
   <button type="button" className={`${ROW} flex! gap-2`} onClick={onOpen}>
@@ -130,7 +156,7 @@ const LibraryPaper: React.FC<LibraryPaperProps> = ({ paper, onDone, onReady, onS
     </>
   );
   return (
-    <div className="grid gap-2">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <div className={`${isWide ? 'line-clamp-1' : 'line-clamp-3'} text-[13px] font-semibold leading-snug`}>
@@ -191,9 +217,17 @@ const CitationCard: React.FC<CitationCardProps> = ({ cited, isWide, onDone, onRe
       />
     );
   }
+  const open = async ({ id }: { id: string }): Promise<void> => {
+    onDone();
+    try {
+      openPaper({ id }, (await documentService.getById(id)).title);
+    } catch (error) {
+      log.warn('[citations] Failed to open a paper:', id, error);
+    }
+  };
   if (cited.length === 1) {
     return (
-      <div className="grid gap-1.5">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
         {/* a long list of authors must not push the title out where there is room for it */}
         <div className={onShowReference ? 'line-clamp-12' : 'line-clamp-5'}>{withoutLabel(first.reference.text)}</div>
         <div className="flex items-center gap-1">
@@ -203,21 +237,14 @@ const CitationCard: React.FC<CitationCardProps> = ({ cited, isWide, onDone, onRe
           <FindButton reference={first.reference.text} onDone={onDone} />
           {onShowReference && <ReferenceButton onClick={onShowReference} />}
         </div>
+        {first.citing.length > 0 && <CitingPapers papers={first.citing} onOpen={(paper) => void open(paper)} />}
       </div>
     );
   }
 
   const inLibrary = cited.filter(({ paper }) => paper !== null).length;
-  const open = async (paper: PaperFacts): Promise<void> => {
-    onDone();
-    try {
-      openPaper(paper, (await documentService.getById(paper.id)).title);
-    } catch (error) {
-      log.warn('[citations] Failed to open a cited paper:', paper.id, error);
-    }
-  };
   return (
-    <div className="grid gap-1.5">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
       <div className="flex items-center justify-between" style={{ color: 'var(--fg-secondary)' }}>
         <span>
           {count(cited.length, 'paper')} · {inLibrary > 0 ? `${inLibrary} in your library` : 'none in your library'}

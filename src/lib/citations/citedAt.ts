@@ -1,5 +1,6 @@
 import type { Reference } from './index';
 import type { PaperFacts } from './library';
+import type { CitingPaper } from './sameWork';
 import type { Box } from './types';
 
 /** A citation on the page in view. */
@@ -9,6 +10,8 @@ export interface PageCitation {
   isLinked: boolean;
   /** The paper in the library it stands for. */
   paper: PaperFacts | null;
+  /** The other papers of the reader that cite it too. */
+  citing: CitingPaper[];
 }
 
 /** What is cited at a place: several for a range such as [4–11]. Papers in the library come first. */

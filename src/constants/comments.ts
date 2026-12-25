@@ -1,4 +1,7 @@
+// The least it gets; the page is fitted with this much room beside it.
 export const COMMENT_COLUMN_WIDTH = 260;
+// Wider lines of 12px text are hard to follow.
+export const COMMENT_COLUMN_MAX_WIDTH = 400;
 export const COMMENT_CARD_GAP = 8;
 export const COMMENT_COLUMN_TOP = 0;
 export const COMMENT_CARD_ESTIMATED_HEIGHT = 72;
