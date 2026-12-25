@@ -5,6 +5,7 @@ import { formatAgo, pageCount, recentNotes, recentPapers } from '@/lib/home';
 import { isCommentOnly } from '@/lib/comments';
 import InboxCard from '@/components/inbox/InboxCard';
 import type { Document } from '@/types';
+import { INBOX_CHANGED, inboxService } from '@/services/inbox';
 import type { Note } from '@/services/notes';
 
 const RELOAD_EVENTS = [
@@ -14,6 +15,7 @@ const RELOAD_EVENTS = [
   'note-saved',
   'note-deleted',
   'document-deleted',
+  INBOX_CHANGED,
 ];
 
 interface HomeData {
@@ -24,9 +26,10 @@ interface HomeData {
 }
 
 async function loadHome(sessionId?: string): Promise<HomeData> {
-  const [documents, notes] = await Promise.all([
+  const [documents, notes, waiting] = await Promise.all([
     sessionId ? documentService.getBySession(sessionId) : documentService.getAll(),
     noteService.getAll(sessionId),
+    inboxService.list().catch(() => []),
   ]);
   const { current, others } = recentPapers(documents);
   const highlightCount = current
@@ -35,7 +38,7 @@ async function loadHome(sessionId?: string): Promise<HomeData> {
         .then((all) => all.filter((h) => !isCommentOnly(h)).length)
         .catch(() => null)
     : null;
-  return { current, highlightCount, papers: others, notes: recentNotes(notes) };
+  return { current, highlightCount, papers: others, notes: recentNotes(notes, waiting) };
 }
 
 const openDocument = (document: Document): void => {

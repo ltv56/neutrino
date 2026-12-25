@@ -31,6 +31,12 @@ describe('recentNotes', () => {
     const notes = [1, 3, 5, 2, 4].map((n) => ({ id: `n${n}`, updated_at: `2026-05-0${n}T00:00:00Z` }));
     expect(recentNotes(notes).map((n) => n.id)).toEqual(['n5', 'n4', 'n3', 'n2']);
   });
+
+  it('leaves out notes that wait in the inbox, older copies too', () => {
+    const notes = [1, 2, 3, 4, 5, 6].map((n) => ({ id: `n${n}`, updated_at: `2026-05-0${n}T00:00:00Z` }));
+    const shown = recentNotes(notes, [{ id: 'n6', copies: ['n4', 'n3'] }]);
+    expect(shown.map((n) => n.id)).toEqual(['n5', 'n2', 'n1']);
+  });
 });
 
 describe('pageCount', () => {
