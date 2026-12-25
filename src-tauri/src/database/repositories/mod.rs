@@ -16,9 +16,11 @@ mod document_page;
 mod paper_reference;
 
 pub use session::SessionRepository;
+pub(crate) use session::QUICK_NOTES_TITLE;
 pub use document::{DocumentRepository, DocumentScope, Paper};
 pub use note::NoteRepository;
 pub use note_capture::SavedCapture;
+pub(crate) use note_capture::free_title;
 pub use note_inbox::InboxItem;
 pub use note_move::{MovedNote, NotePlace};
 pub use note_source::{Collected, RewrittenNote};

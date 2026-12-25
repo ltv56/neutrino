@@ -1,9 +1,13 @@
 //! `neutrino.json`: what an export folder is restored from. The Markdown next to it is for people.
 
+mod check;
+mod merge;
 mod read;
 #[cfg(test)]
 mod tests;
 
+pub use check::parse_bundle;
+pub use merge::{MergeReport, OnDifferent, merge, papers_not_here};
 pub use read::{Parts, read_bundle};
 
 use serde::{Deserialize, Serialize};

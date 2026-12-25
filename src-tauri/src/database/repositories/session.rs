@@ -6,7 +6,7 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 // Same title and goal as the frontend's getOrCreateQuickNotesSession (src/services/sessions.ts).
-const QUICK_NOTES_TITLE: &str = "Quick Notes";
+pub(crate) const QUICK_NOTES_TITLE: &str = "Quick Notes";
 const QUICK_NOTES_GOAL: &str = "Default session for quick notes and standalone notes";
 
 /// `name`, or `name (2)`, `name (3)`... when it is already taken.
@@ -215,7 +215,7 @@ impl SessionRepository {
         .await?)
     }
 
-    pub(super) async fn adopt_orphan_notes_in_tx(
+    pub(crate) async fn adopt_orphan_notes_in_tx(
         tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     ) -> DbResult<u64> {
         let orphans: Vec<(String, String)> = sqlx::query_as(
