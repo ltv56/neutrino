@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EditorState } from '@codemirror/state';
-import { EditorView } from '@codemirror/view';
-import { mathField, setMathFocus } from './math';
+import { EditorView, showTooltip } from '@codemirror/view';
+import { hideMathPopup, mathField, setMathFocus } from './math';
 import { tableField } from './tables';
 
 const doc = 'Top $a$ and $b$\n\n$$\nc\n$$\n\n| $d$ | e |\n| - | - |\n| f | g |\n';
@@ -18,7 +18,7 @@ const drawn = (state: EditorState): string[] => {
   const found: string[] = [];
   const { decorations } = state.field(mathField);
   for (const cursor = decorations.iter(); cursor.value; cursor.next()) {
-    if (cursor.value.spec.widget) found.push(state.sliceDoc(cursor.from, cursor.to));
+    if (cursor.to > cursor.from && cursor.value.spec.widget) found.push(state.sliceDoc(cursor.from, cursor.to));
   }
   return found;
 };
@@ -42,6 +42,33 @@ describe('mathField', () => {
   it('draws all while reading or before the note was used', () => {
     expect(drawn(stateAt(5, 5, false))).toHaveLength(3);
     expect(drawn(EditorState.create({ doc: '$a$', extensions: [mathField] }))).toEqual(['$a$']);
+  });
+
+  it('shows a popup for the open formula in a line, until Esc or another formula', () => {
+    const popup = (state: EditorState): number | undefined => state.facet(showTooltip).find(Boolean)?.pos;
+    const state = stateAt(5);
+    expect(popup(state)).toBe(4);
+    expect(popup(stateAt(block + 3))).toBeUndefined();
+    expect(popup(stateAt(4, 6))).toBeUndefined();
+    const hidden = state.update({ effects: hideMathPopup.of(null) }).state;
+    expect(popup(hidden)).toBeUndefined();
+    expect(popup(hidden.update({ selection: { anchor: 6 } }).state)).toBeUndefined();
+    expect(popup(hidden.update({ selection: { anchor: 13 } }).state)).toBe(12);
+  });
+
+  it('stays open while a command is typed before the last sign', () => {
+    const typed = stateAt(6).update({ changes: { from: 6, insert: '\\' }, selection: { anchor: 7 } }).state;
+    expect(typed.field(mathField)).toMatchObject({ open: 0 });
+    expect(typed.field(mathField).math[0]).toMatchObject({ from: 4, to: 8, tex: 'a\\' });
+    expect(drawn(typed)).toEqual(['$b$', '$$\nc\n$$']);
+
+    const next = typed.update({ changes: { from: 7, insert: 'b' }, selection: { anchor: 8 } }).state;
+    expect(next.field(mathField).math[0]).toMatchObject({ from: 4, to: 9, tex: 'a\\b' });
+
+    // "\\$" is a sign, not the end of a formula, once the cursor leaves
+    const left = typed.update({ selection: { anchor: 0 } }).state;
+    expect(drawn(left)).toEqual(['$b$', '$$\nc\n$$']);
+    expect(left.field(mathField).open).toBe(-1);
   });
 
   it('follows edits', () => {

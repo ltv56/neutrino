@@ -19,6 +19,7 @@ export const SLASH_COMMANDS: SlashCommand[] = [
   { label: 'Quote', hint: '>', insert: '> ' },
   { label: 'Link to note', hint: '[[', insert: '[[', opensNoteSuggestions: true },
   { label: 'Table', hint: '| |', insert: '|  |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |\n', cursor: 2 },
+  { label: 'Formula', hint: '$$', insert: '$$\n\n$$\n', cursor: 3 },
   { label: 'Divider', hint: '---', insert: '---\n' },
 ];
 
