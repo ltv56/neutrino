@@ -8,6 +8,7 @@ const cite = (n: number, boxes: Box[], more: Partial<PageCitation> = {}): PageCi
   boxes,
   isLinked: false,
   paper: null,
+  citing: [],
   ...more,
 });
 const range: Box = [100, 698, 115, 708];

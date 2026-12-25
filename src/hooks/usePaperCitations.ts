@@ -6,6 +6,7 @@ import { findInLibrary, toLibraryPaper, type PaperFacts } from '@/lib/citations/
 import { log } from '@/lib/logger';
 import { loadCitations, type CitingPdf } from '@/services/citations';
 import { paperService } from '@/services/papers';
+import { useCitingPapers } from './useCitingPapers';
 
 const LIBRARY_EVENTS = ['papers-updated', 'document-deleted'];
 
@@ -66,15 +67,24 @@ export function usePaperCitations(documentId: string, getPdf: () => CitingPdf | 
     return cited.references.map((reference) => byId.get(findInLibrary(reference, library)?.id ?? '') ?? null);
   }, [cited, papers, documentId]);
 
+  const citing = useCitingPapers(documentId, cited);
   const cites = useMemo(() => (cited ? citedHere(cited, matches) : []), [cited, matches]);
   const onPage = useMemo(
     () =>
       (cited?.citations ?? []).flatMap((citation): PageCitation[] => {
         const reference = cited?.references[citation.reference];
         if (citation.page !== page || !reference) return [];
-        return [{ reference, boxes: citation.boxes, isLinked: citation.isLinked, paper: matches[citation.reference] ?? null }];
+        return [
+          {
+            reference,
+            boxes: citation.boxes,
+            isLinked: citation.isLinked,
+            paper: matches[citation.reference] ?? null,
+            citing: citing[citation.reference] ?? [],
+          },
+        ];
       }),
-    [cited, matches, page]
+    [cited, matches, citing, page]
   );
   return { onPage, papers: cites };
 }
