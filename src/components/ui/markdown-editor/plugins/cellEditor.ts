@@ -155,7 +155,12 @@ class CellHost {
   private readonly rowHandle = tableButton('cm-table-handle', 'row', 'Row options', '⋮');
   private readonly columnHandle = tableButton('cm-table-handle', 'column', 'Column options', '⋯');
   // Rows grow while typing, the pane is dragged wider
-  private readonly resized = new ResizeObserver(() => this.placeHandles());
+  private readonly resized = new ResizeObserver(() => {
+    this.refitColumns();
+    this.placeHandles();
+  });
+  /** The width the columns were fixed for. */
+  private room = 0;
   private readonly note: EditorView;
 
   constructor(note: EditorView) {
@@ -279,6 +284,14 @@ class CellHost {
     table.style.width = `${table.getBoundingClientRect().width}px`;
     widths.forEach((width, i) => (table.rows[0].cells[i].style.width = `${width}px`));
     table.style.tableLayout = 'fixed';
+    this.room = table.parentElement?.clientWidth ?? 0;
+  }
+
+  private refitColumns(): void {
+    const table = this.box?.closest('table');
+    if (!table || table.parentElement?.clientWidth === this.room) return;
+    this.freeColumns(table);
+    this.fixColumns(table);
   }
 
   private freeColumns(table: HTMLTableElement): void {
