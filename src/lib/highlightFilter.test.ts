@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Highlight } from '@/types';
-import { ALL_SHOWN, filterHighlights, toggleSession, type HighlightFilter } from './highlightFilter';
+import { ALL_SHOWN, filterHighlights, onlyColor, toggleSession, type HighlightFilter } from './highlightFilter';
 
 const YELLOW = '#ffff00';
 const BLUE = '#00bfff';
@@ -61,6 +61,18 @@ describe('filterHighlights', () => {
     const result = filterHighlights(all, { ...ALL_SHOWN, others: 'hide', hiddenColors: new Set([YELLOW]) }, 'here');
     expect([...result.colors]).toEqual([[YELLOW, 2]]);
     expect([...result.sessions]).toEqual([['there', 1]]);
+  });
+});
+
+describe('onlyColor', () => {
+  it('hides the other colors, and brings them back the second time', () => {
+    const next = onlyColor(ALL_SHOWN, BLUE, [YELLOW, BLUE, '#a855f7']);
+    expect(next.hiddenColors).toEqual(new Set([YELLOW, '#a855f7']));
+    expect(onlyColor({ ...ALL_SHOWN, ...next }, BLUE, [YELLOW, BLUE, '#a855f7']).hiddenColors.size).toBe(0);
+  });
+
+  it('shows a hidden color', () => {
+    expect(onlyColor({ ...ALL_SHOWN, hiddenColors: new Set([BLUE]) }, BLUE, [YELLOW, BLUE]).hiddenColors).toEqual(new Set([YELLOW]));
   });
 });
 

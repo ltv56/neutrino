@@ -7,7 +7,7 @@ import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 import { useHighlightColors } from '@/hooks/useHighlightColors';
 import type { HighlightFilterControls } from '@/hooks/useHighlightFilter';
 import { colorLabel, shownColors } from '@/lib/highlightColors';
-import type { OtherSessions } from '@/lib/highlightFilter';
+import { isOnlyColor, type OtherSessions } from '@/lib/highlightFilter';
 import { moveMenuFocus } from '@/lib/menuKeys';
 import { stripButton } from './stripButton';
 
@@ -32,7 +32,7 @@ const Heading: React.FC<{ children: string }> = ({ children }) => (
 
 /** The pen button of the PDF toolbar: which highlights the page shows, and how many it leaves out. */
 const HighlightFilterMenu: React.FC<HighlightFilterMenuProps> = ({ controls, sessionName }) => {
-  const { filter, colors, sessions, hiddenCount, setOthers, toggleColor, toggleSession } = controls;
+  const { filter, colors, sessions, hiddenCount, setOthers, toggleColor, onlyColor, toggleSession } = controls;
   const preferences = useHighlightColors();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const close = useCallback(() => setAnchor(null), []);
@@ -64,23 +64,36 @@ const HighlightFilterMenu: React.FC<HighlightFilterMenuProps> = ({ controls, ses
             {listed.map((value) => {
               const isShown = !filter.hiddenColors.has(value);
               const color = displayHighlightColor(value);
+              const isOnly = isOnlyColor(filter, value, listed);
               return (
-                <button
-                  key={value}
-                  type="button"
-                  role="menuitemcheckbox"
-                  aria-checked={isShown}
-                  onClick={() => toggleColor(value)}
-                  className={row}
-                  style={{ color: isShown ? 'var(--fg-primary)' : 'var(--fg-tertiary)' }}
-                >
-                  <span
-                    className="w-3 h-3 shrink-0 rounded-full"
-                    style={isShown ? { backgroundColor: color } : { boxShadow: `inset 0 0 0 2px ${color}` }}
-                  />
-                  <span className="flex-1 truncate">{colorLabel(preferences, value)}</span>
-                  <span className="tabular-nums" style={{ color: 'var(--fg-tertiary)' }}>{colors.get(value)}</span>
-                </button>
+                <div key={value} className="group relative">
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={isShown}
+                    onClick={() => toggleColor(value)}
+                    className={row}
+                    style={{ color: isShown ? 'var(--fg-primary)' : 'var(--fg-tertiary)' }}
+                  >
+                    <span
+                      className="w-3 h-3 shrink-0 rounded-full"
+                      style={isShown ? { backgroundColor: color } : { boxShadow: `inset 0 0 0 2px ${color}` }}
+                    />
+                    <span className="flex-1 truncate">{colorLabel(preferences, value)}</span>
+                    <span className="tabular-nums group-hover:invisible group-has-[:focus-visible]:invisible" style={{ color: 'var(--fg-tertiary)' }}>
+                      {colors.get(value)}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={isOnly ? 'Show all colors' : `Show only ${colorLabel(preferences, value)}`}
+                    onClick={() => onlyColor(value, listed)}
+                    className={`absolute right-1 top-1 h-5 px-1.5 rounded text-[11px] opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 hover:bg-[var(--bg-active)] ${FOCUS_RING_CLASS}`}
+                    style={{ color: 'var(--fg-secondary)' }}
+                  >
+                    {isOnly ? 'All' : 'Only'}
+                  </button>
+                </div>
               );
             })}
             <div className="my-1 h-px" style={{ backgroundColor: 'var(--pane-focus)' }} />

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { documentService } from '@/services';
-import { filterHighlights, toggleColor, toggleSession, type FilteredHighlights, type HighlightFilter, type OtherSessions } from '@/lib/highlightFilter';
+import { filterHighlights, onlyColor, toggleColor, toggleSession, type FilteredHighlights, type HighlightFilter, type OtherSessions } from '@/lib/highlightFilter';
 import type { Highlight } from '@/types';
 import { useSessionsContext } from './sessions/useSessionsContext';
 
@@ -46,6 +46,8 @@ export interface HighlightFilterControls extends FilteredHighlights {
   setOthers: (others: OtherSessions) => void;
   toggleSession: (id: string) => void;
   toggleColor: (color: string) => void;
+  /** Of the colors listed. */
+  onlyColor: (color: string, colors: string[]) => void;
   /** Shows one highlight until the filter is changed. */
   reveal: (id: string) => void;
 }
@@ -103,6 +105,7 @@ export function useHighlightFilter(
     setOthers,
     toggleSession: (id) => update(() => toggleSession(filter, id, allSessions.map((s) => s.id))),
     toggleColor: (color) => update(() => toggleColor(filter, color)),
+    onlyColor: (color, colors) => update(() => onlyColor(filter, color, colors)),
     reveal,
   };
 }
