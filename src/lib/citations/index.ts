@@ -2,7 +2,7 @@ import { readBibliography, type ReferenceEntry } from './bibliography';
 import { bodyLines } from './lines';
 import { citationTargets, linkCitations, type Citation } from './linkCitations';
 import { textCitations, type TextCitation } from './textCitations';
-import type { CitationPage } from './types';
+import type { Box, CitationPage } from './types';
 
 /**
  * Links first. In a paper that has them, the text only adds what misses one:
@@ -27,10 +27,56 @@ function addMissing(linked: Citation[], fromText: TextCitation[]): Citation[] {
   return [...linked, ...missing];
 }
 
+interface Found {
+  entries: ReferenceEntry[];
+  linked: Citation[];
+  citations: Citation[];
+}
+
 /** The references of a paper and every place in its text that cites one. */
-export function findCitations(pages: CitationPage[]): { entries: ReferenceEntry[]; citations: Citation[] } {
+export function findCitations(pages: CitationPage[]): Found {
   const lines = bodyLines(pages);
   const entries = readBibliography(lines, citationTargets(pages));
-  if (entries.length === 0) return { entries, citations: [] };
-  return { entries, citations: addMissing(linkCitations(pages, lines, entries), textCitations(lines, entries)) };
+  if (entries.length === 0) return { entries, linked: [], citations: [] };
+  const linked = linkCitations(pages, lines, entries);
+  return { entries, linked, citations: addMissing(linked, textCitations(lines, entries)) };
+}
+
+export interface Reference {
+  text: string;
+  /** Surnames, squashed. */
+  authors: string[];
+  page: number;
+  x: number;
+  top: number;
+}
+
+export interface PaperCitation {
+  page: number;
+  /** Index in the references. */
+  reference: number;
+  boxes: Box[];
+  /** The PDF has a link there. */
+  isLinked: boolean;
+}
+
+export interface PaperCitations {
+  references: Reference[];
+  citations: PaperCitation[];
+}
+
+/** What the viewer needs of `findCitations`, small enough to pass between threads. */
+export function readPaper(pages: CitationPage[]): PaperCitations {
+  const { entries, linked, citations } = findCitations(pages);
+  const places = new Map(entries.map((entry, i) => [entry, i]));
+  const isLinked = new Set(linked);
+  return {
+    references: entries.map(({ text, authors, page, x, y, height }) => ({ text, authors, page, x, top: y + height })),
+    citations: citations.map((citation) => ({
+      page: citation.page,
+      reference: places.get(citation.entry) ?? -1,
+      boxes: citation.boxes,
+      isLinked: isLinked.has(citation),
+    })),
+  };
 }

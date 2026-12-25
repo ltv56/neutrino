@@ -45,6 +45,7 @@ async function savePaperTitle(documentId: string, pdf: PdfDocumentLike): Promise
     const info = (await pdf.getMetadata?.().catch(() => null))?.info ?? {};
     const inFile = 'Title' in info && typeof info.Title === 'string' ? info.Title : null;
     await paperService.setTitle(documentId, paperTitle(linesOf({ items: toTextItems(items), links: [] }, 1), inFile));
+    window.dispatchEvent(new CustomEvent('papers-updated'));
   } catch (error) {
     log.warn('[pdfIndexing] Failed to read the title of a paper:', documentId, error);
   }

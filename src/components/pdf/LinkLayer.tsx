@@ -1,9 +1,11 @@
-import React, { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { PageViewport, PDFPageProxy } from 'pdfjs-dist';
+import { citedAt, linksFor, type PageCitation } from '@/lib/citations/citedAt';
 import { linkAt, readLinks, type PdfLink } from '@/lib/pdfLinks';
 import { placeTooltip } from '@/lib/tooltipPosition';
 import { log } from '@/lib/logger';
+import CitationHover from './CitationHover';
 
 interface LinkLayerProps {
   /** The page on screen. Give the layer a key per page: its links are read once. */
@@ -11,6 +13,7 @@ interface LinkLayerProps {
   viewport: PageViewport;
   width: number;
   height: number;
+  citations: PageCitation[];
   onOpen: (link: PdfLink) => void;
 }
 
@@ -20,7 +23,7 @@ const CONTROLS = '[role="toolbar"],[role="menu"],[data-marker],[data-comment-car
 
 const percent = (part: number, whole: number): string => `${(part / whole) * 100}%`;
 
-function boxOf(viewport: PageViewport, { rect }: PdfLink): React.CSSProperties {
+function boxOf(viewport: PageViewport, rect: PdfLink['rect']): React.CSSProperties {
   const [x1, y1, x2, y2] = viewport.convertToViewportRectangle([...rect]) as number[];
   return {
     left: percent(Math.min(x1, x2), viewport.width),
@@ -83,9 +86,14 @@ const LinkAddress: React.FC<{ url: string; anchorRef: RefObject<HTMLElement | nu
  * Makes the links of a page work. Like the highlights it tests coordinates on the page container:
  * an element over the text would stop a selection from starting on a link.
  */
-const LinkLayer: React.FC<LinkLayerProps> = ({ page, viewport, width, height, onOpen }) => {
-  const [links, setLinks] = useState<PdfLink[]>([]);
+const LinkLayer: React.FC<LinkLayerProps> = ({ page, viewport, width, height, citations, onOpen }) => {
+  const [ownLinks, setOwnLinks] = useState<PdfLink[]>([]);
   const [hovered, setHovered] = useState<PdfLink | null>(null);
+  const links = useMemo(() => [...ownLinks, ...linksFor(citations)], [ownLinks, citations]);
+  const spot = useMemo(() => {
+    const cited = hovered && 'dest' in hovered ? citedAt(citations, hovered.rect) : [];
+    return hovered && cited.length > 0 ? { cited, box: boxOf(viewport, hovered.rect) } : null;
+  }, [hovered, citations, viewport]);
   const layerRef = useRef<HTMLDivElement>(null);
   const hoverRef = useRef<HTMLDivElement>(null);
   const onOpenRef = useRef(onOpen);
@@ -97,7 +105,7 @@ const LinkLayer: React.FC<LinkLayerProps> = ({ page, viewport, width, height, on
     let isStale = false;
     page.getAnnotations().then(
       (annotations) => {
-        if (!isStale) setLinks(readLinks(annotations));
+        if (!isStale) setOwnLinks(readLinks(annotations));
       },
       (err) => log.error('Failed to read the links of a page:', err)
     );
@@ -156,8 +164,15 @@ const LinkLayer: React.FC<LinkLayerProps> = ({ page, viewport, width, height, on
       // over the page canvas, which sits 16px in
       style={{ left: 16, width, height, zIndex: 3, mixBlendMode: 'multiply' }}
     >
-      {hovered && <div ref={hoverRef} className="pdf-link-hover" style={boxOf(viewport, hovered)} />}
+      {citations
+        .filter(({ paper }) => paper !== null)
+        .flatMap(({ boxes }) => boxes)
+        .map((box, i) => (
+          <div key={i} className="pdf-cited-known" style={boxOf(viewport, box)} />
+        ))}
+      {hovered && <div ref={hoverRef} className="pdf-link-hover" style={boxOf(viewport, hovered.rect)} />}
       {hovered && 'url' in hovered && <LinkAddress key={hovered.rect.join()} url={hovered.url} anchorRef={hoverRef} />}
+      <CitationHover spot={spot} />
     </div>
   );
 };

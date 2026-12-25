@@ -1,4 +1,4 @@
-import type { CitationPage, TextItem } from './types';
+import type { Box, CitationPage, TextItem } from './types';
 
 export interface LinePart extends TextItem {
   /** Where the part starts in the text of its line. */
@@ -66,6 +66,22 @@ export function bodyLines(pages: CitationPage[]): TextLine[] {
     pagesWith.set(key, seen.add(line.page));
   }
   return lines.filter((line) => !/^\d{1,3}$/.test(line.text.trim()) && (pagesWith.get(keyOf(line))?.size ?? 0) < 3);
+}
+
+/** Where a stretch of a line stands. The width of single letters is not known, so it is only about right. */
+export function boxOf(line: TextLine, from: number, to: number): Box | null {
+  let box: Box | null = null;
+  for (const { at, text, x, y, width, height } of line.parts) {
+    const start = Math.max(from - at, 0);
+    const end = Math.min(to - at, text.length);
+    if (start >= end || !text.slice(start, end).trim()) continue;
+    const step = width / text.length;
+    const part: Box = [x + step * start, y - height * 0.2, x + step * end, y + height * 0.8];
+    box = box
+      ? [Math.min(box[0], part[0]), Math.min(box[1], part[1]), Math.max(box[2], part[2]), Math.max(box[3], part[3])]
+      : part;
+  }
+  return box;
 }
 
 /** One text from several lines, with split words joined again. */

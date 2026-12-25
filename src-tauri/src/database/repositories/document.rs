@@ -15,6 +15,8 @@ pub struct Paper {
     pub doi: Option<String>,
     pub arxiv_id: Option<String>,
     pub page1: String,
+    /// 0 until the text of the PDF was read.
+    pub page_count: u32,
 }
 
 /// The palette filters that pick documents: `path:`, `type:` and `in:`, each with a negated form.
@@ -282,7 +284,8 @@ impl DocumentRepository {
 
     pub async fn papers(&self) -> DbResult<Vec<Paper>> {
         let papers = sqlx::query_as(
-            "SELECT d.id, d.paper_title, d.doi, d.arxiv_id, COALESCE(p.text, '') AS page1
+            "SELECT d.id, d.paper_title, d.doi, d.arxiv_id, COALESCE(p.text, '') AS page1,
+                    (SELECT COUNT(*) FROM document_pages c WHERE c.document_id = d.id) AS page_count
              FROM live_documents d
              LEFT JOIN document_pages p ON p.document_id = d.id AND p.page_number = 1
              WHERE d.content_type = 'pdf'",
@@ -809,6 +812,7 @@ mod hash_tests {
         assert_eq!(papers[0].paper_title.as_deref(), Some("BERT: Pre-training"));
         assert_eq!(papers[0].arxiv_id.as_deref(), Some("1810.04805"));
         assert_eq!(papers[0].page1, "BERT Jacob Devlin");
+        assert_eq!((papers[0].page_count, papers[1].page_count), (2, 0));
         assert_eq!((papers[1].id.clone(), papers[1].page1.as_str()), (unread.id.to_string(), ""));
         // the name shown in the library stays the file name
         assert_eq!(repo.find_by_id(read.id).await.unwrap().unwrap().title, "bert_paper.pdf");
