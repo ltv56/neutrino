@@ -1,4 +1,5 @@
 use crate::core::file_name::{file_stem, markdown_file_name};
+use crate::database::bundle::{Bundle, FILE_NAME};
 use serde::Deserialize;
 use std::collections::HashSet;
 use std::io;
@@ -32,8 +33,12 @@ pub struct Written {
 }
 
 /// Writes everything into a new folder in `parent`. Nothing that was there is touched, and a failure leaves nothing behind.
-pub fn write_bundle(parent: &Path, name: &str, files: &[ExportFile], pdfs: &[ExportPdf]) -> io::Result<Written> {
-    write_bundle_with(parent, name, |root| fill(root, files, pdfs))
+pub fn write_bundle(parent: &Path, name: &str, files: &[ExportFile], pdfs: &[ExportPdf], data: &Bundle) -> io::Result<Written> {
+    write_bundle_with(parent, name, |root| {
+        let missing = fill(root, files, pdfs)?;
+        std::fs::write(root.join(FILE_NAME), serde_json::to_vec_pretty(data)?)?;
+        Ok(missing)
+    })
 }
 
 fn write_bundle_with(parent: &Path, name: &str, fill: impl FnOnce(&Path) -> io::Result<usize>) -> io::Result<Written> {
@@ -126,13 +131,14 @@ mod tests {
         let source = dir.0.join("stored.pdf");
         std::fs::write(&source, "pdf").unwrap();
         let files = [file(ExportFolder::Notes, "Idea", "a"), file(ExportFolder::Highlights, "bert", "b"), file(ExportFolder::Root, "All", "c")];
-        let written = write_bundle(&dir.0, "Review", &files, &[ExportPdf { title: "bert".into(), source }]).unwrap();
+        let written = write_bundle(&dir.0, "Review", &files, &[ExportPdf { title: "bert".into(), source }], &Bundle::default()).unwrap();
         assert_eq!(written.path, dir.0.join("Review"));
         assert_eq!(written.missing_pdfs, 0);
         assert_eq!(read(&written.path, "Notes/Idea.md"), "a");
         assert_eq!(read(&written.path, "Highlights/bert.md"), "b");
         assert_eq!(read(&written.path, "All.md"), "c");
         assert_eq!(read(&written.path, "PDFs/bert.pdf"), "pdf");
+        assert!(written.path.join(FILE_NAME).is_file());
     }
 
     #[test]
@@ -140,7 +146,7 @@ mod tests {
         let dir = Scratch::new();
         std::fs::create_dir(dir.0.join("Review")).unwrap();
         std::fs::write(dir.0.join("Review/mine.md"), "mine").unwrap();
-        let written = write_bundle(&dir.0, "Review", &[file(ExportFolder::Root, "mine", "new")], &[]).unwrap();
+        let written = write_bundle(&dir.0, "Review", &[file(ExportFolder::Root, "mine", "new")], &[], &Bundle::default()).unwrap();
         assert_eq!(written.path, dir.0.join("Review (2)"));
         assert_eq!(read(&dir.0, "Review/mine.md"), "mine");
     }
@@ -149,7 +155,7 @@ mod tests {
     fn keeps_every_file_when_titles_clash() {
         let dir = Scratch::new();
         let files = [file(ExportFolder::Notes, "Plan", "1"), file(ExportFolder::Notes, "plan", "2"), file(ExportFolder::Notes, "Plan?", "3")];
-        let root = write_bundle(&dir.0, "R", &files, &[]).unwrap().path;
+        let root = write_bundle(&dir.0, "R", &files, &[], &Bundle::default()).unwrap().path;
         assert_eq!(read(&root, "Notes/Plan.md"), "1");
         assert_eq!(read(&root, "Notes/plan (2).md"), "2");
         assert_eq!(read(&root, "Notes/Plan (3).md"), "3");
@@ -158,7 +164,7 @@ mod tests {
     #[test]
     fn a_title_cannot_lead_out_of_the_folder() {
         let dir = Scratch::new();
-        let root = write_bundle(&dir.0, "../../R", &[file(ExportFolder::Notes, "..\\..\\evil", "x")], &[]).unwrap().path;
+        let root = write_bundle(&dir.0, "../../R", &[file(ExportFolder::Notes, "..\\..\\evil", "x")], &[], &Bundle::default()).unwrap().path;
         assert_eq!(root.parent(), Some(dir.0.as_path()));
         let names: Vec<_> = std::fs::read_dir(root.join("Notes")).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert_eq!(names.len(), 1);
@@ -169,7 +175,7 @@ mod tests {
     fn a_pdf_that_is_gone_is_counted_not_fatal() {
         let dir = Scratch::new();
         let gone = ExportPdf { title: "gone".into(), source: dir.0.join("nope.pdf") };
-        let written = write_bundle(&dir.0, "R", &[file(ExportFolder::Notes, "a", "a")], &[gone]).unwrap();
+        let written = write_bundle(&dir.0, "R", &[file(ExportFolder::Notes, "a", "a")], &[gone], &Bundle::default()).unwrap();
         assert_eq!(written.missing_pdfs, 1);
         assert!(written.path.join("Notes/a.md").is_file());
     }

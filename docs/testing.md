@@ -152,7 +152,7 @@ cd src-tauri && cargo test selection -- --ignored --test-threads=1   # clipboard
 ## Export a session or the library (by hand)
 
 1. Session menu in the title bar, "Export Session…" (also `⋯` on a row of the Sessions page). Library page, "Export library…" for everything.
-2. "Folder of Markdown files": a new folder with `Notes/` and `Highlights/`, one file each. With "PDF files" ticked, `PDFs/` holds a copy of each PDF.
+2. "Folder of Markdown files": a new folder with `Notes/` and `Highlights/`, one file each, and `neutrino.json`, the data an import reads. With "PDF files" ticked, `PDFs/` holds a copy of each PDF.
 3. "One Markdown file": asks for a file name. With "PDF files" ticked it makes a folder instead: the `.md` and `PDFs/`.
 4. Export twice into the same place: the second folder is "Name (2)", the first is untouched.
 5. Cancel the system dialog: the export dialog stays open, nothing is written.

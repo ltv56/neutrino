@@ -9,6 +9,7 @@ pub mod models;
 pub mod repositories;
 pub mod transactions;
 pub mod backup;
+pub mod bundle;
 pub mod trash;
 
 #[cfg(test)]

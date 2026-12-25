@@ -111,7 +111,11 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ session, onClose }) 
     setIsWriting(true);
     setError(null);
     try {
-      const done = await exportService.write(source.title, output.files, output.documentIds);
+      const done = await exportService.write(source.title, output.files, output.documentIds, {
+        sessionId: sessionAtOpen?.id,
+        notes: choices.notes,
+        highlights: choices.highlights,
+      });
       if (!done) return;
       const what = [
         choices.notes && source.notes.length > 0 && countOf(source.notes.length, 'note'),
