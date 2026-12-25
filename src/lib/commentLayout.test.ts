@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { floatCardPlacement, layoutCards, layoutWithLead, packCards } from './commentLayout';
+import { columnWidth, floatCardPlacement, layoutCards, layoutWithLead, packCards } from './commentLayout';
 
 const c = (id: string, anchorY: number, height = 40) => ({ id, anchorY, height });
 
@@ -127,5 +127,25 @@ describe('packCards', () => {
 
   it('starts at the given top', () => {
     expect(packCards([c('a', 300)], 8, 12)).toEqual([{ id: 'a', top: 12 }]);
+  });
+});
+
+describe('columnWidth', () => {
+  it('fills the room right of a centred page, up to a readable line', () => {
+    expect(columnWidth(1160, 448)).toBe(332);
+    expect(columnWidth(1400, 519)).toBe(400);
+    expect(columnWidth(2500, 600)).toBe(400);
+  });
+
+  it('is never narrower than before, and stays inside the pane', () => {
+    for (let container = 900; container <= 2600; container += 7) {
+      for (let page = 300; page <= container - 64 - 260; page += 11) {
+        const width = columnWidth(container, page);
+        const side = (container - page) / 2;
+        const left = side >= 276 ? side + page + 4 : (container - page - 260) / 2 + page;
+        expect(width).toBeGreaterThanOrEqual(260);
+        expect(left + width).toBeLessThanOrEqual(container - 12);
+      }
+    }
   });
 });

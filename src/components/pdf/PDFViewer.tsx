@@ -13,6 +13,7 @@ import { useLinkCount } from '@/hooks/useLinkCount';
 import { useTextSelection } from '@/hooks/useTextSelection';
 import { ZOOM_STEP, MIN_ZOOM, MAX_ZOOM, PDF_TOOLBAR_HEIGHT } from '@/constants/pdfZoom';
 import { COMMENT_COLUMN_WIDTH, COMMENT_COLUMN_MIN_CONTAINER } from '@/constants/comments';
+import { columnWidth, isPageCentred } from '@/lib/commentLayout';
 import CitedHere, { type LitPaper } from './CitedHere';
 import { CitedPaperDock } from './CitedPaper';
 import CommentColumn from './CommentColumn';
@@ -317,6 +318,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   const wantsColumn = (commentsWantColumn || citedBeside !== null) && measured && columnCapable;
   // a fitted page is still shrinking to the column for a moment: nothing shows yet, rather than a dock that flashes
   const showColumn = wantsColumn && columnRoom;
+  const isCentred = isPageCentred(containerWidth, canvasDimensions.width);
+  const cardsWidth = columnWidth(containerWidth, canvasDimensions.width);
   // the dock stays on a page without comments too, at the same height, so turning the page does not move the PDF
   const showDock = commentsOpen && measured && !columnCapable;
 
@@ -1405,14 +1408,14 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
                     {commentColumn('overlay')}
                   </div>
                 )}
-                {showColumn && (containerWidth - canvasDimensions.width) / 2 >= COMMENT_COLUMN_WIDTH + 16 && (
+                {showColumn && isCentred && (
                   <div
                     ref={columnExitRef}
                     style={{
                       position: 'absolute',
                       top: 0,
                       left: 'calc(100% + 4px)',
-                      width: COMMENT_COLUMN_WIDTH,
+                      width: cardsWidth,
                       height: canvasDimensions.height,
                     }}
                   >
@@ -1420,9 +1423,9 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
                   </div>
                 )}
               </div>
-              {showColumn && (containerWidth - canvasDimensions.width) / 2 < COMMENT_COLUMN_WIDTH + 16 && (
+              {showColumn && !isCentred && (
                 <div ref={columnExitRef} style={{ position: 'relative', width: COMMENT_COLUMN_WIDTH, height: canvasDimensions.height, flexShrink: 0 }}>
-                  {commentColumn('column')}
+                  <div style={{ position: 'absolute', top: 0, left: 0, width: cardsWidth, height: '100%' }}>{commentColumn('column')}</div>
                 </div>
               )}
             </div>

@@ -1,3 +1,4 @@
+import { COMMENT_COLUMN_MAX_WIDTH, COMMENT_COLUMN_WIDTH } from '@/constants/comments';
 import { bounds, type Rect } from './highlightGeometry';
 
 export interface CardInput {
@@ -99,4 +100,17 @@ export function floatCardPlacement({
     top: below + cardHeight <= pageHeight ? below : Math.max(0, box.y - inset - cardHeight),
     width: cardWidth,
   };
+}
+
+const COLUMN_EDGE = 20;
+
+/** A centred page has room for the column on its right; else the page and the narrowest column are centred together. */
+export const isPageCentred = (containerWidth: number, pageWidth: number): boolean =>
+  (containerWidth - pageWidth) / 2 >= COMMENT_COLUMN_WIDTH + 16;
+
+/** The cards take the room right of the page, which does not move for them. */
+export function columnWidth(containerWidth: number, pageWidth: number): number {
+  const side = (containerWidth - pageWidth) / 2;
+  const room = isPageCentred(containerWidth, pageWidth) ? side - 4 : side + COMMENT_COLUMN_WIDTH / 2;
+  return Math.min(COMMENT_COLUMN_MAX_WIDTH, Math.max(COMMENT_COLUMN_WIDTH, Math.floor(room - COLUMN_EDGE)));
 }
