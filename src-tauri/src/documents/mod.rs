@@ -7,5 +7,6 @@
 
 pub mod import;
 pub mod export_bundle;
+pub mod import_bundle;
 pub mod storage;
 pub mod pdf;

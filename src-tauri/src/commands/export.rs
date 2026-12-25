@@ -1,7 +1,9 @@
 use crate::core::file_name::markdown_file_name;
 use crate::database::Database;
+use crate::database::bundle::{Parts, read_bundle};
+use crate::documents::import::backfill_hashes;
 use crate::documents::export_bundle::{ExportFile, ExportFolder, ExportPdf, write_bundle};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use tauri::State;
@@ -28,7 +30,17 @@ pub async fn export_note_markdown(
     Ok(path.map(|p| p.display().to_string()))
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportScope {
+    /// Without one, the whole library
+    session_id: Option<String>,
+    notes: bool,
+    highlights: bool,
+}
+
 /// Asks where, then writes one Markdown file, or a new folder when there is more than that.
+/// Only a folder can be imported again: it also gets the data the Markdown cannot hold.
 #[tauri::command]
 pub async fn export_bundle(
     window: tauri::Window,
@@ -37,6 +49,7 @@ pub async fn export_bundle(
     name: String,
     mut files: Vec<ExportFile>,
     document_ids: Vec<String>,
+    scope: ExportScope,
 ) -> Result<Option<Exported>, String> {
     let is_single = document_ids.is_empty() && matches!(files.as_slice(), [ExportFile { folder: ExportFolder::Root, .. }]);
     let (path, missing_pdfs) = if is_single {
@@ -58,7 +71,11 @@ pub async fn export_bundle(
             return Ok(None);
         };
         let parent = picked.into_path().map_err(|e| e.to_string())?;
-        let written = tauri::async_runtime::spawn_blocking(move || write_bundle(&parent, &name, &files, &pdfs))
+        let parts = Parts { notes: scope.notes, highlights: scope.highlights, papers: !document_ids.is_empty() };
+        // a paper without a hash could not be recognised later
+        backfill_hashes(&database).await;
+        let data = read_bundle(database.pool(), scope.session_id.as_deref(), parts).await.map_err(|e| e.to_string())?;
+        let written = tauri::async_runtime::spawn_blocking(move || write_bundle(&parent, &name, &files, &pdfs, &data))
             .await
             .map_err(|e| e.to_string())?
             .map_err(|e| format!("Could not export: {e}"))?;

@@ -33,6 +33,7 @@ Written at app start to `backups/` next to `neutrino.db` (in the app data dir):
 
 - `daily-YYYY-MM-DD.db`: at the first start of each day, newest 7 kept. Closing the window only hides Neutrino to the tray, which is not a start.
 - `manual-YYYY-MM-DD-HHMMSS.db`: Settings > Data > Back up now, newest 3 kept.
+- `preimport-YYYY-MM-DD-HHMMSS.db`: before an export is imported, newest 3 kept.
 - `premigrate-<version>.db`: before a schema migration, newest 3 kept. `<version>` is the schema being left. If that file already exists, a second one with the date in its name is written.
 
 Settings > Data can turn the daily copy off (the `premigrate` one is always made) and choose another folder. If that folder cannot be written, copies go to the default one. Two computers must not share one folder: their file names collide and each prunes the other's copies.
@@ -152,7 +153,7 @@ cd src-tauri && cargo test selection -- --ignored --test-threads=1   # clipboard
 ## Export a session or the library (by hand)
 
 1. Session menu in the title bar, "Export Session…" (also `⋯` on a row of the Sessions page). Library page, "Export library…" for everything.
-2. "Folder of Markdown files": a new folder with `Notes/` and `Highlights/`, one file each. With "PDF files" ticked, `PDFs/` holds a copy of each PDF.
+2. "Folder of Markdown files": a new folder with `Notes/` and `Highlights/`, one file each, and `neutrino.json`, the data an import reads. With "PDF files" ticked, `PDFs/` holds a copy of each PDF.
 3. "One Markdown file": asks for a file name. With "PDF files" ticked it makes a folder instead: the `.md` and `PDFs/`.
 4. Export twice into the same place: the second folder is "Name (2)", the first is untouched.
 5. Cancel the system dialog: the export dialog stays open, nothing is written.

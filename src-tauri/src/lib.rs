@@ -327,6 +327,8 @@ pub fn run() {
             commands::export_note_markdown,
             commands::export_bundle,
             commands::open_last_export,
+            commands::pick_export,
+            commands::import_picked_export,
             commands::get_documents_size,
             toggle_window_visibility,
             toggle_floating_note,
@@ -518,6 +520,7 @@ pub fn run() {
             let purge_app = app.handle().clone();
             app.manage(db);
             app.manage(commands::LastExport::default());
+            app.manage(commands::PickedExport::default());
             tauri::async_runtime::spawn(async move {
                 documents::import::backfill_hashes(&backfill_db).await;
                 documents::import::repair_garbled_pdf_titles(&backfill_db).await;

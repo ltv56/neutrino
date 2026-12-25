@@ -32,7 +32,7 @@ pub enum ImportResult {
     Trashed { trashed_title: String },
 }
 
-async fn hash_file(path: &Path) -> Result<String, String> {
+pub(super) async fn hash_file(path: &Path) -> Result<String, String> {
     let path = path.to_path_buf();
     tokio::task::spawn_blocking(move || {
         std::fs::File::open(&path).and_then(|mut f| crate::core::hash::sha256_hex(&mut f))

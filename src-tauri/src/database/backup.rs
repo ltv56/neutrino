@@ -8,6 +8,9 @@ use std::time::UNIX_EPOCH;
 const KEEP_DAILY: usize = 7;
 const KEEP_PRE_MIGRATION: usize = 3;
 const KEEP_MANUAL: usize = 3;
+const KEEP_PRE_IMPORT: usize = 3;
+const MANUAL: &str = "manual-";
+const PRE_IMPORT: &str = "preimport-";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
@@ -69,13 +72,22 @@ static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// A copy the user asked for. Returns where it went: the default folder if the chosen one failed.
 pub async fn manual_copy(pool: &SqlitePool, db_dir: &Path, now: NaiveDateTime) -> Result<PathBuf> {
+    stamped_copy(pool, db_dir, now, MANUAL, KEEP_MANUAL).await
+}
+
+/// Kept apart from the manual ones, so an import never pushes out a copy the user made.
+pub async fn copy_before_import(pool: &SqlitePool, db_dir: &Path, now: NaiveDateTime) -> Result<PathBuf> {
+    stamped_copy(pool, db_dir, now, PRE_IMPORT, KEEP_PRE_IMPORT).await
+}
+
+async fn stamped_copy(pool: &SqlitePool, db_dir: &Path, now: NaiveDateTime, prefix: &str, keep: usize) -> Result<PathBuf> {
     let _guard = LOCK.lock().await;
-    let name = format!("manual-{}.db", now.format(STAMP));
+    let name = format!("{prefix}{}.db", now.format(STAMP));
     let config = load_config(db_dir);
     let name_ref = &name;
     let dir = first_that_works(target_dirs(db_dir, &config), |dir| async move {
         copy_once(pool, &dir.join(name_ref)).await?;
-        prune(&dir, KEEP_MANUAL, manual_stamp);
+        prune(&dir, keep, |name| stamp_of(name, prefix));
         Ok(())
     })
     .await?;
@@ -261,8 +273,8 @@ fn daily_date(name: &str) -> Option<NaiveDate> {
     name.strip_prefix("daily-")?.strip_suffix(".db")?.parse().ok()
 }
 
-fn manual_stamp(name: &str) -> Option<NaiveDateTime> {
-    let stamp = name.strip_prefix("manual-")?.strip_suffix(".db")?;
+fn stamp_of(name: &str, prefix: &str) -> Option<NaiveDateTime> {
+    let stamp = name.strip_prefix(prefix)?.strip_suffix(".db")?;
     NaiveDateTime::parse_from_str(stamp, STAMP).ok()
 }
 
@@ -276,7 +288,9 @@ fn pre_migration_key(name: &str) -> Option<(i64, Option<NaiveDate>)> {
 }
 
 fn is_ours(name: &str) -> bool {
-    daily_date(name).is_some() || manual_stamp(name).is_some() || pre_migration_key(name).is_some()
+    daily_date(name).is_some()
+        || [MANUAL, PRE_IMPORT].iter().any(|prefix| stamp_of(name, prefix).is_some())
+        || pre_migration_key(name).is_some()
 }
 
 // A run killed mid-copy leaves one, nearly as large as the database.
@@ -564,6 +578,25 @@ mod tests {
             ]
         );
         assert_eq!(rows(&last).await, 2);
+    }
+
+    #[tokio::test]
+    async fn copies_before_an_import_keep_three_and_never_push_out_a_manual_one() {
+        let (dir, pool) = setup().await;
+        let at = |second| day(1).and_hms_opt(9, 0, second).unwrap();
+        manual_copy(&pool, &dir.0, at(0)).await.unwrap();
+        for second in 1..=4 {
+            copy_before_import(&pool, &dir.0, at(second)).await.unwrap();
+        }
+        assert_eq!(
+            names(&dir.0),
+            [
+                "manual-2026-12-01-090000.db",
+                "preimport-2026-12-01-090002.db",
+                "preimport-2026-12-01-090003.db",
+                "preimport-2026-12-01-090004.db",
+            ]
+        );
     }
 
     #[tokio::test]

@@ -170,7 +170,7 @@ pub(super) async fn drop_folder_made_for(tx: &mut SqliteConnection, folder_id: O
     Ok(())
 }
 
-pub(super) async fn free_title(tx: &mut SqliteConnection, session_id: &str, title: &str) -> DbResult<String> {
+pub(crate) async fn free_title(tx: &mut SqliteConnection, session_id: &str, title: &str) -> DbResult<String> {
     let taken: Vec<String> = sqlx::query_scalar("SELECT title FROM notes WHERE session_id = ?")
         .bind(session_id)
         .fetch_all(&mut *tx)
