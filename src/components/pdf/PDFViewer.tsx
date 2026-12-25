@@ -13,6 +13,7 @@ import { useLinkCount } from '@/hooks/useLinkCount';
 import { useTextSelection } from '@/hooks/useTextSelection';
 import { ZOOM_STEP, MIN_ZOOM, MAX_ZOOM, PDF_TOOLBAR_HEIGHT } from '@/constants/pdfZoom';
 import { COMMENT_COLUMN_WIDTH, COMMENT_COLUMN_MIN_CONTAINER } from '@/constants/comments';
+import { CitedPaperDock } from './CitedPaper';
 import CommentColumn from './CommentColumn';
 import CommentDock from './CommentDock';
 import { countComments, hasComment, isFigure } from '@/lib/comments';
@@ -33,6 +34,7 @@ import { usePdfKeyboardShortcuts } from '@/hooks/usePdfKeyboardShortcuts';
 import { usePdfWheelZoom } from '@/hooks/usePdfWheelZoom';
 import { usePdfReadingProgress } from '@/hooks/usePdfReadingProgress';
 import { usePdfJumpEvents } from '@/hooks/usePdfJumpEvents';
+import { useCitationPreferences } from '@/hooks/useCitationPreferences';
 import { usePaperCitations } from '@/hooks/usePaperCitations';
 import { usePdfFind, type PdfFind } from '@/hooks/usePdfFind';
 import { usePdfOutline } from '@/hooks/usePdfOutline';
@@ -41,7 +43,9 @@ import { formatFigureBlock, formatQuoteBlock } from '@/lib/quoteToNote';
 import { setVisiblePage } from '@/lib/visiblePages';
 import { navHistory } from '@/lib/navHistory';
 import { mountView, takeWaitingView, type PdfView } from '@/lib/pdfViews';
-import { placeOnPage, resolveDestination, type LinkTarget, type PageSpot } from '@/lib/pdfLinks';
+import { OVERLAYS } from '@/lib/pdfShortcuts';
+import { placeOnPage, resolveDestination, type LinkTarget, type PageSpot, type PdfLink } from '@/lib/pdfLinks';
+import type { PageCitation } from '@/lib/citations/citedAt';
 import type { VisiblePart } from '@/lib/pdfOutline';
 import { PaneContext } from '@/contexts/PaneContext';
 import { appendToNote } from '@/lib/clipboardInsert';
@@ -87,6 +91,16 @@ interface Quote {
   anchor: { x: number; y: number };
   // set when moving an added quote: it stays in that note until another one is picked
   from?: { noteId: string; title: string; box: DOMRect; takeBack: () => Promise<void> };
+}
+
+/** A citation whose paper is shown beside the page. */
+interface ClickedCitation {
+  page: number;
+  cited: PageCitation[];
+  link: PdfLink;
+  marks: PdfLink['rect'][];
+  /** Its place at scale 1. */
+  rect: Rect;
 }
 
 interface PDFViewerProps {
@@ -151,6 +165,9 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   const overlayExitRef = useExitFade<HTMLDivElement>();
   const [isTextLayerReady, setIsTextLayerReady] = useState(false);
   const [drawnText, setDrawnText] = useState<DrawnText | null>(null);
+  const { showAt, isUnderlined } = useCitationPreferences();
+  const [clickedCitation, setClickedCitation] = useState<ClickedCitation | null>(null);
+  const citedBeside = showAt === 'side' ? clickedCitation : null;
   const [commentsOpen, setCommentsOpen] = useState(() => {
     try {
       return window.localStorage.getItem(COMMENTS_OPEN_KEY) !== 'false';
@@ -283,7 +300,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   const measured = containerWidth > 0;
   const columnRoom = containerWidth + 1 >= canvasDimensions.width + 64 + COMMENT_COLUMN_WIDTH;
   const columnCapable = containerWidth >= COMMENT_COLUMN_MIN_CONTAINER && (zoomMode !== 'manual' || columnRoom);
-  const wantsColumn = commentsOpen && hasPageComments && measured && columnCapable;
+  const commentsWantColumn = commentsOpen && hasPageComments;
+  const wantsColumn = (commentsWantColumn || citedBeside !== null) && measured && columnCapable;
   // a fitted page is still shrinking to the column for a moment: nothing shows yet, rather than a dock that flashes
   const showColumn = wantsColumn && columnRoom;
   // the dock stays on a page without comments too, at the same height, so turning the page does not move the PDF
@@ -292,7 +310,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   // Comments opened in the dock do not jump into the column when the pane or zoom gives it room: they close.
   // Ones that a zoom or a narrower pane took out of the column go back to it.
   const lastPlacementRef = useRef<{ at: 'column' | 'dock'; wasColumn: boolean } | null>(null);
-  const placement = wantsColumn ? 'column' : showDock ? 'dock' : null;
+  const placement = wantsColumn && commentsWantColumn ? 'column' : showDock ? 'dock' : null;
   useEffect(() => {
     if (!placement) {
       lastPlacementRef.current = null;
@@ -313,7 +331,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     const base = page.getViewport({ scale: 1.0 });
     const verticalPadding = 32;
     // Wide viewers keep room for the comment column only when the page has comments to show.
-    const reserveColumn = commentsOpen && hasPageComments && container.clientWidth >= COMMENT_COLUMN_MIN_CONTAINER;
+    const reserveColumn = (commentsWantColumn || citedBeside !== null) && container.clientWidth >= COMMENT_COLUMN_MIN_CONTAINER;
     const toWidth = (container.clientWidth - 64 - (reserveColumn ? COMMENT_COLUMN_WIDTH : 0)) / base.width;
     if (zoomMode === 'fit-width') return toWidth;
     return Math.min((container.clientHeight - verticalPadding) / base.height, toWidth);
@@ -938,6 +956,30 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
 
   const getPdf = useCallback(() => pdfDocRef.current, []);
   const citations = usePaperCitations(documentId, getPdf, drawnText?.page ?? 0, drawnText !== null);
+  const openFromPage = (link: PdfLink, cited: PageCitation[]): void => {
+    if (showAt !== 'side' || cited.length === 0 || !drawnText) {
+      void openLink(link);
+      return;
+    }
+    const [x1, y1, x2, y2] = drawnText.source.getViewport({ scale: 1 }).convertToViewportRectangle([...link.rect]) as number[];
+    setClickedCitation({
+      page: drawnText.page,
+      cited,
+      link,
+      marks: cited.length === 1 ? cited[0].boxes : [link.rect],
+      rect: { x: Math.min(x1, x2), y: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1) },
+    });
+  };
+  const isCitedBeside = citedBeside !== null;
+  // a fitted page makes room for the column, and takes it back
+  useEffect(() => requestRender(), [isCitedBeside, requestRender]);
+  useEffect(() => {
+    const clear = (): void => setClickedCitation(null);
+    clear();
+    // the card would offer to open a paper that is gone
+    window.addEventListener('document-deleted', clear);
+    return () => window.removeEventListener('document-deleted', clear);
+  }, [documentId, showAt]);
   const outline = usePdfOutline(getPdf, canvasDimensions.width > 0);
   const getVisiblePart = (): VisiblePart | undefined => {
     const page = drawnPageRef.current;
@@ -1104,6 +1146,24 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     containerRef.current.scrollTop = scrollTop;
   }, [initialScrollPosition]);
 
+  // A card shows on its own when it is the active (or edited) one, even with the column closed
+  const activeCardVisible = highlights.some(
+    (h) => h.id === editingId || (h.id === activeId && hasComment(h))
+  );
+
+  // Esc closes the cited paper once nothing in front of it takes the key
+  const citedTakesEsc = isCitedBeside && isFocused && !activeCardVisible && !find.isOpen && !isPickingArea && !pickedArea;
+  useEffect(() => {
+    if (!citedTakesEsc) return;
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape' || e.defaultPrevented || window.document.querySelector(OVERLAYS)) return;
+      e.preventDefault();
+      setClickedCitation(null);
+    };
+    window.document.addEventListener('keydown', onKey);
+    return () => window.document.removeEventListener('keydown', onKey);
+  }, [citedTakesEsc]);
+
   if (loading) {
     return (
       <div className="relative h-full">
@@ -1120,11 +1180,9 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     );
   }
 
-  // A card shows on its own when it is the active (or edited) one, even with the column closed
-  const activeCardVisible = highlights.some(
-    (h) => h.id === editingId || (h.id === activeId && hasComment(h))
-  );
-  const commentsVisible = showColumn || showDock || activeCardVisible;
+  // the comment being read or written comes first, then the cited paper
+  const showCitedDock = citedBeside !== null && measured && !columnCapable && !activeCardVisible;
+  const commentsVisible = (showColumn && commentsWantColumn) || (showDock && !showCitedDock) || activeCardVisible;
 
   // A row of the dock was picked. The page zooms to the highlight, and the same comment picked again lets it go.
   const focusHighlight = (id: string) => {
@@ -1152,13 +1210,23 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       persistCommentsOpen(false);
       activateFromCard(null);
     } else {
+      if (showCitedDock) setClickedCitation(null);
       persistCommentsOpen(true);
     }
   };
 
+  const citedCard = citedBeside && {
+    cited: citedBeside.cited,
+    rect: citedBeside.page === currentPage ? citedBeside.rect : null,
+    onShowReference: () => void openLink(citedBeside.link),
+    onClose: () => setClickedCitation(null),
+  };
+
   const commentColumn = (mode: 'column' | 'overlay') => (
     <CommentColumn
-      highlights={highlights}
+      // a column open only for a cited paper does not bring the closed comments back
+      highlights={mode === 'overlay' || commentsWantColumn ? highlights : highlights.filter((h) => h.id === activeId || h.id === editingId)}
+      beside={mode === 'column' ? citedCard : null}
       currentScale={currentScale}
       mode={mode}
       pageWidth={canvasDimensions.width}
@@ -1227,7 +1295,10 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
                     width={canvasDimensions.width}
                     height={canvasDimensions.height}
                     citations={citations}
-                    onOpen={(link) => void openLink(link)}
+                    isUnderlined={isUnderlined}
+                    hasHoverCard={showAt === 'citation'}
+                    marked={citedBeside?.page === drawnText.page ? citedBeside.marks : []}
+                    onOpen={openFromPage}
                   />
                 )}
                 {linkTarget?.mark && linkTarget.page === currentPage && (
@@ -1364,7 +1435,10 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
         {/* until the first page is drawn */}
         {canvasDimensions.width === 0 && <PageSkeleton />}
 
-        {showDock && (
+        {showCitedDock && citedCard && (
+          <CitedPaperDock cited={citedCard.cited} onShowReference={citedCard.onShowReference} onClose={citedCard.onClose} />
+        )}
+        {showDock && !showCitedDock && (
           <CommentDock
             highlights={highlights}
             activeId={activeId}

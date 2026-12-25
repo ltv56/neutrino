@@ -1,13 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { Moon, SlidersHorizontal, Sun, BookOpen, Keyboard, RotateCcw, X, Database } from 'lucide-react';
 import { useToolbarPreference } from '@/hooks';
+import { useCitationPreferences } from '@/hooks/useCitationPreferences';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 import { Dialog } from '@/components/ui/Dialog';
 import { figuresGoToNote, setFiguresGoToNote } from '@/lib/figureCapture';
+import { setCitationPreferences } from '@/lib/citations/preferences';
 import { withThemeTransition } from '@/lib/themeTransition';
 import { windowService, type GlobalShortcutsConfig } from '@/services';
 import { BackupSettings } from './BackupSettings';
 import { CaptureSettings } from './CaptureSettings';
+import { SettingChoiceRow } from './SettingChoiceRow';
 import { SettingToggleRow } from './SettingToggleRow';
 import { TrashSettings } from './TrashSettings';
 
@@ -65,6 +68,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
     }
   });
   const [figuresToNote, setFiguresToNote] = useState(figuresGoToNote);
+  const citations = useCitationPreferences();
   const { showToolbar, toggleToolbar } = useToolbarPreference();
   const [shortcuts, setShortcuts] = useState<GlobalShortcutsConfig>(DEFAULT_SHORTCUTS);
   const [recordingKey, setRecordingKey] = useState<keyof GlobalShortcutsConfig | null>(null);
@@ -220,40 +224,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
 
           <div className="flex-1 overflow-y-auto px-4 py-1 divide-y" style={{ borderColor: 'var(--border-light)' }}>
             {category === 'appearance' ? (
-              <div className="py-3 flex items-center justify-between gap-4">
-                <div>
-                  <div className="text-[13px] font-medium" style={{ color: 'var(--fg-primary)' }}>
-                    Theme
-                  </div>
-                  <div className="text-xs mt-0.5" style={{ color: 'var(--fg-tertiary)' }}>
-                    Switch between dark and light surfaces.
-                  </div>
-                </div>
-                <div
-                  className="inline-flex rounded-md p-0.5 shrink-0"
-                  style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)' }}
-                >
-                  {(['dark', 'light'] as const).map((option) => {
-                    const active = theme === option;
-                    const Icon = option === 'dark' ? Moon : Sun;
-                    return (
-                      <button
-                        key={option}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => applyTheme(option)}
-                        className={`h-6 px-2.5 rounded text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${active ? 'bg-[var(--bg-active)]' : 'hover:bg-[var(--bg-tertiary)]'} ${FOCUS_RING_CLASS}`}
-                        style={{
-                          color: active ? 'var(--fg-primary)' : 'var(--fg-secondary)',
-                        }}
-                      >
-                        <Icon size={12} strokeWidth={1.75} />
-                        <span className="capitalize">{option}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              <SettingChoiceRow
+                title="Theme"
+                description="Switch between dark and light surfaces."
+                options={[
+                  { value: 'dark', label: 'Dark', icon: Moon },
+                  { value: 'light', label: 'Light', icon: Sun },
+                ]}
+                value={theme}
+                onChange={applyTheme}
+              />
             ) : category === 'workspace' ? (
               <>
                 <SettingToggleRow
@@ -270,6 +250,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                     setFiguresGoToNote(!figuresToNote);
                     setFiguresToNote(!figuresToNote);
                   }}
+                />
+                <SettingChoiceRow
+                  title="Show cited papers"
+                  description="On hover, or on a click and it stays open."
+                  options={[
+                    { value: 'citation', label: 'At the citation' },
+                    { value: 'side', label: 'Beside the page' },
+                  ]}
+                  value={citations.showAt}
+                  onChange={(showAt) => setCitationPreferences({ showAt })}
+                />
+                <SettingToggleRow
+                  title="Underline papers you have"
+                  description="Mark citations of papers that are in your library."
+                  checked={citations.isUnderlined}
+                  onToggle={() => setCitationPreferences({ isUnderlined: !citations.isUnderlined })}
                 />
                 <SettingToggleRow
                   title="Show note formatting toolbar"

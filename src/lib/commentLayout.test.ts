@@ -1,7 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { floatCardPlacement, layoutCards, packCards } from './commentLayout';
+import { floatCardPlacement, layoutCards, layoutWithLead, packCards } from './commentLayout';
 
 const c = (id: string, anchorY: number, height = 40) => ({ id, anchorY, height });
+
+describe('layoutWithLead', () => {
+  const lead = (anchorY: number, height = 100) => ({ id: 'lead', anchorY, height });
+
+  it('sits level with its place when the column is empty, kept inside the page', () => {
+    expect(layoutWithLead(lead(200), [], 8, 600)).toEqual([{ id: 'lead', top: 200 }]);
+    expect(layoutWithLead(lead(580), [], 8, 600)).toEqual([{ id: 'lead', top: 500 }]);
+    expect(layoutWithLead(lead(300, 900), [], 8, 600)).toEqual([{ id: 'lead', top: 0 }]);
+  });
+
+  it('comes first above other cards, so it is never pushed out of view', () => {
+    expect(layoutWithLead(lead(500), [c('b', 90), c('a', 10)], 8, 600)).toEqual([
+      { id: 'lead', top: 0 },
+      { id: 'a', top: 108 },
+      { id: 'b', top: 156 },
+    ]);
+  });
+});
 
 describe('layoutCards', () => {
   it('returns empty for no cards', () => {
