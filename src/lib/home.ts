@@ -21,8 +21,13 @@ export function recentPapers<T extends Readable>(documents: T[]): { current: T |
   return { current, others: [...rest, ...unopened].slice(0, RECENT_LIMIT) };
 }
 
-export function recentNotes<T extends Stamped>(notes: T[]): T[] {
-  return [...notes].sort(newestFirst).slice(0, RECENT_LIMIT);
+/** Notes that wait in the Inbox are left out: Home shows them in a card of their own. */
+export function recentNotes<T extends Stamped & { id: string }>(
+  notes: T[],
+  waiting: { id: string; copies: string[] }[] = []
+): T[] {
+  const hidden = new Set(waiting.flatMap(({ id, copies }) => [id, ...copies]));
+  return notes.filter(({ id }) => !hidden.has(id)).sort(newestFirst).slice(0, RECENT_LIMIT);
 }
 
 // the backend sends metadata as a JSON string
