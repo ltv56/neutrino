@@ -427,6 +427,8 @@ pub fn run() {
             commands::find_document_by_identifier,
             commands::list_papers,
             commands::set_paper_title,
+            commands::save_paper_references,
+            commands::find_citing_papers,
             commands::get_http_server_port,
             commands::save_document_pages,
             commands::get_document_page,

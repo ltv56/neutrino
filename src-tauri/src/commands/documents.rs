@@ -69,6 +69,26 @@ pub async fn set_paper_title(
 }
 
 #[tauri::command]
+pub async fn save_paper_references(
+    database: tauri::State<'_, Database>,
+    document_id: String,
+    references: Vec<crate::database::repositories::PaperReference>,
+) -> Result<(), String> {
+    let id = uuid::Uuid::parse_str(&document_id).map_err(|e| e.to_string())?;
+    database.paper_references().replace(id, references).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn find_citing_papers(
+    database: tauri::State<'_, Database>,
+    document_id: String,
+    keys: Vec<String>,
+) -> Result<Vec<crate::database::repositories::CitingPaper>, String> {
+    let id = uuid::Uuid::parse_str(&document_id).map_err(|e| e.to_string())?;
+    database.paper_references().citing(id, &keys).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn find_document_by_identifier(
     database: tauri::State<'_, Database>,
     doi: Option<String>,

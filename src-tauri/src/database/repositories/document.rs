@@ -17,6 +17,8 @@ pub struct Paper {
     pub page1: String,
     /// 0 until the text of the PDF was read.
     pub page_count: u32,
+    /// None until the references were read.
+    pub reference_count: Option<u32>,
 }
 
 /// The palette filters that pick documents: `path:`, `type:` and `in:`, each with a negated form.
@@ -284,7 +286,7 @@ impl DocumentRepository {
 
     pub async fn papers(&self) -> DbResult<Vec<Paper>> {
         let papers = sqlx::query_as(
-            "SELECT d.id, d.paper_title, d.doi, d.arxiv_id, COALESCE(p.text, '') AS page1,
+            "SELECT d.id, d.paper_title, d.doi, d.arxiv_id, d.reference_count, COALESCE(p.text, '') AS page1,
                     (SELECT COUNT(*) FROM document_pages c WHERE c.document_id = d.id) AS page_count
              FROM live_documents d
              LEFT JOIN document_pages p ON p.document_id = d.id AND p.page_number = 1

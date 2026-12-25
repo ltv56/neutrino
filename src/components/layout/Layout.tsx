@@ -23,7 +23,7 @@ import {
   type DropImportOutcome,
 } from '@/lib/dropImport';
 import WorkspacePage from '@/pages/WorkspacePage';
-import { readMissingPaperTitles } from '@/services/pdfIndexing';
+import { readMissingPaperFacts } from '@/services/pdfIndexing';
 import { trashService } from '@/services/trash';
 
 // Module-level unlisten function to prevent duplicate listener registration
@@ -50,7 +50,7 @@ const Layout: React.FC = () => {
 
   useEffect(() => {
     // After the start, when the app has nothing else to do
-    const idle = window.requestIdleCallback(() => void readMissingPaperTitles());
+    const idle = window.requestIdleCallback(() => void readMissingPaperFacts());
     return () => window.cancelIdleCallback(idle);
   }, []);
 

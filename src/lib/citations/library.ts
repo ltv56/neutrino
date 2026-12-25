@@ -14,6 +14,8 @@ export interface PaperFacts {
   page1: string;
   /** 0 until the text of the PDF was read. */
   page_count: number;
+  /** Null until the references were read. */
+  reference_count: number | null;
 }
 
 export interface LibraryPaper {
@@ -35,7 +37,7 @@ const PHYS_REV = [/PhysRev(?:Lett|[A-EX])\.(\d+)\.(\d+)/i, /Phys\.?\s*Rev\.?\s*(
 const doisIn = (text: string): string[] =>
   (text.match(DOI) ?? []).map((doi) => doi.toLowerCase().replace(/[.,;:)\]]+$/, ''));
 
-export function toLibraryPaper({ id, paper_title, doi, arxiv_id, page1 }: Omit<PaperFacts, 'page_count'>): LibraryPaper {
+export function toLibraryPaper({ id, paper_title, doi, arxiv_id, page1 }: Omit<PaperFacts, 'page_count' | 'reference_count'>): LibraryPaper {
   const place = PHYS_REV.map((pattern) => pattern.exec(page1)).find((match) => match !== null);
   // An id found on page two only may be that of a paper it cites
   const shown = page1.toLowerCase();

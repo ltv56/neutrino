@@ -5,7 +5,7 @@ import type { PaperFacts } from './library';
 import type { Box } from './types';
 
 const reference = (text: string): Reference => ({ text, authors: [], page: 9, x: 0, top: 0 });
-const paper = (id: string): PaperFacts => ({ id, paper_title: id, doi: null, arxiv_id: null, page1: '', page_count: 10 });
+const paper = (id: string): PaperFacts => ({ id, paper_title: id, doi: null, arxiv_id: null, page1: '', page_count: 10, reference_count: null });
 const box = (x: number): Box => [x, 0, x + 5, 5];
 const at = (page: number, ref: number, x = 0): PaperCitation => ({ page, reference: ref, boxes: [box(x)], isLinked: true });
 

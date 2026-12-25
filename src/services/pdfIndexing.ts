@@ -2,11 +2,15 @@ import * as pdfjsLib from 'pdfjs-dist';
 import { toTextItems } from '@/lib/citations/fromPdf';
 import { paperTitle } from '@/lib/citations/library';
 import { linesOf } from '@/lib/citations/lines';
+import { referenceKeys } from '@/lib/citations/sameWork';
 import { extractPagesFromPdf, type PdfDocumentLike } from '@/lib/pdfTextExtraction';
 import { log } from '@/lib/logger';
+import { loadCitations, type CitingPdf } from './citations';
 import { documentPageService } from './documentPages';
 import { paperService } from './papers';
 import { pdfService } from './pdf';
+
+export type IndexedPdf = PdfDocumentLike & CitingPdf;
 
 const inFlight = new Map<string, Promise<boolean>>();
 
@@ -19,7 +23,7 @@ function ensurePdfWorker(): void {
   }
 }
 
-async function withPdf(documentId: string, run: (pdf: PdfDocumentLike) => Promise<void>): Promise<void> {
+async function withPdf(documentId: string, run: (pdf: IndexedPdf) => Promise<void>): Promise<void> {
   ensurePdfWorker();
   const serverPort = await pdfService.getServerPort();
   const pdf = await pdfjsLib.getDocument({
@@ -51,17 +55,28 @@ async function savePaperTitle(documentId: string, pdf: PdfDocumentLike): Promise
   }
 }
 
+async function saveReferences(documentId: string, pdf: CitingPdf): Promise<void> {
+  try {
+    const { references } = await loadCitations(documentId, pdf);
+    await paperService.saveReferences(documentId, references.map(({ text }) => ({ text, keys: referenceKeys(text) })));
+    window.dispatchEvent(new CustomEvent('references-updated'));
+  } catch (error) {
+    log.warn('[pdfIndexing] Failed to read the references of a paper:', documentId, error);
+  }
+}
+
 async function runIndexing(
   documentId: string,
-  existingPdf?: PdfDocumentLike
+  existingPdf?: IndexedPdf
 ): Promise<boolean> {
   try {
     const firstPage = await documentPageService.getPage(documentId, 1);
     if (firstPage !== null) return false;
 
-    const index = async (pdf: PdfDocumentLike): Promise<void> => {
+    const index = async (pdf: IndexedPdf): Promise<void> => {
       await documentPageService.savePages(documentId, await extractPagesFromPdf(pdf));
       await savePaperTitle(documentId, pdf);
+      await saveReferences(documentId, pdf);
     };
     await (existingPdf ? index(existingPdf) : withPdf(documentId, index));
     return true;
@@ -71,16 +86,19 @@ async function runIndexing(
   }
 }
 
-/** For papers added before their titles were read. One at a time, to stay out of the way. */
-export async function readMissingPaperTitles(): Promise<void> {
+/** For papers added before the app read their titles and references. One at a time, to stay out of the way. */
+export async function readMissingPaperFacts(): Promise<void> {
   const papers = await paperService.list().catch((error: unknown) => {
     log.warn('[pdfIndexing] Failed to list papers:', error);
     return [];
   });
-  for (const { id, paper_title } of papers) {
-    if (paper_title !== null) continue;
-    await withPdf(id, (pdf) => savePaperTitle(id, pdf)).catch((error: unknown) => {
-      log.warn('[pdfIndexing] Failed to open a paper for its title:', id, error);
+  for (const { id, paper_title, reference_count } of papers) {
+    if (paper_title !== null && reference_count !== null) continue;
+    await withPdf(id, async (pdf) => {
+      if (paper_title === null) await savePaperTitle(id, pdf);
+      if (reference_count === null) await saveReferences(id, pdf);
+    }).catch((error: unknown) => {
+      log.warn('[pdfIndexing] Failed to open a paper to read it:', id, error);
     });
   }
 }
@@ -88,7 +106,7 @@ export async function readMissingPaperTitles(): Promise<void> {
 // Extract and store all page text for a PDF once; safe to call on import and open.
 export function indexDocumentPages(
   documentId: string,
-  existingPdf?: PdfDocumentLike
+  existingPdf?: IndexedPdf
 ): Promise<boolean> {
   const existing = inFlight.get(documentId);
   if (existing) return existing;

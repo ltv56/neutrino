@@ -1,11 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { PdfDocumentLike } from '@/lib/pdfTextExtraction';
+import type { IndexedPdf } from './pdfIndexing';
 
-const { getPageMock, savePagesMock, listMock, setTitleMock, openMock } = vi.hoisted(() => ({
+const { getPageMock, savePagesMock, listMock, setTitleMock, saveReferencesMock, loadCitationsMock, openMock } = vi.hoisted(() => ({
   getPageMock: vi.fn(),
   savePagesMock: vi.fn(),
   listMock: vi.fn(),
   setTitleMock: vi.fn(),
+  saveReferencesMock: vi.fn(),
+  loadCitationsMock: vi.fn(),
   openMock: vi.fn(),
 }));
 
@@ -17,8 +19,10 @@ vi.mock('./documentPages', () => ({
 }));
 
 vi.mock('./papers', () => ({
-  paperService: { list: listMock, setTitle: setTitleMock },
+  paperService: { list: listMock, setTitle: setTitleMock, saveReferences: saveReferencesMock },
 }));
+
+vi.mock('./citations', () => ({ loadCitations: loadCitationsMock }));
 
 vi.mock('pdfjs-dist', () => ({
   GlobalWorkerOptions: { workerSrc: 'set' },
@@ -31,11 +35,16 @@ vi.mock('./pdf', () => ({
   },
 }));
 
-import { indexDocumentPages, readMissingPaperTitles } from './pdfIndexing';
+import { indexDocumentPages, readMissingPaperFacts } from './pdfIndexing';
+
+const outline = { getDestination: async () => null, getPageIndex: async () => 0 };
+const noLinks = { getAnnotations: async () => [] };
 
 const titled = (title: string) => ({
+  ...outline,
   numPages: 1,
   getPage: vi.fn(async () => ({
+    ...noLinks,
     getTextContent: async () => ({
       items: [
         { str: title, transform: [18, 0, 0, 18, 50, 700], width: 200, height: 18, hasEOL: true },
@@ -54,7 +63,8 @@ describe('indexDocumentPages', () => {
 
   it('skips extraction when page 1 is already indexed', async () => {
     getPageMock.mockResolvedValue({ page_number: 1, text: 'cached', items_json: null });
-    const pdf: PdfDocumentLike = {
+    const pdf: IndexedPdf = {
+      ...outline,
       numPages: 2,
       getPage: vi.fn(),
     };
@@ -69,9 +79,11 @@ describe('indexDocumentPages', () => {
     getPageMock.mockResolvedValue(null);
     savePagesMock.mockResolvedValue(undefined);
 
-    const pdf: PdfDocumentLike = {
+    const pdf: IndexedPdf = {
+      ...outline,
       numPages: 2,
       getPage: vi.fn(async (n: number) => ({
+        ...noLinks,
         getTextContent: async () => ({ items: [{ str: `Page ${n}` }] }),
       })),
     };
@@ -98,6 +110,21 @@ describe('indexDocumentPages', () => {
     expect(setTitleMock).toHaveBeenCalledWith('doc-4', 'Attention Is All You Need');
   });
 
+  it('stores the references with what they are known by, and tells the open papers', async () => {
+    getPageMock.mockResolvedValue(null);
+    savePagesMock.mockResolvedValue(undefined);
+    loadCitationsMock.mockResolvedValue({ references: [{ text: '[1] Lee A. 2016. A title of some length. Nature 5:10.' }], citations: [] });
+    const heard = vi.fn();
+    vi.stubGlobal('window', new EventTarget());
+    window.addEventListener('references-updated', heard);
+    await indexDocumentPages('doc-5', titled('Attention Is All You Need'));
+    vi.unstubAllGlobals();
+    expect(saveReferencesMock).toHaveBeenCalledWith('doc-5', [
+      { text: '[1] Lee A. 2016. A title of some length. Nature 5:10.', keys: ['title:lee:atitleofsomelength', 'place:lee:2016:5:10'] },
+    ]);
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
   it('returns false without throwing when extraction fails', async () => {
     getPageMock.mockRejectedValue(new Error('db unavailable'));
     const indexed = await indexDocumentPages('doc-3');
@@ -105,30 +132,40 @@ describe('indexDocumentPages', () => {
   });
 });
 
-describe('readMissingPaperTitles', () => {
+describe('readMissingPaperFacts', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setTitleMock.mockResolvedValue(undefined);
+    loadCitationsMock.mockResolvedValue({ references: [], citations: [] });
   });
 
   it('reads only papers never read, and one bad file does not stop the rest', async () => {
     listMock.mockResolvedValue([
-      { id: 'known', paper_title: 'Known' },
-      { id: 'no-title', paper_title: '' },
-      { id: 'broken', paper_title: null },
-      { id: 'old', paper_title: null },
+      { id: 'known', paper_title: 'Known', reference_count: 12 },
+      { id: 'no-title', paper_title: '', reference_count: 0 },
+      { id: 'broken', paper_title: null, reference_count: null },
+      { id: 'old', paper_title: null, reference_count: null },
     ]);
     const pdf = titled('Deep Contextualized Word Representations');
     openMock.mockReturnValueOnce({ promise: Promise.reject(new Error('bad file')) }).mockReturnValueOnce({ promise: Promise.resolve(pdf) });
 
-    await readMissingPaperTitles();
+    await readMissingPaperFacts();
     expect(openMock).toHaveBeenCalledTimes(2);
     expect(setTitleMock.mock.calls).toEqual([['old', 'Deep Contextualized Word Representations']]);
+    expect(saveReferencesMock.mock.calls).toEqual([['old', []]]);
     expect(pdf.destroy).toHaveBeenCalled();
+  });
+
+  it('reads only what is missing of a paper', async () => {
+    listMock.mockResolvedValue([{ id: 'titled', paper_title: 'Known', reference_count: null }]);
+    openMock.mockReturnValueOnce({ promise: Promise.resolve(titled('Another')) });
+    await readMissingPaperFacts();
+    expect(setTitleMock).not.toHaveBeenCalled();
+    expect(saveReferencesMock).toHaveBeenCalledWith('titled', []);
   });
 
   it('does not throw when the list cannot be read', async () => {
     listMock.mockRejectedValue(new Error('db unavailable'));
-    await expect(readMissingPaperTitles()).resolves.toBeUndefined();
+    await expect(readMissingPaperFacts()).resolves.toBeUndefined();
   });
 });
