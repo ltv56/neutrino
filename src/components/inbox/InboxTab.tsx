@@ -1,36 +1,49 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Trash } from 'lucide-react';
 import MoveToSessionMenu from '@/components/notes/MoveToSessionMenu';
 import type { ToastType } from '@/components/ui/Toast';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 import { useToast } from '@/contexts/ToastContext';
 import { formatAgo } from '@/lib/home';
-import { inboxKey, selectedIndex, type InboxAction, type Selected } from '@/lib/inbox';
+import {
+  inboxKey,
+  inboxRows,
+  notesOf,
+  selectedIndex,
+  sessionIdOf,
+  sessionOf,
+  sortAll,
+  STACK_STEP,
+  type InboxAction,
+  type InboxRow,
+  type InboxView,
+  type Selected,
+} from '@/lib/inbox';
+import { inboxView, setInboxView } from '@/lib/inboxView';
 import { isEditableEventTarget, OVERLAYS } from '@/lib/pdfShortcuts';
-import { stripMarkdown } from '@/lib/stripMarkdown';
 import { inboxService, type InboxItem } from '@/services/inbox';
 import { moveNote } from '@/services/noteMove';
 import { noteService } from '@/services/notes';
 import { trashService } from '@/services/trash';
+import InboxListRow from './InboxListRow';
 import { useInboxItems } from './useInboxItems';
 
-const BUTTON_CLASS = `h-6 px-2 shrink-0 rounded-md text-xs border border-[var(--border)] bg-[var(--bg-secondary)] text-[var(--fg-secondary)] hover:text-[var(--fg-primary)] hover:bg-[var(--bg-popup-hover)] transition-colors ${FOCUS_RING_CLASS}`;
 const TOAST_MS = 8000;
 
 interface Sorted {
   message: string;
   type?: ToastType;
-  undo: () => Promise<void>;
 }
+
+const words = (...parts: (string | null)[]): string => parts.filter(Boolean).join(' ');
+
+const VIEWS: { view: InboxView; label: string; hint: string }[] = [
+  { view: 'stacks', label: 'Stacks', hint: 'One row for each source' },
+  { view: 'list', label: 'List', hint: 'Every note, by source' },
+];
 
 // The tab is unmounted while another one is shown; opening a note must not lose the place in the list.
 let remembered: Selected = { id: '', index: 0 };
-
-const shownText = ({ note_type, text, title }: InboxItem): string =>
-  (note_type === 'capture' ? text : stripMarkdown(text)) || title;
-
-const sourceOf = ({ note_type, source }: InboxItem): string | null =>
-  source ?? (note_type === 'quick-capture' ? 'Quick note' : null);
+let rememberedShown: ReadonlyMap<string, number> = new Map();
 
 interface InboxTabProps {
   isFocused: boolean;
@@ -39,8 +52,10 @@ interface InboxTabProps {
 const InboxTab: React.FC<InboxTabProps> = ({ isFocused }) => {
   const { items, error } = useInboxItems();
   const toast = useToast();
+  const [view, setView] = useState(inboxView);
+  const [shown, setShown] = useState(rememberedShown);
   const [selected, setSelected] = useState(remembered);
-  const [menu, setMenu] = useState<{ item: InboxItem; anchor: HTMLElement } | null>(null);
+  const [menu, setMenu] = useState<{ row: InboxRow; anchor: HTMLElement } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const rowRef = useRef<HTMLButtonElement>(null);
   const moveRef = useRef<HTMLButtonElement>(null);
@@ -48,17 +63,22 @@ const InboxTab: React.FC<InboxTabProps> = ({ isFocused }) => {
   const undos = useRef<(() => Promise<void>)[]>([]);
   const dismissToast = useRef<() => void>(() => {});
 
-  const list = items ?? [];
-  const at = selectedIndex(list.map(({ id }) => id), selected);
-  const current: InboxItem | undefined = list[at];
+  const rows = inboxRows(items ?? [], shown, view);
+  const at = selectedIndex(rows.map(({ id }) => id), selected);
+  const current: InboxRow | undefined = rows[at];
 
   const select = (id: string, index: number): void => {
     remembered = { id, index };
     setSelected(remembered);
   };
 
-  // by id: a menu can hold an item of an older list
-  const indexOf = (item: InboxItem): number => selectedIndex(list.map(({ id }) => id), { id: item.id, index: at });
+  // by id: a menu can hold a row of an older list
+  const indexOf = (row: InboxRow): number => selectedIndex(rows.map(({ id }) => id), { id: row.id, index: at });
+
+  const show = (stackId: string, count: number): void => {
+    rememberedShown = new Map(shown).set(stackId, count);
+    setShown(rememberedShown);
+  };
 
   const fail = (what: string, err: unknown): void => {
     console.error(`${what}:`, err);
@@ -78,17 +98,26 @@ const InboxTab: React.FC<InboxTabProps> = ({ isFocused }) => {
     }
   };
 
-  const sort = (item: InboxItem, failed: string, action: () => Promise<Sorted>): Promise<void> => {
-    const index = indexOf(item);
-    select(item.id, index);
+  /** `sortOne` sorts one note and gives back its undo. */
+  const sort = (
+    row: InboxRow,
+    failed: string,
+    describe: (what: string) => Sorted,
+    sortOne: (item: InboxItem) => Promise<() => Promise<void>>
+  ): Promise<void> => {
+    const index = indexOf(row);
+    const notes = notesOf(row);
+    select(row.id, index);
     return run(failed, async () => {
-      const { message, type = 'success', undo } = await action();
+      const { count, undo } = await sortAll(notes, sortOne);
+      const all = notes.length === 1 ? '' : `${notes.length} notes`;
+      const { message, type = 'success' } = describe(count < notes.length ? `${count} of ${all}` : all);
       const takeBack = async (): Promise<void> => {
         if (!undos.current.includes(takeBack)) return;
         undos.current = undos.current.filter((other) => other !== takeBack);
         dismiss();
         await undo();
-        select(item.id, index);
+        select(row.id, index);
       };
       undos.current.push(takeBack);
       // one toast is enough for a whole row of key presses
@@ -101,36 +130,58 @@ const InboxTab: React.FC<InboxTabProps> = ({ isFocused }) => {
     });
   };
 
-  const keep = (item: InboxItem): Promise<void> =>
-    sort(item, 'Could not keep the note', async () => {
-      await inboxService.keep(item.id);
-      return {
-        message: item.session_title ? `Kept in ${item.session_title}` : 'Kept',
-        undo: () => inboxService.putBack(item.id),
-      };
-    });
+  const keepOne = async ({ id }: InboxItem): Promise<() => Promise<void>> => {
+    await inboxService.keep(id);
+    return () => inboxService.putBack(id);
+  };
 
-  const move = (item: InboxItem, sessionId: string): Promise<void> =>
-    sort(item, 'Could not move the note', async () => {
+  const keep = (row: InboxRow): Promise<void> => {
+    const session = sessionOf(notesOf(row));
+    return sort(row, 'Could not keep the note', (what) => ({ message: words('Kept', what, session && `in ${session}`) }), keepOne);
+  };
+
+  const move = (row: InboxRow, sessionId: string): Promise<void> => {
+    let to = '';
+    return sort(row, 'Could not move the note', (what) => ({ message: words('Moved', what, to && `to ${to}`) }), async (item) => {
+      // a stack can have notes that are there already
+      if (item.session_id === sessionId) {
+        to ||= item.session_title ?? '';
+        return keepOne(item);
+      }
       const { session, undo } = await moveNote(item.id, sessionId);
-      return { message: `Moved to ${session}`, undo };
+      to = session;
+      return undo;
     });
+  };
 
-  const remove = (item: InboxItem): Promise<void> =>
-    sort(item, 'Could not delete the note', async () => {
-      await noteService.delete(item.id);
+  const remove = (row: InboxRow): Promise<void> =>
+    sort(row, 'Could not delete the note', (what) => ({ message: words('Moved', what, 'to Trash'), type: 'trash' }), async ({ id }) => {
+      await noteService.delete(id);
       // closes its tab
-      window.dispatchEvent(new CustomEvent('note-deleted', { detail: { noteId: item.id } }));
-      return { message: 'Moved to Trash', type: 'trash', undo: () => trashService.restore(item.id) };
+      window.dispatchEvent(new CustomEvent('note-deleted', { detail: { noteId: id } }));
+      return () => trashService.restore(id);
     });
 
-  const open = (item: InboxItem): void => {
-    select(item.id, indexOf(item));
-    window.dispatchEvent(new CustomEvent('workspace:open-note', { detail: { noteId: item.id, title: item.title } }));
+  /** Opens a note, opens or closes a stack, or shows more of it. */
+  const open = (row: InboxRow): void => {
+    const index = indexOf(row);
+    if (row.kind === 'more') {
+      const stackId = row.id.replace(/^more:/, 'stack:');
+      show(stackId, (shown.get(stackId) ?? 0) + STACK_STEP);
+      // the first of the notes that come in is where the button was
+      select('', index);
+      return;
+    }
+    select(row.id, index);
+    if (row.kind === 'stack') show(row.id, row.isOpen ? 0 : STACK_STEP);
+    else {
+      const { id: noteId, title } = row.item;
+      window.dispatchEvent(new CustomEvent('workspace:open-note', { detail: { noteId, title } }));
+    }
   };
 
   const step = (by: 1 | -1): void => {
-    const next = list[at + by];
+    const next = rows[at + by];
     if (next) select(next.id, at + by);
   };
 
@@ -144,9 +195,12 @@ const InboxTab: React.FC<InboxTabProps> = ({ isFocused }) => {
     if (action === 'next') step(1);
     else if (action === 'previous') step(-1);
     else if (action === 'open') open(current);
-    else if (action === 'keep') void keep(current);
+    // Keys sort one note at a time: a fast row of presses must not take a whole stack
+    else if (current.kind !== 'note') {
+      if (current.kind === 'more' || !current.isOpen) open(current);
+    } else if (action === 'keep') void keep(current);
     else if (action === 'delete') void remove(current);
-    else if (moveRef.current) setMenu({ item: current, anchor: moveRef.current });
+    else if (moveRef.current) setMenu({ row: current, anchor: moveRef.current });
   };
   const onActionRef = useRef(onAction);
   useLayoutEffect(() => {
@@ -197,6 +251,7 @@ const InboxTab: React.FC<InboxTabProps> = ({ isFocused }) => {
   }, [currentId, isFocused]);
 
   const now = new Date();
+  const count = items?.length ?? 0;
 
   return (
     <div ref={rootRef} tabIndex={-1} className="flex h-full flex-col overflow-hidden outline-none">
@@ -207,14 +262,33 @@ const InboxTab: React.FC<InboxTabProps> = ({ isFocused }) => {
         <h1 className="text-[15px] font-semibold" style={{ color: 'var(--fg-primary)' }}>
           Inbox
         </h1>
-        {list.length > 0 && (
-          <span className="text-xs tabular-nums" style={{ color: 'var(--fg-tertiary)' }}>
-            {list.length} to sort
-          </span>
+        {count > 0 && (
+          <>
+            <span className="text-xs tabular-nums" style={{ color: 'var(--fg-tertiary)' }}>
+              {count} to sort
+            </span>
+            <div role="group" aria-label="Show as" className="-my-1 ml-auto flex gap-0.5 self-center">
+              {VIEWS.map(({ view: other, label, hint }) => (
+                <button
+                  key={other}
+                  type="button"
+                  aria-pressed={view === other}
+                  data-tooltip={hint}
+                  onClick={() => {
+                    setInboxView(other);
+                    setView(other);
+                  }}
+                  className={`h-6 rounded-md px-2 text-xs transition-colors ${FOCUS_RING_CLASS} ${view === other ? 'bg-[var(--bg-active)] text-[var(--fg-primary)]' : 'text-[var(--fg-tertiary)] hover:text-[var(--fg-primary)]'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </>
         )}
       </div>
 
-      <div className="custom-scrollbar @container flex-1 overflow-y-auto px-2 py-1.5">
+      <div className="custom-scrollbar @container flex-1 overflow-y-auto px-2 pb-5 pt-2">
         {error && (
           <div className="px-3 py-2 text-xs" style={{ color: 'var(--danger)' }}>
             Could not load Inbox: {error}
@@ -226,87 +300,38 @@ const InboxTab: React.FC<InboxTabProps> = ({ isFocused }) => {
             <div className="mt-1">Text saved from other apps and quick notes wait here until you sort them.</div>
           </div>
         )}
-        <ul className="flex flex-col gap-px">
-          {list.map((item, index) => {
+        <ul>
+          {rows.map((row, index) => {
             const isSelected = index === at;
-            const tabIndex = isSelected ? 0 : -1;
-            const source = sourceOf(item);
+            const heading = row.kind === 'note' ? row.heading : undefined;
+            const previous = rows[index - 1];
+            const isFirstInStack = previous?.kind === 'stack' && previous.isOpen;
             return (
-              <li
-                key={item.id}
-                aria-current={isSelected || undefined}
-                className={`group relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 rounded-md px-3 py-2 transition-colors ${isSelected ? 'bg-[var(--bg-active)]' : 'hover:bg-[var(--bg-tertiary)]'}`}
-              >
-                <button
-                  ref={isSelected ? rowRef : undefined}
-                  type="button"
-                  tabIndex={tabIndex}
-                  onClick={() => open(item)}
-                  // the whole row opens the note; the actions lie above it
-                  className="min-w-0 text-left outline-none after:absolute after:inset-0"
-                >
-                  <span className="line-clamp-2 break-words text-[13px] leading-snug" style={{ color: 'var(--fg-primary)' }}>
-                    {shownText(item)}
-                  </span>
-                </button>
-                {/* in a narrow pane the actions share this line */}
-                <div
-                  className={`col-start-1 mt-1 flex min-w-0 text-xs ${isSelected ? '@max-[519px]:pr-36' : '@max-[519px]:group-hover:pr-36'}`}
-                  style={{ color: 'var(--fg-tertiary)' }}
-                >
-                  {source && (
-                    <>
-                      <span className="truncate">{source}</span>
-                      <span className="shrink-0 whitespace-pre"> · </span>
-                    </>
-                  )}
-                  {item.session_title && (
-                    <>
-                      <span className="max-w-[40%] shrink-0 truncate">in {item.session_title}</span>
-                      <span className="shrink-0 whitespace-pre"> · </span>
-                    </>
-                  )}
-                  <span className="shrink-0 tabular-nums">{formatAgo(item.saved_at, now)}</span>
-                </div>
-                <div
-                  className={`z-10 col-start-2 row-span-2 row-start-1 flex items-center gap-1.5 group-focus-within:opacity-100 group-hover:opacity-100 @max-[519px]:absolute @max-[519px]:-bottom-1 @max-[519px]:right-0 @min-[520px]:relative ${isSelected ? '' : 'opacity-0'}`}
-                >
-                  <button
-                    type="button"
-                    tabIndex={tabIndex}
-                    data-tooltip={item.session_title ? `Keep in ${item.session_title} (E)` : 'Keep (E)'}
-                    onClick={() => void keep(item)}
-                    className={BUTTON_CLASS}
-                  >
-                    Keep
-                  </button>
-                  <button
-                    ref={isSelected ? moveRef : undefined}
-                    type="button"
-                    tabIndex={tabIndex}
-                    aria-haspopup="menu"
-                    aria-expanded={menu?.item.id === item.id}
-                    data-tooltip={menu ? undefined : 'Move to another session (M)'}
-                    onClick={(e) => {
-                      select(item.id, index);
-                      setMenu(menu ? null : { item, anchor: e.currentTarget });
-                    }}
-                    className={BUTTON_CLASS}
-                  >
-                    Move…
-                  </button>
-                  <button
-                    type="button"
-                    tabIndex={tabIndex}
-                    aria-label="Delete"
-                    data-tooltip="Delete (Del)"
-                    onClick={() => void remove(item)}
-                    className={`inline-grid h-6 w-6 shrink-0 place-items-center rounded-md text-[var(--fg-tertiary)] transition-colors hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] ${FOCUS_RING_CLASS}`}
-                  >
-                    <Trash size={14} strokeWidth={1.75} />
-                  </button>
-                </div>
-              </li>
+              <React.Fragment key={row.id}>
+                {heading && (
+                  <li className={`flex items-baseline gap-2 px-3 pb-1.5 text-xs text-[var(--fg-tertiary)] ${index === 0 ? 'pt-2' : 'pt-7'}`}>
+                    <h2 className="truncate text-sm font-semibold text-[var(--fg-primary)]">{heading.source}</h2>
+                    <span className="tabular-nums">{heading.items.length}</span>
+                    <span className="ml-auto shrink-0">{formatAgo(heading.items[0].saved_at, now)}</span>
+                  </li>
+                )}
+                <InboxListRow
+                  row={row}
+                  now={now}
+                  isSelected={isSelected}
+                  hasLine={index > 0 && !heading && !isFirstInStack}
+                  isMenuOpen={menu?.row.id === row.id}
+                  rowRef={isSelected ? rowRef : undefined}
+                  moveRef={isSelected ? moveRef : undefined}
+                  onOpen={() => open(row)}
+                  onKeep={() => void keep(row)}
+                  onRemove={() => void remove(row)}
+                  onMove={(anchor) => {
+                    select(row.id, index);
+                    setMenu(menu ? null : { row, anchor });
+                  }}
+                />
+              </React.Fragment>
             );
           })}
         </ul>
@@ -315,10 +340,10 @@ const InboxTab: React.FC<InboxTabProps> = ({ isFocused }) => {
       {menu && (
         <MoveToSessionMenu
           anchor={menu.anchor}
-          sessionId={menu.item.session_id}
+          sessionId={sessionIdOf(notesOf(menu.row))}
           onPick={(sessionId) => {
             setMenu(null);
-            void move(menu.item, sessionId);
+            void move(menu.row, sessionId);
           }}
           onClose={() => setMenu(null)}
         />

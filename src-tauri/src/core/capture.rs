@@ -194,15 +194,16 @@ pub struct Preview {
     pub source: Option<String>,
 }
 
-/// The start of the first passage and where it is from. `heading` is the source of a note that collects passages.
+/// The start of the first passage, line by line, and where it is from. `heading` is the source of a note that collects passages.
 pub fn preview(content: &str, heading: Option<&str>) -> Preview {
     let quote = content.lines().skip_while(|line| !line.starts_with('>')).map_while(|line| line.strip_prefix('>'));
-    let passage = quote.collect::<Vec<_>>().join(" ");
+    let passage = quote.collect::<Vec<_>>().join("\n");
     let text = if passage.trim().is_empty() { content } else { &passage };
     // the user can have written under it since
     let last = content.lines().rfind(|line| !line.trim().is_empty());
     let source = heading.or(last.filter(|line| !line.starts_with('>') && line.contains(SEPARATOR)));
-    Preview { text: shorten(text, PREVIEW_CHARS), source: source.map(str::to_string) }
+    let lines: Vec<String> = text.lines().map(one_line).filter(|line| !line.is_empty()).collect();
+    Preview { text: cut(&lines.join("\n"), PREVIEW_CHARS), source: source.map(str::to_string) }
 }
 
 /// Puts `new` where the paragraphs `old` are, the last ones when they are there twice.
@@ -222,12 +223,19 @@ fn paragraphs(parts: &[&str]) -> String {
 
 /// One line of at most `max` characters, cut between words when it can be.
 fn shorten(text: &str, max: usize) -> String {
-    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    cut(&one_line(text), max)
+}
+
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn cut(text: &str, max: usize) -> String {
     let Some((end, _)) = text.char_indices().nth(max) else {
-        return text;
+        return text.to_string();
     };
     let head = &text[..end];
-    let cut = head.rfind(' ').filter(|at| *at > end / 2).unwrap_or(end);
+    let cut = head.rfind(char::is_whitespace).filter(|at| *at > end / 2).unwrap_or(end);
     format!("{}…", head[..cut].trim_end_matches(|c: char| !c.is_alphanumeric()))
 }
 
@@ -354,7 +362,9 @@ mod tests {
         let source = Source { app: "Chrome".into(), title: "Paper".into() };
         let from_paper = Some("Paper · Chrome".to_string());
         let saved = note_content("One `row`.\n\nTwo.", &source, "");
-        assert_eq!(shown(&saved, None), ("One `row`. Two.".into(), from_paper.clone()));
+        assert_eq!(shown(&saved, None), ("One `row`.\nTwo.".into(), from_paper.clone()));
+        // the cells of a table row are divided by tabs
+        assert_eq!(shown("> 8\tMessages\tsome\n>\n> 9\tLedger", None).0, "8 Messages some\n9 Ledger");
         let thought = note_content("One.", &source, "Why?");
         assert_eq!(shown(&thought, None), ("One.".into(), from_paper.clone()));
         let collected = with_passage(&with_passage("Paper · Chrome", "> One."), "> Two.");
