@@ -137,6 +137,17 @@ describe('readMissingPaperFacts', () => {
     vi.clearAllMocks();
     setTitleMock.mockResolvedValue(undefined);
     loadCitationsMock.mockResolvedValue({ references: [], citations: [] });
+    getPageMock.mockResolvedValue({ page_number: 1, text: 'cached', items_json: null });
+  });
+
+  it('makes a paper that came with an import searchable', async () => {
+    listMock.mockResolvedValue([{ id: 'restored', paper_title: null, reference_count: null }]);
+    getPageMock.mockResolvedValue(null);
+    openMock.mockReturnValueOnce({ promise: Promise.resolve(titled('Deep Contextualized Word Representations')) });
+    await readMissingPaperFacts();
+    expect(savePagesMock.mock.calls.map(([id]) => id)).toEqual(['restored']);
+    expect(setTitleMock.mock.calls).toEqual([['restored', 'Deep Contextualized Word Representations']]);
+    expect(openMock).toHaveBeenCalledTimes(1);
   });
 
   it('reads only papers never read, and one bad file does not stop the rest', async () => {

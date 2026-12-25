@@ -85,7 +85,7 @@ async function runIndexing(
   }
 }
 
-/** For papers added before the app read their titles and references. One at a time, to stay out of the way. */
+/** For papers from an imported export, or added before the app read titles and references. One at a time, to stay out of the way. */
 export async function readMissingPaperFacts(): Promise<void> {
   const papers = await paperService.list().catch((error: unknown) => {
     log.warn('[pdfIndexing] Failed to list papers:', error);
@@ -93,6 +93,8 @@ export async function readMissingPaperFacts(): Promise<void> {
   });
   for (const { id, paper_title, reference_count } of papers) {
     if (paper_title !== null && reference_count !== null) continue;
+    // an imported export brings PDFs whose text was never read
+    if (await indexDocumentPages(id)) continue;
     await withPdf(id, async (pdf) => {
       if (paper_title === null) await savePaperTitle(id, pdf);
       if (reference_count === null) await saveReferences(id, pdf);
