@@ -137,3 +137,11 @@ cd src-tauri && cargo test selection -- --ignored --test-threads=1   # clipboard
 - `Ctrl+H` or the arrow opens the replace row. There accents must match, and quotes and link targets are left out of the count. `Nothing to replace` means only such matches exist.
 - `Enter` in `Replace with` replaces the current match; `All` replaces the rest in one step. `Ctrl+Z` in the bar or in the note takes it back.
 - Reading mode finds but cannot replace. Switching to another note closes the bar. In a split the bar opens in the focused pane.
+
+## Capture a figure from a PDF (by hand)
+
+- The dashed-box button beside `Comments`, or `Alt`+drag, draws a box on the page. `Esc` cancels; a tiny box is ignored.
+- With a note open the picture lands in it, with `Undo` and `Change`. With none open a note picker appears by the box.
+- Clicking the picture opens its page and the area flashes. The picture is drawn from the PDF; if the file cannot be read the card says so.
+- Settings > Reader & Editor > `Add captured figures straight to the note` off: each box asks `Add to note`, `Comment` or `Keep on page`.
+- Export to Markdown writes a figure as a text line with the title and page.
