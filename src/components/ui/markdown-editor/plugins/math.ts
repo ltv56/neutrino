@@ -3,6 +3,7 @@ import { Decoration, EditorView, keymap, showTooltip, type DecorationSet, type T
 import { findMath, type NoteMath } from '@/lib/markdownMath';
 import { MathPreview, MathPreviewWidget } from '../widgets/MathPreview';
 import { MathWidget } from '../widgets/MathWidget';
+import { findField } from './findMatches';
 import { isOnEdge } from './isOnEdge';
 import { tableField } from './tables';
 
@@ -45,6 +46,11 @@ function heldOpen({ math, open }: MathState, tr: Transaction): NoteMath | null {
 }
 
 function openAt(state: EditorState, math: NoteMath[], isFocused: boolean): number {
+  // A match in a drawn formula could not be seen
+  const search = state.field(findField, false);
+  const match = search?.matches[search.active];
+  const reached = match ? math.findIndex((one) => match.from >= one.from && match.to <= one.to) : -1;
+  if (reached !== -1) return reached;
   if (!isFocused || !state.facet(EditorView.editable)) return -1;
   const { from, to } = state.selection.main;
   return math.findIndex((one) => from >= one.from && to <= one.to);

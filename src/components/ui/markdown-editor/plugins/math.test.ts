@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EditorState } from '@codemirror/state';
 import { EditorView, showTooltip } from '@codemirror/view';
+import { findField, seekMatch, setSearch } from './findMatches';
 import { hideMathPopup, mathField, setMathFocus } from './math';
 import { tableField } from './tables';
 
@@ -74,5 +75,16 @@ describe('mathField', () => {
   it('follows edits', () => {
     const state = stateAt(0).update({ changes: { from: 0, insert: '$n$ ' }, selection: { anchor: doc.length } }).state;
     expect(drawn(state)).toEqual(['$n$', '$a$', '$b$', '$$\nc\n$$']);
+  });
+
+  it('shows the formula a search has reached as text, without a popup', () => {
+    const search = (state: EditorState, query: string): EditorState =>
+      state.update({ effects: [setSearch.of({ query, isReplacing: false }), seekMatch.of(0)] }).state;
+    const base = EditorState.create({ doc: 'see $alpha$ and $b$', extensions: [mathField, findField] });
+    const found = search(base, 'alpha');
+    expect(drawn(found)).toEqual(['$b$']);
+    expect(found.facet(showTooltip).find(Boolean)).toBeUndefined();
+    expect(drawn(search(found, 'and'))).toEqual(['$alpha$', '$b$']);
+    expect(drawn(found.update({ effects: setSearch.of(null) }).state)).toEqual(['$alpha$', '$b$']);
   });
 });
