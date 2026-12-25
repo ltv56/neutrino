@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EditorState } from '@codemirror/state';
 import { findField, setSearch } from './findMatches';
-import { afterTable, isInTable, setCell, tableField } from './tables';
+import { afterTable, isInTable, setCell, showAsText, tableField } from './tables';
 
 const doc = 'Above\n\n| a | b | c |\n| - | - | - |\n| one | two | three |\n| short |\n\nBelow';
 const stateAt = (pos: number): EditorState => EditorState.create({ doc, selection: { anchor: pos }, extensions: [tableField, findField] });
@@ -39,5 +39,39 @@ describe('tableField', () => {
     expect(afterTable(state, 3)).toBe(3);
     expect(isInTable(state, doc.indexOf('two'))).toBe(true);
     expect(isInTable(state, 3)).toBe(false);
+  });
+});
+
+describe('a table shown as text', () => {
+  const typed = (state: EditorState, insert: string, userEvent = 'input.type'): EditorState => {
+    const { head } = state.selection.main;
+    return state.update({ changes: { from: head, insert }, selection: { anchor: head + insert.length }, userEvent }).state;
+  };
+  const isOpen = (state: EditorState): boolean => state.field(tableField).open !== -1;
+  const written = (): EditorState => EditorState.create({ doc: '| a | b |\n\nend', selection: { anchor: 10 }, extensions: [tableField, findField] });
+
+  it('stays text while it is typed by hand, until the cursor leaves', () => {
+    let state = written();
+    for (const letter of '|---|---|') state = typed(state, letter);
+    expect(isOpen(state)).toBe(true);
+    expect(state.sliceDoc(10, 19)).toBe('|---|---|');
+    state = state.update({ selection: { anchor: state.doc.length } }).state;
+    expect(isOpen(state)).toBe(false);
+  });
+
+  it('is drawn at once when pasted or chosen from the menu', () => {
+    for (const event of ['input.paste', 'input.complete']) {
+      const state = typed(written(), '|---|---|', event);
+      expect(isOpen(state)).toBe(false);
+      expect(placeOf(state)).not.toBeNull();
+    }
+  });
+
+  it('opens and closes when asked', () => {
+    let state = stateAt(doc.indexOf('two')).update({ effects: showAsText.of(true) }).state;
+    expect(isOpen(state)).toBe(true);
+    state = typed(state, 'x');
+    expect(isOpen(state)).toBe(true);
+    expect(isOpen(state.update({ effects: showAsText.of(false) }).state)).toBe(false);
   });
 });

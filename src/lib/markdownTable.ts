@@ -110,10 +110,23 @@ export const encodeCell = (typed: string): string =>
     .replace(/(\\*)\|/g, (whole, slashes: string) => (slashes.length % 2 === 1 ? whole : `${slashes}\\|`))
     .replace(/\r?\n/g, '<br>');
 
-export interface CellChange {
+export interface TextChange {
   from: number;
   to: number;
   insert: string;
+}
+
+/** What to replace to get from one text to another, or null when they are the same. */
+export function smallestChange(old: string, next: string): TextChange | null {
+  if (old === next) return null;
+  let same = 0;
+  while (same < old.length && old[same] === next[same]) same++;
+  let end = 0;
+  while (end < old.length - same && end < next.length - same && old[old.length - 1 - end] === next[next.length - 1 - end]) end++;
+  return { from: same, to: old.length - end, insert: next.slice(same, next.length - end) };
+}
+
+export interface CellChange extends TextChange {
   /** Where the cell's text starts afterwards. */
   start: number;
 }
@@ -142,19 +155,68 @@ export function cellChange(text: string, table: NoteTable, row: number, column: 
   const lead = column === 0 && !before.includes('|') ? '| ' : '';
   // A backslash right before the next pipe would escape it
   const tail = /(?:^|[^\\])(?:\\\\)*\\$/.test(value) && text[cell.to] === '|' ? ' ' : '';
-  const next = lead + value + tail;
-  let same = 0;
-  while (same < old.length && old[same] === next[same]) same++;
-  let end = 0;
-  while (end < old.length - same && end < next.length - same && old[old.length - 1 - end] === next[next.length - 1 - end]) end++;
-  return { from: cell.from + same, to: cell.to - end, insert: next.slice(same, next.length - end), start: cell.from + lead.length };
+  const { from, to, insert } = smallestChange(old, lead + value + tail) ?? { from: 0, to: 0, insert: '' };
+  return { from: cell.from + from, to: cell.from + to, insert, start: cell.from + lead.length };
 }
 
-/** An empty row after the last one. */
-export const addedRow = (table: NoteTable): { from: number; insert: string } => ({
-  from: table.to,
-  insert: `\n|${'  |'.repeat(table.rows[0].length)}`,
-});
+export type TableAction =
+  | 'rowAbove'
+  | 'rowBelow'
+  | 'deleteRow'
+  | 'columnLeft'
+  | 'columnRight'
+  | 'deleteColumn'
+  | 'alignLeft'
+  | 'alignCenter'
+  | 'alignRight';
+
+export interface CellPlace {
+  row: number;
+  column: number;
+}
+
+const rowOf = (cells: string[]): string => `| ${cells.join(' | ')} |`;
+
+/** A table's text after an action, and the cell to go to. Null when the table cannot take it. */
+export function editTable(source: string, action: TableAction, { row, column }: CellPlace): (CellPlace & { text: string }) | null {
+  const [table] = findTables(source);
+  const lines = source.split('\n');
+  const width = table.rows[0].length;
+  // The rule sits between the header and the first row
+  const lineOf = (index: number): number => (index === 0 ? 0 : index + 1);
+  const empty = `|${'  |'.repeat(width)}`;
+  const isHeader = row === 0;
+
+  if (action === 'rowBelow') {
+    lines.splice(lineOf(row + 1), 0, empty);
+    return { text: lines.join('\n'), row: row + 1, column };
+  }
+  if (action === 'rowAbove' || action === 'deleteRow') {
+    if (isHeader) return null;
+    if (action === 'rowAbove') lines.splice(lineOf(row), 0, empty);
+    else lines.splice(lineOf(row), 1);
+    return { text: lines.join('\n'), row: action === 'rowAbove' ? row : Math.min(row, table.rows.length - 2), column };
+  }
+
+  const rule = splitRow(lines[1], 0).map(({ from, to }) => lines[1].slice(from, to));
+  if (action === 'alignLeft' || action === 'alignCenter' || action === 'alignRight') {
+    const { from, to } = splitRow(lines[1], 0)[column];
+    const dashes = rule[column].replace(/:/g, '');
+    const next = action === 'alignLeft' ? dashes : `${action === 'alignCenter' ? ':' : ''}${dashes}:`;
+    lines[1] = lines[1].slice(0, from) + next + lines[1].slice(to);
+    return { text: lines.join('\n'), row, column };
+  }
+
+  if (action === 'deleteColumn' && width === 1) return null;
+  const at = action === 'columnRight' ? column + 1 : column;
+  const change = (cells: string[], added: string): string => {
+    if (action === 'deleteColumn') cells.splice(at, 1);
+    else cells.splice(at, 0, added);
+    return rowOf(cells);
+  };
+  const [header, ...body] = table.rows.map((cells) => change(cells.map(({ from, to }) => source.slice(from, to)), ''));
+  return { text: [header, change(rule, '---'), ...body].join('\n'), row, column: Math.min(at, width - (action === 'deleteColumn' ? 2 : 0)) };
+}
 
 export type CellMark = 'strong' | 'em' | 'strike' | 'code' | 'link';
 

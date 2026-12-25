@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { EditorState } from '@codemirror/state';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { CompletionContext } from '@codemirror/autocomplete';
+import { findTables } from '@/lib/markdownTable';
 import { SLASH_COMMANDS, slashChange, slashCompletions } from './slashCommands';
 
 const ctx = (doc: string, pos = doc.length): CompletionContext =>
@@ -47,6 +48,13 @@ describe('slashChange', () => {
 
   it('replaces the typed slash text with the markup and puts the cursor after it', () => {
     expect(slashChange(quote, 4, 8)).toEqual({ changes: { from: 4, to: 8, insert: '> ' }, selection: { anchor: 6 } });
+  });
+
+  it('puts the cursor in the first cell of a new table', () => {
+    const table = SLASH_COMMANDS.find((c) => c.label === 'Table')!;
+    const { changes, selection } = slashChange(table, 5, 9);
+    expect(findTables(changes.insert)[0].rows.map((row) => row.length)).toEqual([3, 3, 3]);
+    expect(selection.anchor).toBe(7);
   });
 
   it('leaves the cursor after [[ so note suggestions take over', () => {

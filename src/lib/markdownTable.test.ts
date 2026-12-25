@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addedRow, cellChange, cellParts, decodeCell, encodeCell, findTables, type CellPart } from './markdownTable';
+import { cellChange, cellParts, decodeCell, editTable, encodeCell, findTables, smallestChange, type CellPart, type TableAction } from './markdownTable';
 
 const cellsOf = (text: string): string[][][] =>
   findTables(text).map(({ rows }) => rows.map((row) => row.map(({ from, to }) => text.slice(from, to))));
@@ -178,12 +178,49 @@ describe('cellChange', () => {
     expect(cells(edit(bare, 1, 1, ''))).toEqual(['1', '']);
     expect(cells(edit(edit(bare, 1, 1, ''), 1, 1, 'n'))).toEqual(['1', 'n']);
   });
+});
 
-  it('adds a row with a place for every cell', () => {
-    const text = `${head}| 1 | 2 |\n\nafter`;
-    const { from, insert } = addedRow(findTables(text)[0]);
-    const next = text.slice(0, from) + insert + text.slice(from);
-    expect(cellsOf(next)[0]).toEqual([['a', 'b'], ['1', '2'], ['', '']]);
-    expect(next.endsWith('\n\nafter')).toBe(true);
+describe('editTable', () => {
+  const source = '|a|b|\n|:-|-:|\n|1|x \\| y|\n| 2 |';
+  const after = (action: TableAction, row: number, column: number, text = source): [string[][], number, number] | null => {
+    const next = editTable(text, action, { row, column });
+    return next && [cellsOf(next.text)[0], next.row, next.column];
+  };
+
+  it('puts a row above or below and leaves the other lines alone', () => {
+    expect(editTable(source, 'rowAbove', { row: 1, column: 1 })).toEqual({ text: '|a|b|\n|:-|-:|\n|  |  |\n|1|x \\| y|\n| 2 |', row: 1, column: 1 });
+    expect(editTable(source, 'rowBelow', { row: 2, column: 0 })).toEqual({ text: `${source}\n|  |  |`, row: 3, column: 0 });
+    expect(editTable(source, 'rowBelow', { row: 0, column: 0 })?.text).toBe('|a|b|\n|:-|-:|\n|  |  |\n|1|x \\| y|\n| 2 |');
+    expect(after('rowAbove', 0, 0)).toBeNull();
+  });
+
+  it('deletes a row but never the header', () => {
+    expect(after('deleteRow', 2, 1)).toEqual([[['a', 'b'], ['1', 'x \\| y']], 1, 1]);
+    expect(after('deleteRow', 0, 0)).toBeNull();
+    expect(after('deleteRow', 1, 0, '| a |\n| - |\n| 1 |')).toEqual([[['a']], 0, 0]);
+  });
+
+  it('adds and deletes a column in every row, short ones too', () => {
+    expect(after('columnLeft', 1, 1)).toEqual([[['a', '', 'b'], ['1', '', 'x \\| y'], ['2', '', '']], 1, 1]);
+    expect(after('columnRight', 0, 1)).toEqual([[['a', 'b', ''], ['1', 'x \\| y', ''], ['2', '', '']], 0, 2]);
+    expect(after('deleteColumn', 1, 1)).toEqual([[['a'], ['1'], ['2']], 1, 0]);
+    expect(after('deleteColumn', 0, 0, '| a |\n| - |')).toBeNull();
+    const aligned = editTable(source, 'columnLeft', { row: 0, column: 1 })!.text;
+    expect(findTables(aligned)[0].align).toEqual(['left', null, 'right']);
+  });
+
+  it('aligns a column by its rule alone', () => {
+    const text = editTable(source, 'alignCenter', { row: 1, column: 0 })!.text;
+    expect(text).toBe('|a|b|\n|:-:|-:|\n|1|x \\| y|\n| 2 |');
+    expect(findTables(editTable(text, 'alignLeft', { row: 1, column: 0 })!.text)[0].align).toEqual([null, 'right']);
+    expect(findTables(editTable(text, 'alignRight', { row: 1, column: 0 })!.text)[0].align).toEqual(['right', 'right']);
+  });
+});
+
+describe('smallestChange', () => {
+  it('leaves out what both share', () => {
+    expect(smallestChange('abcabc', 'abcXabc')).toEqual({ from: 3, to: 3, insert: 'X' });
+    expect(smallestChange('aaa', 'aa')).toEqual({ from: 2, to: 3, insert: '' });
+    expect(smallestChange('same', 'same')).toBeNull();
   });
 });

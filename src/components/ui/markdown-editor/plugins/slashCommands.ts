@@ -7,6 +7,8 @@ export interface SlashCommand {
   label: string;
   hint: string;
   insert: string;
+  /** Where the cursor goes in what is inserted; its end when left out. */
+  cursor?: number;
   // A note link continues into the [[ suggestions.
   opensNoteSuggestions?: boolean;
 }
@@ -16,6 +18,7 @@ export const SLASH_COMMANDS: SlashCommand[] = [
   { label: 'Bulleted list', hint: '-', insert: '- ' },
   { label: 'Quote', hint: '>', insert: '> ' },
   { label: 'Link to note', hint: '[[', insert: '[[', opensNoteSuggestions: true },
+  { label: 'Table', hint: '| |', insert: '|  |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |\n', cursor: 2 },
   { label: 'Divider', hint: '---', insert: '---\n' },
 ];
 
@@ -25,7 +28,7 @@ export const slashChange = (
   to: number
 ): { changes: { from: number; to: number; insert: string }; selection: { anchor: number } } => ({
   changes: { from, to, insert: command.insert },
-  selection: { anchor: from + command.insert.length },
+  selection: { anchor: from + (command.cursor ?? command.insert.length) },
 });
 
 const isInFencedCode = (context: CompletionContext): boolean => {

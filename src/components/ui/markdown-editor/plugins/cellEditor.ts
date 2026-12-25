@@ -1,14 +1,27 @@
+import { createElement } from 'react';
+import { createRoot } from 'react-dom/client';
 import { defaultKeymap, redo, undo } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { Annotation, Prec, Transaction, type Extension, type TransactionSpec } from '@codemirror/state';
 import { EditorView, ViewPlugin, keymap, type KeyBinding, type ViewUpdate } from '@codemirror/view';
-import { addedRow, cellChange, decodeCell, encodeCell, type NoteTable } from '@/lib/markdownTable';
+import {
+  cellChange,
+  decodeCell,
+  editTable,
+  encodeCell,
+  findTables,
+  smallestChange,
+  type CellPlace,
+  type NoteTable,
+  type TableAction,
+} from '@/lib/markdownTable';
 import { formatKeymap } from '../config/formatKeymap';
 import { highlightingExtension, markdownTheme } from '../theme/editorTheme';
-import { EDITING_CLASS, drawCell, drawnTable } from '../widgets/TableWidget';
+import { EDITING_CLASS, drawCell, drawnTable, tableButton } from '../widgets/TableWidget';
 import { livePreviewPlugin } from './livePreviewPlugin';
 import { selectionBubble } from './selectionBubble';
-import { setCell, tableField, type ActiveCell, type CellPlace } from './tables';
+import TableMenu, { type TableChoice, type TableMenuProps } from './TableMenu';
+import { setCell, showAsText, tableField, type ActiveCell } from './tables';
 import { wikiLinkClickHandler } from './wikiLinkClickHandler';
 
 // Between the note and the cell, so neither answers its own echo
@@ -36,12 +49,22 @@ function goTo(note: EditorView, table: NoteTable, { row, column }: CellPlace, at
   note.dispatch({ selection: { anchor: atEnd ? to : from }, effects: setCell.of({ row, column }) });
 }
 
-function addRow(note: EditorView, table: NoteTable, column: number): void {
-  const { from, insert } = addedRow(table);
-  // "\n| " and three letters a column
-  const anchor = from + 3 + column * 3;
-  note.dispatch({ changes: { from, insert }, selection: { anchor }, effects: setCell.of({ row: table.rows.length, column }), userEvent: 'input' });
+function change(note: EditorView, table: NoteTable, action: TableAction, place: CellPlace): void {
+  const source = note.state.sliceDoc(table.from, table.to);
+  const next = editTable(source, action, place);
+  const difference = next && smallestChange(source, next.text);
+  if (!next) return;
+  const { row, column, text } = next;
+  note.dispatch({
+    changes: difference ? { from: table.from + difference.from, to: table.from + difference.to, insert: difference.insert } : undefined,
+    selection: { anchor: table.from + findTables(text)[0].rows[row][column].to },
+    effects: setCell.of({ row, column }),
+    userEvent: 'input',
+  });
 }
+
+const addRow = (note: EditorView, table: NoteTable, column: number): void =>
+  change(note, table, 'rowBelow', { row: table.rows.length - 1, column });
 
 /** Out of the table, to the line above or below. Without one, `mayInsert` makes it. */
 function leave(note: EditorView, { from, to }: NoteTable, dir: 1 | -1, mayInsert: boolean): boolean {
@@ -116,15 +139,29 @@ function cellKeys(note: EditorView): KeyBinding[] {
   ];
 }
 
+/** Opens the menu from outside React. Returns what closes it. */
+function openTableMenu(props: TableMenuProps): () => void {
+  const root = createRoot(document.createElement('div'));
+  root.render(createElement(TableMenu, props));
+  // Not at once: a press inside the menu may be what closes it
+  return () => queueMicrotask(() => root.unmount());
+}
+
 /** Keeps a small editor in the cell the cursor is in. The note's text stays the only copy. */
 class CellHost {
   private editor: EditorView | null = null;
   private box: HTMLTableCellElement | null = null;
+  private closeMenu: (() => void) | null = null;
+  private readonly rowHandle = tableButton('cm-table-handle', 'row', 'Row options', '⋮');
+  private readonly columnHandle = tableButton('cm-table-handle', 'column', 'Column options', '⋯');
+  // Rows grow while typing, the pane is dragged wider
+  private readonly resized = new ResizeObserver(() => this.placeHandles());
   private readonly note: EditorView;
 
   constructor(note: EditorView) {
     this.note = note;
     note.contentDOM.addEventListener('mousedown', this.press);
+    note.contentDOM.addEventListener('click', this.click);
   }
 
   get current(): EditorView | null {
@@ -145,14 +182,17 @@ class CellHost {
 
   destroy(): void {
     this.note.contentDOM.removeEventListener('mousedown', this.press);
+    this.note.contentDOM.removeEventListener('click', this.click);
     this.close();
   }
 
   private readonly press = (e: MouseEvent): void => {
+    // A button must not take the cursor out of its cell
+    if (e.target instanceof Element && e.target.closest('.cm-table button')) e.preventDefault();
     const box = e.target instanceof Element ? e.target.closest<HTMLTableCellElement>('.cm-table th, .cm-table td') : null;
     if (!box || box === this.box || e.button !== 0 || e.ctrlKey || e.metaKey) return;
     if (!this.note.state.facet(EditorView.editable)) return;
-    const table = this.note.state.field(tableField).tables.find(({ from }) => drawnTable(this.note, from)?.contains(box));
+    const table = this.tableOf(box);
     if (!table) return;
     e.preventDefault();
     goTo(this.note, table, { row: (box.parentElement as HTMLTableRowElement).rowIndex, column: box.cellIndex });
@@ -160,6 +200,92 @@ class CellHost {
     if (this.editor) this.editor.contentDOM.dispatchEvent(new MouseEvent('mousedown', e));
     else this.note.focus();
   };
+
+  private tableOf(el: Element): NoteTable | undefined {
+    const drawn = el.closest('.cm-table')?.querySelector('table');
+    return this.note.state.field(tableField).tables.find(({ from }) => drawnTable(this.note, from) === drawn);
+  }
+
+  private readonly click = (e: MouseEvent): void => {
+    const button = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('.cm-table button') : null;
+    const table = button && this.tableOf(button);
+    if (!table) return;
+    const isRow = button.dataset.kind === 'row';
+    if (button.classList.contains('cm-table-handle')) this.openMenu(button, isRow ? 'row' : 'column');
+    else if (isRow) addRow(this.note, table, 0);
+    else change(this.note, table, 'columnRight', { row: 0, column: table.rows[0].length - 1 });
+  };
+
+  private openMenu(anchor: HTMLElement, kind: 'row' | 'column'): void {
+    const cell = activeCell(this.note);
+    if (this.closeMenu || !cell) return this.closeMenu?.();
+    const { table, row, column } = cell;
+    const unmount = openTableMenu({
+      anchor,
+      kind,
+      isHeader: row === 0,
+      isOnlyColumn: table.rows[0].length === 1,
+      align: table.align[column],
+      onChoose: (choice) => {
+        this.closeMenu?.();
+        this.choose(choice);
+      },
+      onClose: () => this.closeMenu?.(),
+    });
+    anchor.setAttribute('aria-expanded', 'true');
+    this.closeMenu = () => {
+      this.closeMenu = null;
+      anchor.setAttribute('aria-expanded', 'false');
+      unmount();
+      // Back to typing, unless the press that closed the menu went elsewhere
+      window.setTimeout(() => {
+        const { activeElement } = document;
+        if (activeElement === document.body || activeElement === anchor) this.editor?.focus();
+        else this.closeIfLeft();
+      });
+    };
+  }
+
+  private choose(choice: TableChoice): void {
+    const cell = activeCell(this.note);
+    if (!cell) return;
+    const { table } = cell;
+    if (choice === 'editText') {
+      this.note.dispatch({ effects: showAsText.of(true) });
+      this.note.focus();
+    } else if (choice === 'deleteTable') {
+      const to = Math.min(table.to + 1, this.note.state.doc.length);
+      this.note.dispatch({ changes: { from: table.from, to }, selection: { anchor: table.from }, userEvent: 'delete' });
+      this.note.focus();
+    } else change(this.note, table, choice, cell);
+  }
+
+  private readonly placeHandles = (): void => {
+    const drawn = this.box?.closest<HTMLElement>('.cm-table');
+    if (!this.box || !drawn) return;
+    const outer = drawn.getBoundingClientRect();
+    const view = drawn.firstElementChild?.getBoundingClientRect() ?? outer;
+    const cell = this.box.getBoundingClientRect();
+    this.rowHandle.style.top = `${cell.top - outer.top + 5}px`;
+    const middle = (Math.max(cell.left, view.left) + Math.min(cell.right, view.right)) / 2;
+    this.columnHandle.style.left = `${middle - outer.left}px`;
+    // Scrolled out of a wide table
+    this.columnHandle.hidden = cell.right < view.left + 12 || cell.left > view.right - 12;
+  };
+
+  /** Fixed while typing: the columns do not jump, and a long table is not laid out again on every key. */
+  private fixColumns(table: HTMLTableElement): void {
+    const widths = [...table.rows[0].cells].map((cell) => cell.getBoundingClientRect().width);
+    table.style.width = `${table.getBoundingClientRect().width}px`;
+    widths.forEach((width, i) => (table.rows[0].cells[i].style.width = `${width}px`));
+    table.style.tableLayout = 'fixed';
+  }
+
+  private freeColumns(table: HTMLTableElement): void {
+    table.style.width = '';
+    table.style.tableLayout = '';
+    for (const cell of table.rows[0].cells) cell.style.width = '';
+  }
 
   private text({ table, row, column }: ActiveCell): string {
     const { from, to } = table.rows[row][column];
@@ -197,12 +323,22 @@ class CellHost {
       ],
     });
     this.editor.focus();
+    const table = box.closest('table');
+    const drawn = box.closest('.cm-table');
+    if (table && drawn) {
+      this.fixColumns(table);
+      drawn.append(this.rowHandle, this.columnHandle);
+      drawn.firstElementChild?.addEventListener('scroll', this.placeHandles);
+      this.resized.observe(box);
+      this.resized.observe(drawn);
+      this.placeHandles();
+    }
     box.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
   // Another window in front keeps the cell; a click elsewhere in the app does not
   private readonly closeIfLeft = (): void => {
-    if (this.box && !this.box.contains(document.activeElement) && !this.note.hasFocus) this.close();
+    if (this.box && !this.closeMenu && !this.box.contains(document.activeElement) && !this.note.hasFocus) this.close();
   };
 
   private close(): void {
@@ -212,6 +348,14 @@ class CellHost {
     this.box = null;
     if (editor.hasFocus) this.note.focus();
     editor.destroy();
+    this.resized.disconnect();
+    const table = box.closest('table');
+    if (table) {
+      this.freeColumns(table);
+      table.parentElement?.removeEventListener('scroll', this.placeHandles);
+    }
+    this.rowHandle.remove();
+    this.columnHandle.remove();
     box.classList.remove(EDITING_CLASS);
     drawCell(box);
   }
@@ -275,8 +419,24 @@ export const tableCells: Extension = [
   tableField,
   cellHost,
   EditorView.updateListener.of((update) => update.view.plugin(cellHost)?.follow(update)),
+  EditorView.domEventHandlers({
+    blur: (_, note) => {
+      window.setTimeout(() => {
+        const isLeft = note.dom.isConnected && document.activeElement !== note.contentDOM;
+        if (isLeft && note.state.field(tableField).isText) note.dispatch({ effects: showAsText.of(false) });
+      });
+    },
+  }),
   Prec.high(
     keymap.of([
+      {
+        key: 'Escape',
+        run: (note) => {
+          if (!note.state.field(tableField).isText) return false;
+          note.dispatch({ effects: showAsText.of(false) });
+          return true;
+        },
+      },
       { key: 'ArrowDown', run: enter(1, false) },
       { key: 'ArrowUp', run: enter(-1, false) },
       { key: 'ArrowRight', run: enter(1, true) },

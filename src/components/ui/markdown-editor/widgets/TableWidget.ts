@@ -32,6 +32,20 @@ export function drawCell(cell: HTMLElement): void {
   );
 }
 
+/** A button beside a table. `kind` says what it is about; the note listens for the click. */
+export function tableButton(className: string, kind: 'row' | 'column', label: string, text: string): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = className;
+  button.dataset.kind = kind;
+  button.dataset.tooltip = label;
+  button.setAttribute('aria-label', label);
+  // Tab moves between cells
+  button.tabIndex = -1;
+  button.textContent = text;
+  return button;
+}
+
 export class TableWidget extends WidgetType {
   private readonly source: string;
 
@@ -52,6 +66,7 @@ export class TableWidget extends WidgetType {
     const box = document.createElement('div');
     box.className = 'cm-table';
     box.appendChild(document.createElement('div')).appendChild(document.createElement('table'));
+    box.append(tableButton('cm-table-add', 'row', 'Add row', '+'), tableButton('cm-table-add', 'column', 'Add column', '+'));
     this.fill(box);
     return box;
   }

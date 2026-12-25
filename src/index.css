@@ -562,7 +562,16 @@
 }
 
 /* Note body shares the title's left edge */
+/* The text stays in line with the title, with room at the sides for the buttons of a table */
+.note-body {
+  margin-inline: -16px;
+}
+
 .note-body .cm-editor .cm-content {
+  padding-inline: 16px;
+}
+
+.note-body .cm-table .cm-content {
   padding-inline: 0;
 }
 
@@ -755,10 +764,72 @@
   /* Or a wide table would widen the whole note */
   contain: inline-size;
   --table-line: color-mix(in srgb, var(--fg-primary) 18%, transparent);
-  padding: 6px 2px 8px 6px;
+  position: relative;
+  padding: 14px 2px 16px 6px;
   color: var(--fg-primary);
   line-height: 1.42;
   cursor: text;
+}
+
+.cm-table > button {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 4px;
+  color: var(--fg-secondary);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.cm-table > button[hidden],
+.cm-content[contenteditable='false'] .cm-table > button {
+  display: none;
+}
+
+.cm-table > button:hover,
+.cm-table > button[aria-expanded='true'] {
+  background: var(--bg-active);
+  color: var(--fg-primary);
+}
+
+.cm-table-add {
+  background: var(--bg-card);
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+}
+
+.cm-table:hover > .cm-table-add,
+.cm-table:focus-within > .cm-table-add {
+  opacity: 1;
+}
+
+.cm-table-add[data-kind='row'] {
+  right: 2px;
+  bottom: 2px;
+  left: 6px;
+  height: 12px;
+}
+
+.cm-table-add[data-kind='column'] {
+  top: 14px;
+  right: -13px;
+  bottom: 16px;
+  width: 13px;
+}
+
+.cm-table-handle[data-kind='row'] {
+  left: -9px;
+  width: 13px;
+  height: 22px;
+}
+
+.cm-table-handle[data-kind='column'] {
+  top: 0;
+  width: 26px;
+  height: 13px;
+  transform: translateX(-50%);
 }
 
 .cm-table > div {

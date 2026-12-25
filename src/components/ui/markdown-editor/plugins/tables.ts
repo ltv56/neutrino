@@ -1,13 +1,8 @@
-import { StateEffect, StateField, type EditorState } from '@codemirror/state';
+import { StateEffect, StateField, type EditorState, type Transaction } from '@codemirror/state';
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view';
-import { findTables, type NoteTable } from '@/lib/markdownTable';
+import { findTables, type CellPlace, type NoteTable } from '@/lib/markdownTable';
 import { TableWidget } from '../widgets/TableWidget';
 import { findField } from './findMatches';
-
-export interface CellPlace {
-  row: number;
-  column: number;
-}
 
 export interface ActiveCell extends CellPlace {
   table: NoteTable;
@@ -16,8 +11,12 @@ export interface ActiveCell extends CellPlace {
 /** Says which cell the cursor is in when its place alone cannot: cells a short row leaves out share one. */
 export const setCell = StateEffect.define<CellPlace>();
 
+/** Shows the table the cursor is in as text, until the cursor leaves it. */
+export const showAsText = StateEffect.define<boolean>();
+
 interface Tables {
   tables: NoteTable[];
+  isText: boolean;
   /** The table shown as text, -1 for none. */
   open: number;
   /** The cell the cursor is in. */
@@ -27,9 +26,17 @@ interface Tables {
 
 const tableAt = (tables: NoteTable[], pos: number): number => tables.findIndex(({ from, to }) => pos >= from && pos <= to);
 
-// A match inside a drawn table could not be seen
-const openTable = (state: EditorState, tables: NoteTable[]): number =>
-  state.field(findField, false) ? tableAt(tables, state.selection.main.head) : -1;
+const isTyped = (tr: Transaction): boolean =>
+  (tr.isUserEvent('input') || tr.isUserEvent('delete')) && !tr.isUserEvent('input.paste') && !tr.isUserEvent('input.complete');
+
+function isShownAsText(value: Tables, tr: Transaction, index: number): boolean {
+  const asked = tr.effects.find((effect) => effect.is(showAsText));
+  if (asked) return asked.value;
+  if (index === -1) return false;
+  // Lines typed by hand just became a table: the cursor must not jump into a cell halfway
+  if (tr.docChanged && isTyped(tr) && !value.cell && !tr.effects.some((effect) => effect.is(setCell))) return true;
+  return value.isText && (tr.docChanged || index === value.open);
+}
 
 function cellAt(state: EditorState, tables: NoteTable[], open: number, wanted: CellPlace | null): ActiveCell | null {
   const { head, empty } = state.selection.main;
@@ -65,15 +72,18 @@ function draw(state: EditorState, tables: NoteTable[], open: number): Decoration
 export const tableField = StateField.define<Tables>({
   create(state) {
     const tables = findTables(state.doc.toString());
-    return { tables, open: -1, cell: cellAt(state, tables, -1, null), decorations: draw(state, tables, -1) };
+    return { tables, isText: false, open: -1, cell: cellAt(state, tables, -1, null), decorations: draw(state, tables, -1) };
   },
   update(value, tr) {
     const tables = tr.docChanged ? findTables(tr.newDoc.toString()) : value.tables;
-    const open = openTable(tr.state, tables);
+    const index = tableAt(tables, tr.state.selection.main.head);
+    const isText = isShownAsText(value, tr, index);
+    // A match inside a drawn table could not be seen
+    const open = isText || tr.state.field(findField, false) ? index : -1;
     const wanted = tr.effects.reduce<CellPlace | null>((last, effect) => (effect.is(setCell) ? effect.value : last), value.cell);
     const cell = cellAt(tr.state, tables, open, wanted);
     const isDrawn = !tr.docChanged && open === value.open;
-    return { tables, open, cell, decorations: isDrawn ? value.decorations : draw(tr.state, tables, open) };
+    return { tables, isText, open, cell, decorations: isDrawn ? value.decorations : draw(tr.state, tables, open) };
   },
   provide: (field) => EditorView.decorations.from(field, ({ decorations }) => decorations),
 });
