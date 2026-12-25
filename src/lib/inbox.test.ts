@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { inboxKey, selectedIndex } from './inbox';
+import type { InboxItem } from '@/services/inbox';
+import { inboxKey, inboxRows, selectedIndex, shownLines, sortAll, type InboxView } from './inbox';
 
 const press = (key: string, code: string, extra: Partial<KeyboardEvent> = {}): KeyboardEvent =>
   ({ key, code, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, repeat: false, ...extra }) as KeyboardEvent;
@@ -61,5 +62,101 @@ describe('selectedIndex', () => {
 
   it('has nothing to select in an empty list', () => {
     expect(selectedIndex([], { id: 'a', index: 0 })).toBe(-1);
+  });
+});
+
+const item = (id: string, source: string | null, extra: Partial<InboxItem> = {}): InboxItem => ({
+  id, source, title: id, note_type: 'capture', text: id, session_id: null, session_title: null, saved_at: '', ...extra,
+});
+
+const shape = (items: InboxItem[], shown: [string, number][] = []): string[] =>
+  inboxRows(items, new Map(shown.map(([source, count]) => [`stack:${source}`, count]))).map((row) => {
+    if (row.kind === 'stack') return `${row.source} (${row.items.length})${row.isOpen ? ' open' : ''}`;
+    if (row.kind === 'more') return `${row.left} more`;
+    return row.isInStack ? `- ${row.item.id}` : row.item.id;
+  });
+
+describe('inboxRows', () => {
+  const page = ['a', 'b', 'c', 'd'].map((id) => item(id, 'Page'));
+
+  it('puts the notes of one source in one row, where its newest note is', () => {
+    expect(shape([page[0], item('x', 'Other'), page[1], item('y', 'Third'), page[2]])).toEqual(['Page (3)', 'x', 'y']);
+    expect(shape([])).toEqual([]);
+  });
+
+  it('an open stack shows its first notes and how many are left', () => {
+    expect(shape(page, [['Page', 2]])).toEqual(['Page (4) open', '- a', '- b', '2 more']);
+    expect(shape(page, [['Page', 4]])).toEqual(['Page (4) open', '- a', '- b', '- c', '- d']);
+    // the last one stands alone again
+    expect(shape(page.slice(3), [['Page', 4]])).toEqual(['d']);
+  });
+
+  it('keeps quick notes and notes without a source apart', () => {
+    const quick = ['q', 'r'].map((id) => item(id, null, { note_type: 'quick-capture' }));
+    expect(shape([...quick, item('m', null), item('n', null)])).toEqual(['Quick notes (2)', 'No source (2)']);
+    // a page can be called that
+    expect(shape([quick[0], item('p', 'Quick notes'), quick[1]])).toEqual(['Quick notes (2)', 'p']);
+  });
+
+  it('the list shows every note, with the source over the first one', () => {
+    const rows = inboxRows([page[0], item('x', 'Other'), page[1]], new Map([['stack:Page', 1]]), 'list');
+    expect(rows.map((row) => row.kind === 'note' && [row.item.id, row.heading?.source, row.heading?.items.length])).toEqual([
+      ['a', 'Page', 2],
+      ['b', undefined, undefined],
+      ['x', 'Other', 1],
+    ]);
+  });
+
+  it('names the source on a note only when nothing above it does', () => {
+    const named = (view: InboxView): string[] =>
+      inboxRows([...page, item('x', 'Other')], new Map([['stack:Page', 2]]), view).flatMap((row) =>
+        row.kind === 'note' && row.isAlone ? [row.id] : []
+      );
+    expect(named('stacks')).toEqual(['x']);
+    expect(named('list')).toEqual([]);
+  });
+
+  it('gives every row its own id', () => {
+    const ids = inboxRows([...page, item('Page', null)], new Map([['stack:Page', 1]])).map(({ id }) => id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe('shownLines', () => {
+  it('shows a passage as it is and a quick note without its Markdown', () => {
+    expect(shownLines(item('a', 'Page', { text: '# 1\n2 * 3 * 4' }))).toEqual(['# 1', '2 * 3 * 4']);
+    expect(shownLines(item('a', null, { note_type: 'quick-capture', text: '# Call\n\n- **Ann**' }))).toEqual(['Call', 'Ann']);
+    expect(shownLines(item('Untitled', null, { text: ' ' }))).toEqual(['Untitled']);
+  });
+});
+
+describe('sortAll', () => {
+  const log: string[] = [];
+  const sort = (failing: string[], failingUndo: string[] = []) => async (id: string): Promise<() => Promise<void>> => {
+    if (failing.includes(id)) throw new Error(id);
+    log.push(id);
+    return async () => {
+      if (failingUndo.includes(id)) throw new Error(`undo ${id}`);
+      log.push(`undo ${id}`);
+    };
+  };
+
+  it('one note that fails does not stop the others', async () => {
+    log.length = 0;
+    const { count, undo } = await sortAll(['a', 'b', 'c'], sort(['b']));
+    expect(count).toBe(2);
+    await undo();
+    expect(log).toEqual(['a', 'c', 'undo c', 'undo a']);
+  });
+
+  it('says so when none could be sorted', async () => {
+    await expect(sortAll(['a', 'b'], sort(['a', 'b']))).rejects.toThrow('a');
+  });
+
+  it('brings back the rest when one cannot be undone', async () => {
+    log.length = 0;
+    const { undo } = await sortAll(['a', 'b', 'c'], sort([], ['b']));
+    await expect(undo()).rejects.toThrow('undo b');
+    expect(log).toEqual(['a', 'b', 'c', 'undo c', 'undo a']);
   });
 });
