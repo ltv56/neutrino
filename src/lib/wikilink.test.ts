@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parseQuoteEmbed, splitPageSuffix } from './wikilink';
+import { noteLinkService } from '@/services/noteLink';
+import { parseQuoteEmbed, splitPageSuffix, splitAlias } from './wikilink';
 
 describe('splitPageSuffix', () => {
   it('splits #N, #pN, and #page=N suffixes', () => {
@@ -49,5 +50,20 @@ describe('parseQuoteEmbed', () => {
     expect(parseQuoteEmbed('doc:Paper#p3')).toBeNull();
     expect(parseQuoteEmbed('note:Paper#p3@hl-1')).toBeNull();
     expect(parseQuoteEmbed('image.png')).toBeNull();
+  });
+});
+
+describe('splitAlias', () => {
+  it('splits the target from the text shown', () => {
+    expect(splitAlias('T5')).toEqual({ target: 'T5', alias: null });
+    expect(splitAlias('T5|the paper')).toEqual({ target: 'T5', alias: 'the paper' });
+    expect(splitAlias('doc:T5#p3\\|the paper')).toEqual({ target: 'doc:T5#p3', alias: 'the paper' });
+  });
+});
+
+describe('parseLinks', () => {
+  it('reads the target of a link in a table', () => {
+    const links = noteLinkService.parseLinks('| [[T5\\|the paper]] | [[doc:bert#p3\\|here]] |');
+    expect(links.map(({ text, page }) => [text, page])).toEqual([['T5', undefined], ['bert', 3]]);
   });
 });

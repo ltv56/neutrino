@@ -1,6 +1,6 @@
 import { EditorView } from '@codemirror/view';
 import { noteService } from '@/services';
-import { splitPageSuffix } from '../../../../lib/wikilink';
+import { splitAlias, splitPageSuffix } from '../../../../lib/wikilink';
 import { openDocumentByTitle } from '../openDocumentByTitle';
 
 /**
@@ -76,11 +76,7 @@ export const wikiLinkClickHandler = EditorView.domEventHandlers({
  */
 async function handleWikiLinkClick(linkText: string): Promise<void> {
     try {
-        let targetTitle = linkText;
-        const pipeIdx = targetTitle.indexOf('|');
-        if (pipeIdx !== -1) {
-            targetTitle = targetTitle.slice(0, pipeIdx);
-        }
+        let targetTitle = splitAlias(linkText).target;
         let isDocument = false;
         let pageNumber = 1;
 

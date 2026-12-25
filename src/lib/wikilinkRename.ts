@@ -1,3 +1,5 @@
+import { splitAlias } from './wikilink';
+
 export interface WikiLinkRenameResult {
   content: string;
   count: number;
@@ -44,12 +46,9 @@ export function rewriteWikiLinksOnRename(
     }
 
     // Separate |alias if present.
-    let aliasPart = '';
-    const pipeIdx = rest.indexOf('|');
-    if (pipeIdx !== -1) {
-      aliasPart = rest.slice(pipeIdx);
-      rest = rest.slice(0, pipeIdx);
-    }
+    const { target } = splitAlias(rest);
+    const aliasPart = rest.slice(target.length);
+    rest = target;
 
     // Separate #anchor if present.
     let anchorPart = '';
