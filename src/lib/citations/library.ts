@@ -6,7 +6,8 @@ import { plain, squash } from './text';
 /** What the app knows of a paper in the library. */
 export interface PaperFacts {
   id: string;
-  title: string;
+  /** Null until the PDF was read for it. */
+  paper_title: string | null;
   doi: string | null;
   arxiv_id: string | null;
   /** The text of page one. */
@@ -24,6 +25,7 @@ export interface LibraryPaper {
 }
 
 const MIN_TITLE = 15;
+const MAX_TITLE = 300;
 const DOI = /\b10\.\d{4,9}\/[^\s"'<>{}|\\^`]+/gi;
 const ARXIV = /(?:arxiv[:.]\s*(?:abs\/)?|arxiv\.org\/(?:abs|pdf)\/|abs\/)(\d{4}\.\d{4,5})/gi;
 const PHYS_REV = [/PhysRev(?:Lett|[A-EX])\.(\d+)\.(\d+)/i, /Phys\.?\s*Rev\.?\s*(?:Lett|[A-EX])\.?\s*(\d+)\s*,\s*(\d{4,6})/i];
@@ -31,14 +33,17 @@ const PHYS_REV = [/PhysRev(?:Lett|[A-EX])\.(\d+)\.(\d+)/i, /Phys\.?\s*Rev\.?\s*(
 const doisIn = (text: string): string[] =>
   (text.match(DOI) ?? []).map((doi) => doi.toLowerCase().replace(/[.,;:)\]]+$/, ''));
 
-export function toLibraryPaper({ id, title, doi, arxiv_id, page1 }: PaperFacts): LibraryPaper {
-  const place = PHYS_REV.map((pattern) => pattern.exec(`${doi ?? ''} ${page1}`)).find((match) => match !== null);
+export function toLibraryPaper({ id, paper_title, doi, arxiv_id, page1 }: PaperFacts): LibraryPaper {
+  const place = PHYS_REV.map((pattern) => pattern.exec(page1)).find((match) => match !== null);
+  // An id found on page two only may be that of a paper it cites
+  const shown = page1.toLowerCase();
+  const own = (value: string | null): string | null => (value && shown.includes(value.toLowerCase()) ? value.toLowerCase() : null);
   return {
     id,
-    titleKey: squash(title),
+    titleKey: squash(paper_title ?? ''),
     // eLife prints the DOI of the abstract, one level below that of the paper
-    doi: doi?.toLowerCase().replace(/(elife\.\d{5})\.\d+$/, '$1') ?? null,
-    arxivId: arxiv_id,
+    doi: own(doi)?.replace(/(elife\.\d{5})\.\d+$/, '$1') ?? null,
+    arxivId: own(arxiv_id),
     place: place ? new RegExp(`Phys.*\\b${place[1]}\\s*,\\s*${place[2]}\\b`) : null,
     page1Key: squash(page1),
   };
@@ -100,7 +105,9 @@ export function findInLibrary({ text, authors }: ReferenceEntry, library: Librar
 
 /** The title of a paper: the one in the file if page one shows it too, else the largest text there. */
 export function paperTitle(page1: TextLine[], fileTitle: string | null): string {
-  const isTitle = (text: string): boolean => text.split(' ').length >= 3 && squash(text).length >= MIN_TITLE;
+  // not a table of contents, nor a page in one size
+  const isTitle = (text: string): boolean =>
+    text.split(' ').length >= 3 && squash(text).length >= MIN_TITLE && text.length <= MAX_TITLE && !/\.{4}/.test(text);
   const inFile = (fileTitle ?? '').replace(/\s+/g, ' ').trim();
   const shown = squash(page1.map((line) => line.text).join(' '));
   let title = isTitle(inFile) && shown.includes(squash(inFile)) ? inFile : '';

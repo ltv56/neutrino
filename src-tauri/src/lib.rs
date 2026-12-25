@@ -425,6 +425,8 @@ pub fn run() {
             commands::get_document_hash,
             commands::get_document_identifiers,
             commands::find_document_by_identifier,
+            commands::list_papers,
+            commands::set_paper_title,
             commands::get_http_server_port,
             commands::save_document_pages,
             commands::get_document_page,

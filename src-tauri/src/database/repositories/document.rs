@@ -1,9 +1,21 @@
 use super::{DbResult, DatabaseError};
 use super::super::models::*;
 use chrono::{DateTime, Utc};
+use serde::Serialize;
 use sqlx::{Row, Sqlite, SqlitePool, Transaction};
 use std::sync::Arc;
 use uuid::Uuid;
+
+/// What a reference in another paper can be matched by.
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct Paper {
+    pub id: String,
+    /// None until the PDF was read for it, empty when it shows no title.
+    pub paper_title: Option<String>,
+    pub doi: Option<String>,
+    pub arxiv_id: Option<String>,
+    pub page1: String,
+}
 
 /// The palette filters that pick documents: `path:`, `type:` and `in:`, each with a negated form.
 #[derive(Debug, Clone, Copy, Default)]
@@ -257,6 +269,27 @@ impl DocumentRepository {
             Some((doi, arxiv_id)) => crate::core::identifiers::DocumentIdentifiers { doi, arxiv_id },
             None => crate::core::identifiers::DocumentIdentifiers::default(),
         })
+    }
+
+    pub async fn set_paper_title(&self, id: Uuid, title: &str) -> DbResult<()> {
+        sqlx::query("UPDATE documents SET paper_title = ? WHERE id = ?")
+            .bind(title)
+            .bind(id.to_string())
+            .execute(&*self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn papers(&self) -> DbResult<Vec<Paper>> {
+        let papers = sqlx::query_as(
+            "SELECT d.id, d.paper_title, d.doi, d.arxiv_id, COALESCE(p.text, '') AS page1
+             FROM live_documents d
+             LEFT JOIN document_pages p ON p.document_id = d.id AND p.page_number = 1
+             WHERE d.content_type = 'pdf'",
+        )
+        .fetch_all(&*self.pool)
+        .await?;
+        Ok(papers)
     }
 
     pub async fn find_by_doi(&self, doi: &str) -> DbResult<Option<Document>> {
@@ -744,6 +777,41 @@ mod hash_tests {
         assert_eq!(repo.find_by_hash("h1").await.unwrap().map(|d| d.id), Some(hashed.id));
         assert!(repo.find_by_hash("missing").await.unwrap().is_none());
         assert_eq!(repo.ids_without_hash().await.unwrap(), vec![(legacy.id, "b.pdf".to_string())]);
+    }
+
+    #[tokio::test]
+    async fn papers_carry_what_a_reference_can_be_matched_by() {
+        let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+        let pool = Arc::new(pool);
+        let repo = DocumentRepository::new(pool.clone());
+
+        let read = repo.create_with_metadata("bert_paper.pdf".into(), "a.pdf".into(), "pdf".into(), None).await.unwrap();
+        let unread = repo.create_with_metadata("scan.pdf".into(), "b.pdf".into(), "pdf".into(), None).await.unwrap();
+        let trashed = repo.create_with_metadata("old.pdf".into(), "c.pdf".into(), "pdf".into(), None).await.unwrap();
+        repo.set_identifiers(read.id, None, Some("1810.04805")).await.unwrap();
+        repo.set_paper_title(read.id, "BERT: Pre-training").await.unwrap();
+        for (page, text) in [(1, "BERT Jacob Devlin"), (2, "second page")] {
+            sqlx::query("INSERT INTO document_pages (document_id, page_number, text) VALUES (?, ?, ?)")
+                .bind(read.id.to_string())
+                .bind(page)
+                .bind(text)
+                .execute(&*pool)
+                .await
+                .unwrap();
+        }
+        repo.trash(trashed.id).await.unwrap();
+
+        let mut papers = repo.papers().await.unwrap();
+        papers.sort_by_key(|p| p.paper_title.is_none());
+        assert_eq!(papers.len(), 2);
+        assert_eq!(papers[0].id, read.id.to_string());
+        assert_eq!(papers[0].paper_title.as_deref(), Some("BERT: Pre-training"));
+        assert_eq!(papers[0].arxiv_id.as_deref(), Some("1810.04805"));
+        assert_eq!(papers[0].page1, "BERT Jacob Devlin");
+        assert_eq!((papers[1].id.clone(), papers[1].page1.as_str()), (unread.id.to_string(), ""));
+        // the name shown in the library stays the file name
+        assert_eq!(repo.find_by_id(read.id).await.unwrap().unwrap().title, "bert_paper.pdf");
     }
 
     #[tokio::test]

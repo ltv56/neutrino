@@ -6,12 +6,12 @@ import { findInLibrary, paperTitle, toLibraryPaper } from './library';
 
 const entry = (text: string): ReferenceEntry => describeEntry({ page: 9, x: 50, y: 0, height: 10, label: null, lines: [], text });
 const paper = (id: string, title: string, page1 = '', ids: { doi?: string; arxivId?: string } = {}) =>
-  toLibraryPaper({ id, title, page1, doi: ids.doi ?? null, arxiv_id: ids.arxivId ?? null });
+  toLibraryPaper({ id, paper_title: title, page1, doi: ids.doi ?? null, arxiv_id: ids.arxivId ?? null });
 
 const library = [
-  paper('attention', 'Attention Is All You Need', 'Ashish Vaswani, Noam Shazeer', { arxivId: '1706.03762' }),
-  paper('hacking', 'The Extent and Consequences of P-Hacking in Science', 'Megan L. Head, Luke Holman', { doi: '10.1371/journal.pbio.1002106' }),
-  paper('waves', 'Observation of Gravitational Waves', 'B. P. Abbott', { doi: '10.1103/physrevlett.116.061102' }),
+  paper('attention', 'Attention Is All You Need', 'arXiv:1706.03762v7 Ashish Vaswani, Noam Shazeer', { arxivId: '1706.03762' }),
+  paper('hacking', 'The Extent and Consequences of P-Hacking in Science', 'Megan L. Head, Luke Holman doi:10.1371/journal.pbio.1002106', { doi: '10.1371/journal.pbio.1002106' }),
+  paper('waves', 'Observation of Gravitational Waves', 'B. P. Abbott DOI: 10.1103/PhysRevLett.116.061102', { doi: '10.1103/physrevlett.116.061102' }),
   paper('unnamed', ''),
 ];
 const find = (text: string): string | undefined => findInLibrary(entry(text), library)?.id;
@@ -21,6 +21,12 @@ describe('findInLibrary', () => {
     expect(find('A. Vaswani et al. CoRR, abs/1706.03762, 2017')).toBe('attention');
     expect(find('Head ML. 2015. Hacking. doi: 10.1371/ journal.pbio.1002106.')).toBe('hacking');
     expect(find('[4] B. P. Abbott et al., Phys. Rev. Lett. 116, 061102 (2016).')).toBe('waves');
+  });
+
+  it('does not trust an id that page one does not show: it may be of a cited paper', () => {
+    const wrong = [paper('mine', 'My Own Paper On Things', 'Ann Lee', { arxivId: '1706.03762', doi: '10.1371/journal.pbio.1002106' })];
+    expect(findInLibrary(entry('A. Vaswani et al. CoRR, abs/1706.03762, 2017'), wrong)).toBeNull();
+    expect(findInLibrary(entry('Head ML. 2015. doi: 10.1371/journal.pbio.1002106.'), wrong)).toBeNull();
   });
 
   it('else needs the whole title and an author in common', () => {
@@ -64,5 +70,8 @@ describe('paperTitle', () => {
 
   it('is empty when nothing looks like a title', () => {
     expect(paperTitle(linesOf(pageOf(['1', 'Scan 02']), 1), null)).toBe('');
+    const contents = ['TEST 1 .......... 1', 'LISTENING AND READING KEYS .......... 110'];
+    expect(paperTitle(linesOf(pageOf(contents), 1), null)).toBe('');
+    expect(paperTitle(linesOf(pageOf(Array(30).fill('A page of plain text in one size.')), 1), null)).toBe('');
   });
 });

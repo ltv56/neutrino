@@ -23,6 +23,7 @@ import {
   type DropImportOutcome,
 } from '@/lib/dropImport';
 import WorkspacePage from '@/pages/WorkspacePage';
+import { readMissingPaperTitles } from '@/services/pdfIndexing';
 import { trashService } from '@/services/trash';
 
 // Module-level unlisten function to prevent duplicate listener registration
@@ -46,6 +47,12 @@ const Layout: React.FC = () => {
   const dropTargetRef = useRef<DropTarget>('session');
   const draggingExternalRef = useRef(false);
   const libraryZoneRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    // After the start, when the app has nothing else to do
+    const idle = window.requestIdleCallback(() => void readMissingPaperTitles());
+    return () => window.cancelIdleCallback(idle);
+  }, []);
 
   useEffect(() => {
     currentSessionRef.current = currentSession;
