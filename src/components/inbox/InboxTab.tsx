@@ -13,6 +13,7 @@ import {
   sessionOf,
   sortAll,
   STACK_STEP,
+  withCopies,
   type InboxAction,
   type InboxRow,
   type InboxView,
@@ -36,6 +37,13 @@ interface Sorted {
 
 const words = (...parts: (string | null)[]): string => parts.filter(Boolean).join(' ');
 
+const trashOne = async (id: string): Promise<() => Promise<void>> => {
+  await noteService.delete(id);
+  // closes its tab
+  window.dispatchEvent(new CustomEvent('note-deleted', { detail: { noteId: id } }));
+  return () => trashService.restore(id);
+};
+
 const VIEWS: { view: InboxView; label: string; hint: string }[] = [
   { view: 'stacks', label: 'Stacks', hint: 'One row for each source' },
   { view: 'list', label: 'List', hint: 'Every note, by source' },
@@ -44,6 +52,11 @@ const VIEWS: { view: InboxView; label: string; hint: string }[] = [
 // The tab is unmounted while another one is shown; opening a note must not lose the place in the list.
 let remembered: Selected = { id: '', index: 0 };
 let rememberedShown: ReadonlyMap<string, number> = new Map();
+
+const copiesNote = (row: InboxRow): string | null => {
+  const count = notesOf(row).reduce((sum, { copies }) => sum + copies.length, 0);
+  return count > 0 ? `· ${count} older ${count === 1 ? 'copy' : 'copies'} to Trash` : null;
+};
 
 interface InboxTabProps {
   isFocused: boolean;
@@ -109,7 +122,7 @@ const InboxTab: React.FC<InboxTabProps> = ({ isFocused }) => {
     const notes = notesOf(row);
     select(row.id, index);
     return run(failed, async () => {
-      const { count, undo } = await sortAll(notes, sortOne);
+      const { count, undo } = await sortAll(notes, withCopies(sortOne, trashOne));
       const all = notes.length === 1 ? '' : `${notes.length} notes`;
       const { message, type = 'success' } = describe(count < notes.length ? `${count} of ${all}` : all);
       const takeBack = async (): Promise<void> => {
@@ -137,12 +150,12 @@ const InboxTab: React.FC<InboxTabProps> = ({ isFocused }) => {
 
   const keep = (row: InboxRow): Promise<void> => {
     const session = sessionOf(notesOf(row));
-    return sort(row, 'Could not keep the note', (what) => ({ message: words('Kept', what, session && `in ${session}`) }), keepOne);
+    return sort(row, 'Could not keep the note', (what) => ({ message: words('Kept', what, session && `in ${session}`, copiesNote(row)) }), keepOne);
   };
 
   const move = (row: InboxRow, sessionId: string): Promise<void> => {
     let to = '';
-    return sort(row, 'Could not move the note', (what) => ({ message: words('Moved', what, to && `to ${to}`) }), async (item) => {
+    return sort(row, 'Could not move the note', (what) => ({ message: words('Moved', what, to && `to ${to}`, copiesNote(row)) }), async (item) => {
       // a stack can have notes that are there already
       if (item.session_id === sessionId) {
         to ||= item.session_title ?? '';
@@ -155,12 +168,7 @@ const InboxTab: React.FC<InboxTabProps> = ({ isFocused }) => {
   };
 
   const remove = (row: InboxRow): Promise<void> =>
-    sort(row, 'Could not delete the note', (what) => ({ message: words('Moved', what, 'to Trash'), type: 'trash' }), async ({ id }) => {
-      await noteService.delete(id);
-      // closes its tab
-      window.dispatchEvent(new CustomEvent('note-deleted', { detail: { noteId: id } }));
-      return () => trashService.restore(id);
-    });
+    sort(row, 'Could not delete the note', (what) => ({ message: words('Moved', what, 'to Trash'), type: 'trash' }), ({ id }) => trashOne(id));
 
   /** Opens a note, opens or closes a stack, or shows more of it. */
   const open = (row: InboxRow): void => {

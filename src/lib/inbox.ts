@@ -139,3 +139,27 @@ export async function sortAll<T>(items: T[], sort: (item: T) => Promise<Undo>): 
   };
   return { count: undos.length, undo };
 }
+
+/** The copies go first: with the note gone, the newest of them would come up in its place. */
+export const withCopies =
+  (sort: (item: InboxItem) => Promise<Undo>, putAway: (id: string) => Promise<Undo>) =>
+  async (item: InboxItem): Promise<Undo> => {
+    const undos: Undo[] = [];
+    if (item.copies.length > 0) {
+      try {
+        undos.push((await sortAll(item.copies, putAway)).undo);
+      } catch (err) {
+        // they stay in the list
+        console.error('Failed to put copies away:', err);
+      }
+    }
+    try {
+      undos.unshift(await sort(item));
+    } catch (err) {
+      for (const undo of undos) await undo();
+      throw err;
+    }
+    return async () => {
+      for (const undo of undos) await undo();
+    };
+  };
