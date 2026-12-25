@@ -1,4 +1,5 @@
 import type { InboxItem } from '@/services/inbox';
+import { findMath } from './markdownMath';
 import { stripMarkdown } from './stripMarkdown';
 
 export type InboxAction = 'next' | 'previous' | 'open' | 'keep' | 'move' | 'delete' | 'undo';
@@ -108,9 +109,14 @@ export const sessionOf = (items: InboxItem[]): string | null => (sessionIdOf(ite
 
 /** The text of a note as it is shown in the list. Never empty. */
 export function shownLines({ note_type, text, title }: InboxItem): string[] {
-  const lines = text
+  const isCapture = note_type === 'capture';
+  // A formula over several lines is one line of the list
+  const whole = isCapture
+    ? text
+    : findMath(text).reduceRight((rest, { from, to }) => rest.slice(0, from) + rest.slice(from, to).replace(/\n/g, ' ') + rest.slice(to), text);
+  const lines = whole
     .split('\n')
-    .map((line) => (note_type === 'capture' ? line.trim() : stripMarkdown(line)))
+    .map((line) => (isCapture ? line.trim() : stripMarkdown(line)))
     .filter(Boolean);
   return lines.length ? lines : [title];
 }

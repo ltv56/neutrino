@@ -126,6 +126,7 @@ describe('shownLines', () => {
   it('shows a passage as it is and a quick note without its Markdown', () => {
     expect(shownLines(item('a', 'Page', { text: '# 1\n2 * 3 * 4' }))).toEqual(['# 1', '2 * 3 * 4']);
     expect(shownLines(item('a', null, { note_type: 'quick-capture', text: '# Call\n\n- **Ann**' }))).toEqual(['Call', 'Ann']);
+    expect(shownLines(item('a', null, { note_type: 'quick-capture', text: 'So\n$$\na * b\n* c\n$$\nend' }))).toEqual(['So', 'a * b * c', 'end']);
     expect(shownLines(item('Untitled', null, { text: ' ' }))).toEqual(['Untitled']);
   });
 });
