@@ -19,6 +19,8 @@ interface LinkLayerProps {
   hasHoverCard: boolean;
   /** The citation shown beside the page. */
   marked: PdfLink['rect'][];
+  /** The citations of the paper picked in the Links panel. */
+  lit: PdfLink['rect'][];
   onOpen: (link: PdfLink, cited: PageCitation[]) => void;
 }
 
@@ -91,7 +93,7 @@ const LinkAddress: React.FC<{ url: string; anchorRef: RefObject<HTMLElement | nu
  * Makes the links of a page work. Like the highlights it tests coordinates on the page container:
  * an element over the text would stop a selection from starting on a link.
  */
-const LinkLayer: React.FC<LinkLayerProps> = ({ page, viewport, width, height, citations, isUnderlined, hasHoverCard, marked, onOpen }) => {
+const LinkLayer: React.FC<LinkLayerProps> = ({ page, viewport, width, height, citations, isUnderlined, hasHoverCard, marked, lit, onOpen }) => {
   const [ownLinks, setOwnLinks] = useState<PdfLink[]>([]);
   const [hovered, setHovered] = useState<PdfLink | null>(null);
   const links = useMemo(() => [...ownLinks, ...linksFor(citations)], [ownLinks, citations]);
@@ -175,6 +177,9 @@ const LinkLayer: React.FC<LinkLayerProps> = ({ page, viewport, width, height, ci
         .map((box, i) => (
           <div key={i} className="pdf-cited-known" style={boxOf(viewport, box)} />
         ))}
+      {lit.map((rect, i) => (
+        <div key={i} className="pdf-cited-lit" style={boxOf(viewport, rect)} />
+      ))}
       {marked.map((rect) => (
         <div key={rect.join()} className="pdf-link-hover" style={boxOf(viewport, rect)} />
       ))}

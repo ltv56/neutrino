@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { highlightAccent } from '@/lib/highlightAccent';
 import type { PageCitation } from '@/lib/citations/citedAt';
 import type { PaperFacts } from '@/lib/citations/library';
-import { joinBroken, progressLabel, recall } from '@/lib/citations/recall';
+import { count, joinBroken, progressLabel, recall, withoutLabel } from '@/lib/citations/recall';
+import { openPaper } from './openPaper';
 import { log } from '@/lib/logger';
-import { documentService, highlightService, noteLinkService } from '@/services';
+import { useKnownPaper } from '@/hooks/useKnownPaper';
+import { documentService } from '@/services';
 import type { Highlight } from '@/types';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 
@@ -20,46 +22,13 @@ interface CitationCardProps {
   isWide?: boolean;
 }
 
-interface PaperNotes {
-  /** The name in the library, which is what a tab shows. */
-  name: string;
-  readTo: number;
-  highlights: Highlight[];
-  notes: { id: string; title: string }[];
-}
-
-async function loadPaper(id: string): Promise<PaperNotes> {
-  const [document, highlights, links] = await Promise.all([
-    documentService.getById(id),
-    highlightService.getByDocument(id),
-    noteLinkService.getDocumentBacklinks(id),
-  ]);
-  const notes = new Map(links.incoming.map(({ link, source_title }) => [link.source_note_id, source_title]));
-  return {
-    name: document.title,
-    readTo: document.reading_progress,
-    highlights,
-    notes: [...notes].map(([noteId, title]) => ({ id: noteId, title })),
-  };
-}
-
-const openPaper = (paper: PaperFacts, name: string, at?: Highlight): void => {
-  window.dispatchEvent(
-    new CustomEvent('open-document-split-view', {
-      detail: { documentId: paper.id, title: name, page: at?.page_number, highlightId: at?.id ?? null },
-    })
-  );
-};
-
 const openNote = ({ id, title }: { id: string; title: string }): void => {
   window.dispatchEvent(new CustomEvent('open-note-split-view', { detail: { noteId: id, title } }));
 };
 
-const HIGHLIGHT_EVENTS = ['highlight-created', 'highlights-changed'];
 const ROW = `-mx-1.5 block w-[calc(100%+12px)] rounded px-1.5 py-1 text-left hover:bg-[var(--bg-popup-hover)] ${FOCUS_RING_CLASS}`;
 const BUTTON = `h-[26px] rounded-md px-2.5 hover:bg-[var(--bg-popup-hover)] ${FOCUS_RING_CLASS}`;
 const BUTTON_STYLE = { border: '1px solid var(--pane-focus)', background: 'var(--bg-secondary)' };
-const count = (n: number, what: string): string => `${n} ${what}${n === 1 ? '' : 's'}`;
 
 const ReferenceButton: React.FC<{ onClick: () => void }> = ({ onClick }) => (
   <button
@@ -95,26 +64,7 @@ interface LibraryPaperProps extends Omit<CitationCardProps, 'cited'> {
 }
 
 const LibraryPaper: React.FC<LibraryPaperProps> = ({ paper, onDone, onReady, onShowReference, isWide }) => {
-  const [known, setKnown] = useState<PaperNotes | null>(null);
-
-  useEffect(() => {
-    let isStale = false;
-    const load = (): void => {
-      loadPaper(paper.id).then(
-        (loaded) => {
-          if (!isStale) setKnown(loaded);
-        },
-        (error) => log.warn('[citations] Failed to load a cited paper:', paper.id, error)
-      );
-    };
-    load();
-    // a card beside the page stays while the paper is read in the other pane
-    for (const name of HIGHLIGHT_EVENTS) window.addEventListener(name, load);
-    return () => {
-      isStale = true;
-      for (const name of HIGHLIGHT_EVENTS) window.removeEventListener(name, load);
-    };
-  }, [paper.id]);
+  const known = useKnownPaper(paper.id);
 
   useEffect(() => {
     if (known) onReady();
@@ -177,8 +127,6 @@ const LibraryPaper: React.FC<LibraryPaperProps> = ({ paper, onDone, onReady, onS
     </div>
   );
 };
-
-const withoutLabel = (text: string): string => text.replace(/^\s*(?:\[[^\]]{1,12}\]|\d{1,3}\.)\s*/, '');
 
 /** What a citation stands for: a paper in the library with what the reader marked in it, or the text of the reference. */
 const CitationCard: React.FC<CitationCardProps> = ({ cited, isWide, onDone, onReady, onShowReference }) => {

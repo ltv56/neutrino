@@ -13,6 +13,7 @@ import { useLinkCount } from '@/hooks/useLinkCount';
 import { useTextSelection } from '@/hooks/useTextSelection';
 import { ZOOM_STEP, MIN_ZOOM, MAX_ZOOM, PDF_TOOLBAR_HEIGHT } from '@/constants/pdfZoom';
 import { COMMENT_COLUMN_WIDTH, COMMENT_COLUMN_MIN_CONTAINER } from '@/constants/comments';
+import CitedHere, { type LitPaper } from './CitedHere';
 import { CitedPaperDock } from './CitedPaper';
 import CommentColumn from './CommentColumn';
 import CommentDock from './CommentDock';
@@ -46,6 +47,7 @@ import { mountView, takeWaitingView, type PdfView } from '@/lib/pdfViews';
 import { OVERLAYS } from '@/lib/pdfShortcuts';
 import { placeOnPage, resolveDestination, type LinkTarget, type PageSpot, type PdfLink } from '@/lib/pdfLinks';
 import type { PageCitation } from '@/lib/citations/citedAt';
+import { nextPlace, type CitedPaper } from '@/lib/citations/citedHere';
 import type { VisiblePart } from '@/lib/pdfOutline';
 import { PaneContext } from '@/contexts/PaneContext';
 import { appendToNote } from '@/lib/clipboardInsert';
@@ -70,6 +72,8 @@ const COLUMN_EXIT: ExitOptions = { overlay: true };
 const FOCUS_ZOOM = 1.5;
 // The Links panel floats over the viewer and is as wide as a comment, so at most it covers the comments.
 const LINKS_PANEL_MAX_WIDTH = 320;
+// With less than this left for the page the panel lies over it instead
+const PAGE_MIN_WIDTH = 360;
 // A link lands this far down the viewer, so what comes before it is seen too
 const LINK_TOP = 0.25;
 const LINK_MARK_HEIGHT = 14;
@@ -168,6 +172,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   const { showAt, isUnderlined } = useCitationPreferences();
   const [clickedCitation, setClickedCitation] = useState<ClickedCitation | null>(null);
   const citedBeside = showAt === 'side' ? clickedCitation : null;
+  const [lit, setLit] = useState<LitPaper | null>(null);
   const [commentsOpen, setCommentsOpen] = useState(() => {
     try {
       return window.localStorage.getItem(COMMENTS_OPEN_KEY) !== 'false';
@@ -176,6 +181,12 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     }
   });
   const [containerWidth, setContainerWidth] = useState(0);
+  // with the Links panel, which takes its room from the container when docked
+  const [paneWidth, setPaneWidth] = useState(0);
+  const paneRef = useRef<HTMLDivElement>(null);
+  // a narrow pane gives the Links panel its own room, as it would hide a third of the page
+  const isLinksDocked = paneWidth < COMMENT_COLUMN_MIN_CONTAINER && paneWidth - COMMENT_COLUMN_WIDTH >= PAGE_MIN_WIDTH;
+  const isLinksOver = isBacklinksPanelOpen && !isLinksDocked;
   const [containerHeight, setContainerHeight] = useState(0);
   const linkCount = useLinkCount(documentId, 'document');
 
@@ -206,6 +217,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       const w = el.clientWidth;
       const h = el.clientHeight;
       setContainerWidth(w);
+      setPaneWidth(paneRef.current?.clientWidth ?? 0);
       setContainerHeight(h);
       const prev = lastContainerSizeRef.current;
       const changed = prev.width !== 0 && (prev.width !== w || prev.height !== h);
@@ -955,7 +967,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   }, [activeId, editingId, requestRender, captureZoomAnchor]);
 
   const getPdf = useCallback(() => pdfDocRef.current, []);
-  const citations = usePaperCitations(documentId, getPdf, drawnText?.page ?? 0, drawnText !== null);
+  const { onPage: citations, papers: citedPapers } = usePaperCitations(documentId, getPdf, drawnText?.page ?? 0, drawnText !== null);
   const openFromPage = (link: PdfLink, cited: PageCitation[]): void => {
     if (showAt !== 'side' || cited.length === 0 || !drawnText) {
       void openLink(link);
@@ -970,6 +982,14 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       rect: { x: Math.min(x1, x2), y: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1) },
     });
   };
+  const litPaper = lit && citedPapers.find(({ paper }) => paper.id === lit.id);
+  const showCitedPlace = (cited: CitedPaper): void => {
+    const place = nextPlace(cited.places, lit?.id === cited.paper.id ? lit.place : null, currentPage);
+    const { page, boxes } = cited.places[place];
+    setLit({ id: cited.paper.id, place });
+    void openLink({ dest: [page - 1, { name: 'XYZ' }, boxes[0][0], boxes[0][3]] });
+  };
+  useEffect(() => setLit(null), [documentId, isBacklinksPanelOpen]);
   const isCitedBeside = citedBeside !== null;
   // a fitted page makes room for the column, and takes it back
   useEffect(() => requestRender(), [isCitedBeside, requestRender]);
@@ -995,7 +1015,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
 
   // an open comment closes before the find bar, but only one that is on screen to be closed
   const commentTakesEsc =
-    !editingId && highlights.some((h) => h.id === activeId) && (showColumn || showDock || !isBacklinksPanelOpen);
+    !editingId && highlights.some((h) => h.id === activeId) && (showColumn || showDock || !isLinksOver);
 
   usePdfKeyboardShortcuts({
     isFocused,
@@ -1151,18 +1171,20 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     (h) => h.id === editingId || (h.id === activeId && hasComment(h))
   );
 
-  // Esc closes the cited paper once nothing in front of it takes the key
-  const citedTakesEsc = isCitedBeside && isFocused && !activeCardVisible && !find.isOpen && !isPickingArea && !pickedArea;
+  // Esc lets go of the marked citations, then of the cited paper, once nothing in front of them takes the key
+  const isLit = lit !== null;
+  const citedTakesEsc = (isCitedBeside || isLit) && isFocused && !activeCardVisible && !find.isOpen && !isPickingArea && !pickedArea;
   useEffect(() => {
     if (!citedTakesEsc) return;
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape' || e.defaultPrevented || window.document.querySelector(OVERLAYS)) return;
       e.preventDefault();
-      setClickedCitation(null);
+      if (isLit) setLit(null);
+      else setClickedCitation(null);
     };
     window.document.addEventListener('keydown', onKey);
     return () => window.document.removeEventListener('keydown', onKey);
-  }, [citedTakesEsc]);
+  }, [citedTakesEsc, isLit]);
 
   if (loading) {
     return (
@@ -1246,7 +1268,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   );
 
   return (
-    <div className="relative flex h-full overflow-hidden">
+    <div ref={paneRef} className="relative flex h-full overflow-hidden">
       <div className="relative flex flex-1 min-w-0 flex-col overflow-hidden">
         {/* Scrollable canvas area */}
         {/* stable gutter: a scrollbar showing up must not shrink the width the column check uses */}
@@ -1298,6 +1320,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
                     isUnderlined={isUnderlined}
                     hasHoverCard={showAt === 'citation'}
                     marked={citedBeside?.page === drawnText.page ? citedBeside.marks : []}
+                    lit={litPaper?.places.filter(({ page }) => page === drawnText.page).flatMap(({ boxes }) => boxes) ?? []}
                     onOpen={openFromPage}
                   />
                 )}
@@ -1368,7 +1391,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
                   />
                 )}
                 {/* A floating Links panel sits under the cards (z 1000), so they step aside while it is open */}
-                {!showColumn && !showDock && !isBacklinksPanelOpen && (
+                {!showColumn && !showDock && !isLinksOver && (
                   <div
                     ref={overlayExitRef}
                     style={{
@@ -1418,7 +1441,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
             onQuery={find.setQuery}
             onStep={find.step}
             onClose={find.close}
-            side={isBacklinksPanelOpen ? 'left' : 'right'}
+            side={isLinksOver ? 'left' : 'right'}
           />
         )}
 
@@ -1479,7 +1502,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
             setIsPickingArea(!isPickingArea);
           }}
           isBacklinksOpen={isBacklinksPanelOpen}
-          linkCount={linkCount}
+          linkCount={linkCount + citedPapers.length}
           onToggleBacklinks={() => setIsBacklinksPanelOpen(!isBacklinksPanelOpen)}
           commentsOpen={commentsVisible}
           commentCount={countComments(highlights)}
@@ -1495,6 +1518,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       {/* Backlinks Slide Panel */}
       <BacklinksSlidePanel
         isOpen={isBacklinksPanelOpen}
+        docked={isLinksDocked}
         defaultWidth={COMMENT_COLUMN_WIDTH}
         maxWidth={LINKS_PANEL_MAX_WIDTH}
         bottomInset={PDF_TOOLBAR_HEIGHT}
@@ -1510,7 +1534,9 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
             detail: { documentId: docId, title }
           }));
         }}
-      />
+      >
+        <CitedHere papers={citedPapers} lit={lit} onPick={showCitedPlace} />
+      </BacklinksSlidePanel>
       {pendingQuote && (
         <QuoteTargetDialog
           anchor={pendingQuote.anchor}

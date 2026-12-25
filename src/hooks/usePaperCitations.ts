@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { PaperCitations } from '@/lib/citations';
 import type { PageCitation } from '@/lib/citations/citedAt';
+import { citedHere, type CitedPaper } from '@/lib/citations/citedHere';
 import { findInLibrary, toLibraryPaper, type PaperFacts } from '@/lib/citations/library';
 import { log } from '@/lib/logger';
 import { loadCitations, type CitingPdf } from '@/services/citations';
@@ -30,8 +31,15 @@ function useLibraryPapers(): PaperFacts[] {
   return papers;
 }
 
-/** The citations on a page, each with the paper in the library it stands for. `isDrawn`: the page is on screen. */
-export function usePaperCitations(documentId: string, getPdf: () => CitingPdf | null, page: number, isDrawn: boolean): PageCitation[] {
+export interface OpenPaperCitations {
+  /** On the page, each with the paper in the library it stands for. */
+  onPage: PageCitation[];
+  /** The papers in the library that are cited anywhere. */
+  papers: CitedPaper[];
+}
+
+/** What the open paper cites. `isDrawn`: the page is on screen. */
+export function usePaperCitations(documentId: string, getPdf: () => CitingPdf | null, page: number, isDrawn: boolean): OpenPaperCitations {
   const [read, setRead] = useState<{ documentId: string; paper: PaperCitations } | null>(null);
   const papers = useLibraryPapers();
 
@@ -58,7 +66,8 @@ export function usePaperCitations(documentId: string, getPdf: () => CitingPdf | 
     return cited.references.map((reference) => byId.get(findInLibrary(reference, library)?.id ?? '') ?? null);
   }, [cited, papers, documentId]);
 
-  return useMemo(
+  const cites = useMemo(() => (cited ? citedHere(cited, matches) : []), [cited, matches]);
+  const onPage = useMemo(
     () =>
       (cited?.citations ?? []).flatMap((citation): PageCitation[] => {
         const reference = cited?.references[citation.reference];
@@ -67,4 +76,5 @@ export function usePaperCitations(documentId: string, getPdf: () => CitingPdf | 
       }),
     [cited, matches, page]
   );
+  return { onPage, papers: cites };
 }
