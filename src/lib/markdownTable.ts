@@ -103,12 +103,14 @@ export function findTables(text: string): NoteTable[] {
 /** A cell as it is typed: real pipes and line breaks. */
 export const decodeCell = (cell: string): string => cell.replace(/\\\|/g, '|').replace(/<br\s*\/?>/gi, '\n');
 
-/** Typed text as one cell. A pipe already escaped by hand stays as it is. */
-export const encodeCell = (typed: string): string =>
+/** Text as it is written inside a cell. A pipe already escaped by hand stays as it is. */
+export const escapeCell = (typed: string): string =>
   typed
-    .trim()
     .replace(/(\\*)\|/g, (whole, slashes: string) => (slashes.length % 2 === 1 ? whole : `${slashes}\\|`))
     .replace(/\r?\n/g, '<br>');
+
+/** Typed text as one cell. */
+export const encodeCell = (typed: string): string => escapeCell(typed.trim());
 
 export interface TextChange {
   from: number;
@@ -225,6 +227,14 @@ export interface CellPart {
   marks: CellMark[];
   /** The inside of [[...]] when the part is a wiki link. */
   wikiLink?: string;
+  /** Set on what a search found. */
+  found?: 'match' | 'active';
+}
+
+export interface FoundRange {
+  from: number;
+  to: number;
+  isActive: boolean;
 }
 
 const MARKS: Record<string, CellMark> = {
@@ -238,8 +248,8 @@ const SIGNS = new Set(['EmphasisMark', 'StrikethroughMark', 'CodeMark', 'LinkMar
 // Makes any text a paragraph: a cell takes no headings or lists
 const PARAGRAPH = '. ';
 
-/** What a cell shows, as runs of text. */
-export function cellParts(cell: string): CellPart[] {
+/** What a cell shows, as runs of text. `found` counts in the cell as it is written. */
+export function cellParts(cell: string, found: FoundRange[] = []): CellPart[] {
   const source = PARAGRAPH + cell.replace(/\\\|/g, '|');
   const marks: CellMark[][] = Array.from({ length: source.length }, () => []);
   const hidden = new Set<number>();
@@ -270,18 +280,28 @@ export function cellParts(cell: string): CellPart[] {
     if (!marks[match.index].includes('code')) links.set(match.index, match);
   }
 
+  const findMarks: CellPart['found'][] = [];
+  const placeOf = (at: number): number => PARAGRAPH.length + cell.slice(0, at).replace(/\\\|/g, '|').length;
+  for (const { from, to, isActive } of found) {
+    for (let i = placeOf(from); i < placeOf(to); i++) findMarks[i] = isActive ? 'active' : 'match';
+  }
+  const withFound = (part: CellPart, mark: CellPart['found']): CellPart => (mark ? { ...part, found: mark } : part);
+
   const parts: CellPart[] = [];
   for (let i = 0; i < source.length; i++) {
     const link = links.get(i);
     if (link) {
-      parts.push({ text: wikiLinkLabel(link[1]), marks: marks[i], wikiLink: link[1] });
+      const inside = findMarks.slice(i, i + link[0].length);
+      const mark = inside.find((one) => one === 'active') ?? inside.find(Boolean);
+      parts.push(withFound({ text: wikiLinkLabel(link[1]), marks: marks[i], wikiLink: link[1] }, mark));
       i += link[0].length - 1;
     } else if (breaks.has(i)) {
       parts.push({ text: '\n', marks: [] });
     } else if (!hidden.has(i)) {
       const last = parts[parts.length - 1];
-      if (last && last.wikiLink === undefined && last.text !== '\n' && last.marks.join() === marks[i].join()) last.text += source[i];
-      else parts.push({ text: source[i], marks: marks[i] });
+      const isSame = last && last.wikiLink === undefined && last.text !== '\n' && last.marks.join() === marks[i].join() && last.found === findMarks[i];
+      if (isSame) last.text += source[i];
+      else parts.push(withFound({ text: source[i], marks: marks[i] }, findMarks[i]));
     }
   }
   return parts;

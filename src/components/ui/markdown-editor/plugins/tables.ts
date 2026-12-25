@@ -62,9 +62,16 @@ function cellAt(state: EditorState, tables: NoteTable[], open: number, wanted: C
 }
 
 function draw(state: EditorState, tables: NoteTable[], open: number): DecorationSet {
+  const search = state.field(findField, false);
+  const found = (search?.matches ?? []).map(({ from, to }, i) => ({ from, to, isActive: i === search?.active }));
   const drawn = tables.filter((_, i) => i !== open);
   return Decoration.set(
-    drawn.map(({ from, to }) => Decoration.replace({ widget: new TableWidget(state.sliceDoc(from, to)), block: true }).range(from, to))
+    drawn.map(({ from, to }) => {
+      const inTable = found
+        .filter((match) => match.from >= from && match.to <= to)
+        .map((match) => ({ from: match.from - from, to: match.to - from, isActive: match.isActive }));
+      return Decoration.replace({ widget: new TableWidget(state.sliceDoc(from, to), inTable), block: true }).range(from, to);
+    })
   );
 }
 
@@ -78,11 +85,11 @@ export const tableField = StateField.define<Tables>({
     const tables = tr.docChanged ? findTables(tr.newDoc.toString()) : value.tables;
     const index = tableAt(tables, tr.state.selection.main.head);
     const isText = isShownAsText(value, tr, index);
-    // A match inside a drawn table could not be seen
-    const open = isText || tr.state.field(findField, false) ? index : -1;
+    const open = isText ? index : -1;
     const wanted = tr.effects.reduce<CellPlace | null>((last, effect) => (effect.is(setCell) ? effect.value : last), value.cell);
     const cell = cellAt(tr.state, tables, open, wanted);
-    const isDrawn = !tr.docChanged && open === value.open;
+    const isSameSearch = tr.state.field(findField, false) === tr.startState.field(findField, false);
+    const isDrawn = !tr.docChanged && open === value.open && isSameSearch;
     return { tables, isText, open, cell, decorations: isDrawn ? value.decorations : draw(tr.state, tables, open) };
   },
   provide: (field) => EditorView.decorations.from(field, ({ decorations }) => decorations),

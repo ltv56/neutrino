@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellChange, cellParts, decodeCell, editTable, encodeCell, findTables, smallestChange, type CellPart, type TableAction } from './markdownTable';
+import { cellChange, cellParts, decodeCell, editTable, encodeCell, escapeCell, findTables, smallestChange, type CellPart, type TableAction } from './markdownTable';
 
 const cellsOf = (text: string): string[][][] =>
   findTables(text).map(({ rows }) => rows.map((row) => row.map(({ from, to }) => text.slice(from, to))));
@@ -109,6 +109,29 @@ describe('cellParts', () => {
     expect(cellParts('- a')).toEqual([plain('- a')]);
     expect(cellParts('<b>a</b>')).toEqual([plain('<b>a</b>')]);
     expect(cellParts('')).toEqual([]);
+  });
+
+  it('marks what a search found, past an escaped pipe and signs', () => {
+    const cell = 'x \\| **bold** end';
+    const at = (word: string, isActive: boolean): { from: number; to: number; isActive: boolean } => ({
+      from: cell.indexOf(word),
+      to: cell.indexOf(word) + word.length,
+      isActive,
+    });
+    expect(cellParts(cell, [at('old', true), at('end', false)])).toEqual([
+      plain('x | '),
+      { text: 'b', marks: ['strong'] },
+      { text: 'old', marks: ['strong'], found: 'active' },
+      plain(' '),
+      { text: 'end', marks: [], found: 'match' },
+    ]);
+  });
+
+  it('marks a whole link when the match is in it', () => {
+    const cell = '[[T5\\|the paper]]';
+    expect(cellParts(cell, [{ from: 11, to: 16, isActive: false }])).toEqual([
+      { text: 'the paper', marks: [], wikiLink: 'T5|the paper', found: 'match' },
+    ]);
   });
 
   it('keeps its place after an emoji', () => {
@@ -222,5 +245,12 @@ describe('smallestChange', () => {
     expect(smallestChange('abcabc', 'abcXabc')).toEqual({ from: 3, to: 3, insert: 'X' });
     expect(smallestChange('aaa', 'aa')).toEqual({ from: 2, to: 3, insert: '' });
     expect(smallestChange('same', 'same')).toBeNull();
+  });
+});
+
+describe('escapeCell', () => {
+  it('keeps typed text inside its cell, spaces too', () => {
+    expect(escapeCell(' a|b ')).toBe(' a\\|b ');
+    expect(escapeCell('a\\|b')).toBe('a\\|b');
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EditorState } from '@codemirror/state';
-import { findField, setSearch } from './findMatches';
+import type { TableWidget } from '../widgets/TableWidget';
+import { findField, seekMatch, setSearch } from './findMatches';
 import { afterTable, isInTable, setCell, showAsText, tableField } from './tables';
 
 const doc = 'Above\n\n| a | b | c |\n| - | - | - |\n| one | two | three |\n| short |\n\nBelow';
@@ -25,12 +26,23 @@ describe('tableField', () => {
     expect(placeOf(state)).toEqual([2, 2]);
   });
 
-  it('has no cell for a selection, or while a search shows the table as text', () => {
+  it('has no cell for a selection', () => {
     const at = doc.indexOf('two');
     expect(placeOf(stateAt(0).update({ selection: { anchor: at, head: at + 2 } }).state)).toBeNull();
-    const searching = stateAt(at).update({ effects: setSearch.of({ query: 'two', isReplacing: false }) }).state;
-    expect(placeOf(searching)).toBeNull();
-    expect(searching.field(tableField).open).toBe(0);
+  });
+
+  it('stays drawn while a search is in it, and shows what was found', () => {
+    const at = doc.indexOf('two');
+    const marksOf = (state: EditorState): unknown => {
+      const { widget } = state.field(tableField).decorations.iter().value!.spec as { widget: TableWidget };
+      return widget.found;
+    };
+    const plain = stateAt(at);
+    const searching = plain.update({ effects: [setSearch.of({ query: 'two', isReplacing: false }), seekMatch.of(0)] }).state;
+    expect(searching.field(tableField).open).toBe(-1);
+    const from = at - doc.indexOf('| a');
+    expect(marksOf(searching)).toEqual([{ from, to: from + 3, isActive: true }]);
+    expect(marksOf(searching.update({ effects: setSearch.of(null) }).state)).toEqual([]);
   });
 
   it('gives a block a place outside the table', () => {
