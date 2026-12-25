@@ -108,12 +108,7 @@ const TitleBar: React.FC<TitleBarProps> = ({
   }, []);
 
   const handleSearchClick = () => {
-    const event = new KeyboardEvent('keydown', {
-      key: 'k',
-      ctrlKey: true,
-      bubbles: true,
-    });
-    window.dispatchEvent(event);
+    window.dispatchEvent(new CustomEvent('command-palette:toggle'));
   };
 
   const handleMinimize = async () => {
