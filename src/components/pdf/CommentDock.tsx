@@ -23,6 +23,7 @@ interface CommentDockProps {
   onDraftChange?: (id: string, note: string, linkedNoteId: string | undefined) => void;
   onDelete: (highlight: Highlight) => void;
   onColor: (highlight: Highlight, color: string) => void;
+  sourceOf?: (highlight: Highlight) => string | undefined;
 }
 
 const noHeight = (): void => {};
@@ -41,6 +42,7 @@ const CommentDock: React.FC<CommentDockProps> = ({
   onDraftChange,
   onDelete,
   onColor,
+  sourceOf,
 }) => {
   const listRef = useRef<HTMLDivElement>(null);
   // top of the page first, like the cards beside a wide page
@@ -115,6 +117,7 @@ const CommentDock: React.FC<CommentDockProps> = ({
               onDraftChange={onDraftChange ? (note, linkedNoteId) => onDraftChange(h.id, note, linkedNoteId) : undefined}
               onDelete={() => onDelete(h)}
               onColor={(color) => onColor(h, color)}
+              source={sourceOf?.(h)}
               onHeight={noHeight}
             />
           </div>

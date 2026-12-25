@@ -22,6 +22,8 @@ interface CommentCardProps {
   onDraftChange?: (note: string, linkedNoteId: string | undefined) => void;
   onDelete: () => void;
   onColor: (color: string) => void;
+  /** The other session it was made in. */
+  source?: string;
   onHeight: (id: string, height: number) => void;
 }
 
@@ -39,6 +41,7 @@ const CommentCard: React.FC<CommentCardProps> = ({
   onDraftChange,
   onDelete,
   onColor,
+  source,
   onHeight,
 }) => {
   const toast = useToast();
@@ -126,7 +129,10 @@ const CommentCard: React.FC<CommentCardProps> = ({
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 24, marginBottom: 4 }}>
-        <span style={{ fontSize: 11, color: 'var(--fg-tertiary)' }}>{formatCommentTime(highlight.created_at)}</span>
+        <span className="min-w-0 truncate" style={{ fontSize: 11, color: 'var(--fg-tertiary)' }}>
+          {formatCommentTime(highlight.created_at)}
+          {source && ` · ${source}`}
+        </span>
         {active && !editing && (
           <div style={{ display: 'flex', gap: 2 }}>
             <CardButton onClick={onStartEdit} icon title="Edit"><Pencil size={12} strokeWidth={1.75} /></CardButton>

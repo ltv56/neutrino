@@ -19,6 +19,10 @@ interface HighlightOverlayProps {
   onHighlightClick?: (highlight: Highlight) => void;
   onHighlightDelete?: (highlight: Highlight) => void;
   onHighlightColor: (highlight: Highlight, color: string) => void;
+  /** Made in another session and drawn lighter. */
+  fadedIds?: ReadonlySet<string>;
+  /** The other session a highlight was made in. */
+  sourceOf?: (highlight: Highlight) => string | undefined;
   onAnchorActivate?: (highlight: Highlight) => void; // marker or commented text clicked
   activeId?: string | null; // its comment card is open: draw the anchor stronger
   anchorPulse?: Pulse; // its card was clicked: flash the anchor
@@ -27,6 +31,7 @@ interface HighlightOverlayProps {
 const CANVAS_OFFSET = 16; // canvas is centered with 16px padding in the viewer
 const HIGHLIGHT_OPACITY = 0.38;
 const ACTIVE_HIGHLIGHT_OPACITY = 0.75;
+const FADED_HIGHLIGHT_OPACITY = 0.16;
 const TOOLBAR_HEIGHT = 26;
 const MARKER_W = 20;
 const MARKER_H = 18;
@@ -51,6 +56,8 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
   onHighlightClick,
   onHighlightDelete,
   onHighlightColor,
+  fadedIds,
+  sourceOf,
   onAnchorActivate,
   activeId,
   anchorPulse,
@@ -239,7 +246,15 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
             <g key={highlight.id}>
               {/* Opacity on the group: one highlight never darkens against itself */}
               <g
-                opacity={flashing ? 1 : highlight.id === activeId ? ACTIVE_HIGHLIGHT_OPACITY : HIGHLIGHT_OPACITY}
+                opacity={
+                  flashing
+                    ? 1
+                    : highlight.id === activeId
+                      ? ACTIVE_HIGHLIGHT_OPACITY
+                      : fadedIds?.has(highlight.id)
+                        ? FADED_HIGHLIGHT_OPACITY
+                        : HIGHLIGHT_OPACITY
+                }
                 style={{ transition: 'opacity 150ms' }}
               >
                 {canvasRects.map((rect, idx) => (
@@ -332,6 +347,7 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
         if (!first) return null;
         const found = markers.find((m) => m.ids.includes(hoveredHighlight.id));
         const marker = found ? { side: found.side, cx: markerCx(found.side), cy: found.y } : null;
+        const source = sourceOf?.(hoveredHighlight);
         // Edit/More sit on the page side of the marker
         const placement: React.CSSProperties = marker
           ? marker.side === 'left'
@@ -371,6 +387,11 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
                 zIndex: 999,
               }}
             >
+              {source && (
+                <span className="max-w-[160px] truncate pl-1.5 pr-0.5 text-[11px]" style={{ color: 'var(--fg-tertiary)' }}>
+                  {source}
+                </span>
+              )}
               <ToolbarButton
                 label="Edit note"
                 onClick={() => {
