@@ -1,5 +1,5 @@
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
-import { mathAt, mathSyntax } from './markdownMath';
+import { findMath, mathAt, mathSyntax, type Signs } from './markdownMath';
 import { wikiLinkLabel } from './wikilink';
 
 export type ColumnAlign = 'left' | 'center' | 'right' | null;
@@ -110,8 +110,15 @@ export const escapeCell = (typed: string): string =>
     .replace(/(\\*)\|/g, (whole, slashes: string) => (slashes.length % 2 === 1 ? whole : `${slashes}\\|`))
     .replace(/\r?\n/g, '<br>');
 
-/** Typed text as one cell. */
-export const encodeCell = (typed: string): string => escapeCell(typed.trim());
+/** Typed text as one cell. In a cell \| is a pipe, so the \| of a formula, a double bar, goes in by its name. */
+export function encodeCell(typed: string): string {
+  const text = typed.trim();
+  const named = findMath(text).reduceRight((rest, { from, to }) => {
+    const math = rest.slice(from, to).replace(/\\[\s\S](?=([a-z]?))/gi, (pair, letter: string) => (pair === '\\|' ? `\\Vert${letter && ' '}` : pair));
+    return rest.slice(0, from) + math + rest.slice(to);
+  }, text);
+  return escapeCell(named);
+}
 
 export interface TextChange {
   from: number;
@@ -264,7 +271,7 @@ export function cellParts(cell: string, found: FoundRange[] = []): CellPart[] {
   };
   hide(0, PARAGRAPH.length);
 
-  const formulas = new Map<number, { to: number; tex: string; isDisplay: boolean }>();
+  const formulas = new Map<number, Signs>();
   cellParser.parse(source).iterate({
     enter: ({ name, from, to, node }) => {
       // [a] alone is not a link

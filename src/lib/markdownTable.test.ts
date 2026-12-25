@@ -256,6 +256,12 @@ describe('escapeCell', () => {
 });
 
 describe('formulas in a cell', () => {
+  it('keep the bars of a norm, which a cell cannot hold as typed', () => {
+    expect(encodeCell('$\\|x\\|$ or \\| b')).toBe('$\\Vert x\\Vert$ or \\| b');
+    expect(encodeCell('$|x| \\\\ y$')).toBe('$\\|x\\| \\\\ y$');
+    expect(cellParts(encodeCell('$\\|x\\|$'))).toMatchObject([{ math: { tex: '\\Vert x\\Vert' } }]);
+  });
+
   it('are parts of their own', () => {
     expect(cellParts('size $d_k$ of *a*')).toEqual([
       { text: 'size ', marks: [] },
