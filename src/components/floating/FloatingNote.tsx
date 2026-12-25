@@ -7,7 +7,6 @@ import { MarkdownEditor } from '@/components/ui/MarkdownEditor';
 import { FloatingNoteTitleBar } from './FloatingNoteTitleBar';
 import { FloatingNoteBottomBar } from './FloatingNoteBottomBar';
 import { RecentDraftsDropdown } from './RecentDraftsDropdown';
-import { useAutoSaveDraft } from '@/hooks/useAutoSaveDraft';
 import { useEditorInsert } from '@/hooks/useEditorInsert';
 import { listen, emit } from '@tauri-apps/api/event';
 import type { WindowContext } from '@/services/smartCapture';
@@ -19,14 +18,31 @@ interface ClipboardContent {
   context?: WindowContext;
 }
 
+const generateTitle = (text: string): string => {
+  if (!text.trim()) {
+    const now = new Date();
+    return `Quick Note - ${now.toLocaleString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    })}`;
+  }
+
+  // Use first line or first 50 characters
+  const firstLine = text.split('\n')[0].trim();
+  return firstLine.length > 50
+    ? firstLine.substring(0, 50) + '...'
+    : firstLine;
+};
+
 export const FloatingNote: React.FC = () => {
-  const [content, setContent] = useState('');
+  const [content, setContent] = useState(() => draftStorage.getDraft()?.content ?? '');
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [showRecentMenu, setShowRecentMenu] = useState(false);
   const [savedDrafts, setSavedDrafts] = useState<Draft[]>([]);
-  const [currentNoteId, setCurrentNoteId] = useState<string | null>(null);
   const [currentDraftId, setCurrentDraftId] = useState<string | null>(null);
   const [latestClipboard, setLatestClipboard] = useState<ClipboardContent | null>(null);
   const [showClipboardBanner, setShowClipboardBanner] = useState(false);
@@ -37,7 +53,16 @@ export const FloatingNote: React.FC = () => {
 
   // Custom hooks
   const { editorViewRef } = useEditorInsert();
-  useAutoSaveDraft(content, currentNoteId, currentDraftId);
+
+  // Written on every change: the app can quit at any moment, and a note is small
+  useEffect(() => {
+    try {
+      draftStorage.keep(content, currentDraftId, generateTitle(content));
+    } catch (error) {
+      console.error('Failed to keep the draft:', error);
+      setSaveError('This draft could not be kept. Save it as a note.');
+    }
+  }, [content, currentDraftId]);
 
   // Dismiss banner with animation
   const dismissBanner = useCallback(() => {
@@ -133,24 +158,6 @@ export const FloatingNote: React.FC = () => {
     dismissBanner();
   }, [latestClipboard, content, dismissBanner]);
 
-  const generateTitle = (text: string): string => {
-    if (!text.trim()) {
-      const now = new Date();
-      return `Quick Note - ${now.toLocaleString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
-      })}`;
-    }
-
-    // Use first line or first 50 characters
-    const firstLine = text.split('\n')[0].trim();
-    return firstLine.length > 50
-      ? firstLine.substring(0, 50) + '...'
-      : firstLine;
-  };
-
   const handleSave = async () => {
     if (!content.trim()) return;
 
@@ -191,9 +198,6 @@ export const FloatingNote: React.FC = () => {
         sessionId: quickNotesSession.id,
       }).catch(() => {});
 
-      // Clear draft after successful save
-      draftStorage.clearDraft();
-
       // Remove from saved drafts if it was a saved draft
       if (currentDraftId) {
         draftStorage.removeDraft(currentDraftId);
@@ -202,14 +206,10 @@ export const FloatingNote: React.FC = () => {
         draftStorage.removeDraftByContent(content);
       }
 
-      // Reload drafts
-      const drafts = draftStorage.getDrafts();
-      setSavedDrafts(drafts);
-
       // Show success and clear
       setSaveSuccess(true);
-      setContent('');
-      setCurrentNoteId(null);
+      // text typed while saving stays, as a new draft
+      setContent((now) => (now === content ? '' : now));
       setCurrentDraftId(null);
 
       // Hide success indicator after 2 seconds
@@ -228,50 +228,40 @@ export const FloatingNote: React.FC = () => {
     setSavedDrafts(drafts);
   }, []);
 
+  useEffect(() => {
+    if (showRecentMenu) loadSavedDrafts();
+  }, [showRecentMenu, loadSavedDrafts]);
+
+  // Moves a new note to the drafts list before something else takes its place
+  const setAside = useCallback(() => {
+    if (!content.trim() || currentDraftId) return;
+    draftStorage.addDraft(content, generateTitle(content));
+  }, [content, currentDraftId]);
+
   // Load a draft into the editor
   const loadDraft = useCallback((draft: Draft) => {
+    setShowRecentMenu(false);
+    if (draft.id === currentDraftId) return; // the list may hold an older text than the editor
+    setAside();
     setContent(draft.content);
-    setCurrentNoteId(null);
     setCurrentDraftId(draft.id);
     draftStorage.clearDraft();
-    setShowRecentMenu(false);
-  }, []);
+  }, [currentDraftId, setAside]);
 
   // Start new note (clear editor)
   const startNewNote = useCallback(() => {
-    // Save current content as draft if not empty and not already a saved note/draft
-    if (content.trim() && !currentNoteId && !currentDraftId) {
-      const title = generateTitle(content);
-      draftStorage.addDraft(content, title);
-      const drafts = draftStorage.getDrafts();
-      setSavedDrafts(drafts);
-    }
-
+    setAside();
     setContent('');
-    setCurrentNoteId(null);
     setCurrentDraftId(null);
-    draftStorage.clearDraft();
     setShowRecentMenu(false);
-  }, [content, currentNoteId, currentDraftId]);
+  }, [setAside]);
 
   // Update ref whenever startNewNote changes
   useEffect(() => {
     startNewNoteRef.current = startNewNote;
   }, [startNewNote]);
 
-  // Load draft and saved drafts on mount
   useEffect(() => {
-    const draft = draftStorage.getDraft();
-    if (draft && draft.content.trim()) {
-      setContent(draft.content);
-      setCurrentNoteId(null);
-      setCurrentDraftId(null);
-    }
-
-    // Load saved drafts
-    const drafts = draftStorage.getDrafts();
-    setSavedDrafts(drafts);
-
     // Listen for new note event from title bar (use ref to avoid stale closure)
     const handleNewNote = () => {
       if (startNewNoteRef.current) {
