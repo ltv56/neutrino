@@ -6,5 +6,6 @@
 //! - Document metadata extraction
 
 pub mod import;
+pub mod export_bundle;
 pub mod storage;
 pub mod pdf;

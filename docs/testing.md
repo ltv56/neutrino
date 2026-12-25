@@ -148,3 +148,13 @@ cd src-tauri && cargo test selection -- --ignored --test-threads=1   # clipboard
 - Clicking the picture opens its page and the area flashes. The picture is drawn from the PDF; if the file cannot be read the card says so.
 - Settings > Reader & Editor > `Add captured figures straight to the note` off: each box asks `Add to note`, `Comment` or `Keep on page`.
 - Export to Markdown writes a figure as a text line with the title and page.
+
+## Export a session or the library (by hand)
+
+1. Session menu in the title bar, "Export Session…" (also `⋯` on a row of the Sessions page). Library page, "Export library…" for everything.
+2. "Folder of Markdown files": a new folder with `Notes/` and `Highlights/`, one file each. With "PDF files" ticked, `PDFs/` holds a copy of each PDF.
+3. "One Markdown file": asks for a file name. With "PDF files" ticked it makes a folder instead: the `.md` and `PDFs/`.
+4. Export twice into the same place: the second folder is "Name (2)", the first is untouched.
+5. Cancel the system dialog: the export dialog stays open, nothing is written.
+6. "Open folder" in the toast shows what was written.
+7. Rename a stored PDF on disk, export with "PDF files": the rest is written and the toast says one PDF could not be found.

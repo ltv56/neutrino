@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Ellipsis, Pencil, Trash, Layers } from 'lucide-react';
+import { Check, Ellipsis, FileDown, Pencil, Trash, Layers } from 'lucide-react';
+import { ExportDialog } from '@/components/export/ExportDialog';
 import AnchoredMenu from '@/components/layout/sidebar/AnchoredMenu';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 import { useSessionsContext } from '@/hooks';
@@ -36,6 +37,7 @@ export const SessionsList: React.FC<SessionsListProps> = ({
   const toast = useToast();
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [menuState, setMenuState] = useState<{ anchor: HTMLElement; session: ResearchSession } | null>(null);
+  const [exporting, setExporting] = useState<ResearchSession | null>(null);
   const [counts, setCounts] = useState<Record<string, { papers: number; notes: number }>>({});
 
   const sessions = propSessions ?? contextSessions;
@@ -241,6 +243,19 @@ export const SessionsList: React.FC<SessionsListProps> = ({
             <Pencil size={14} strokeWidth={1.65} style={{ color: 'var(--fg-secondary)' }} />
             <span>Edit</span>
           </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setExporting(menuState.session);
+              setMenuState(null);
+            }}
+            className={`w-full px-2.5 py-1.5 rounded-md text-left text-[13px] font-normal flex items-center gap-2.5 whitespace-nowrap transition-colors ${FOCUS_RING_CLASS}`}
+            style={{ color: 'var(--fg-primary)' }}
+          >
+            <FileDown size={14} strokeWidth={1.65} style={{ color: 'var(--fg-secondary)' }} />
+            <span>Export session…</span>
+          </button>
           {menuState.session.title !== 'Quick Notes' && (
             <>
               <div className="my-1" style={{ borderTop: '1px solid var(--border-light)' }} />
@@ -262,6 +277,8 @@ export const SessionsList: React.FC<SessionsListProps> = ({
           )}
         </AnchoredMenu>
       )}
+
+      {exporting && <ExportDialog session={exporting} onClose={() => setExporting(null)} />}
 
       <ConfirmDialog
         isOpen={pendingDeleteId !== null}
