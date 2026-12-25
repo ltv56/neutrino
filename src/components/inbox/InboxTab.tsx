@@ -1,8 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import MoveToSessionMenu from '@/components/notes/MoveToSessionMenu';
-import type { ToastType } from '@/components/ui/Toast';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
-import { useToast } from '@/contexts/ToastContext';
 import { formatAgo } from '@/lib/home';
 import {
   inboxKey,
@@ -10,10 +8,7 @@ import {
   notesOf,
   selectedIndex,
   sessionIdOf,
-  sessionOf,
-  sortAll,
   STACK_STEP,
-  withCopies,
   type InboxAction,
   type InboxRow,
   type InboxView,
@@ -21,28 +16,9 @@ import {
 } from '@/lib/inbox';
 import { inboxView, setInboxView } from '@/lib/inboxView';
 import { isEditableEventTarget, OVERLAYS } from '@/lib/pdfShortcuts';
-import { inboxService, type InboxItem } from '@/services/inbox';
-import { moveNote } from '@/services/noteMove';
-import { noteService } from '@/services/notes';
-import { trashService } from '@/services/trash';
 import InboxListRow from './InboxListRow';
 import { useInboxItems } from './useInboxItems';
-
-const TOAST_MS = 8000;
-
-interface Sorted {
-  message: string;
-  type?: ToastType;
-}
-
-const words = (...parts: (string | null)[]): string => parts.filter(Boolean).join(' ');
-
-const trashOne = async (id: string): Promise<() => Promise<void>> => {
-  await noteService.delete(id);
-  // closes its tab
-  window.dispatchEvent(new CustomEvent('note-deleted', { detail: { noteId: id } }));
-  return () => trashService.restore(id);
-};
+import { useSortNotes } from './useSortNotes';
 
 const VIEWS: { view: InboxView; label: string; hint: string }[] = [
   { view: 'stacks', label: 'Stacks', hint: 'One row for each source' },
@@ -53,18 +29,13 @@ const VIEWS: { view: InboxView; label: string; hint: string }[] = [
 let remembered: Selected = { id: '', index: 0 };
 let rememberedShown: ReadonlyMap<string, number> = new Map();
 
-const copiesNote = (row: InboxRow): string | null => {
-  const count = notesOf(row).reduce((sum, { copies }) => sum + copies.length, 0);
-  return count > 0 ? `· ${count} older ${count === 1 ? 'copy' : 'copies'} to Trash` : null;
-};
-
 interface InboxTabProps {
   isFocused: boolean;
 }
 
 const InboxTab: React.FC<InboxTabProps> = ({ isFocused }) => {
   const { items, error } = useInboxItems();
-  const toast = useToast();
+  const sorting = useSortNotes();
   const [view, setView] = useState(inboxView);
   const [shown, setShown] = useState(rememberedShown);
   const [selected, setSelected] = useState(remembered);
@@ -72,9 +43,6 @@ const InboxTab: React.FC<InboxTabProps> = ({ isFocused }) => {
   const rootRef = useRef<HTMLDivElement>(null);
   const rowRef = useRef<HTMLButtonElement>(null);
   const moveRef = useRef<HTMLButtonElement>(null);
-  const isBusy = useRef(false);
-  const undos = useRef<(() => Promise<void>)[]>([]);
-  const dismissToast = useRef<() => void>(() => {});
 
   const rows = inboxRows(items ?? [], shown, view);
   const at = selectedIndex(rows.map(({ id }) => id), selected);
@@ -93,82 +61,15 @@ const InboxTab: React.FC<InboxTabProps> = ({ isFocused }) => {
     setShown(rememberedShown);
   };
 
-  const fail = (what: string, err: unknown): void => {
-    console.error(`${what}:`, err);
-    toast.error(`${what}: ${err instanceof Error ? err.message : String(err)}`);
-  };
-
-  /** One at a time: a second key press would sort the same note again. */
-  const run = async (failed: string, action: () => Promise<void>): Promise<void> => {
-    if (isBusy.current) return;
-    isBusy.current = true;
-    try {
-      await action();
-    } catch (err) {
-      fail(failed, err);
-    } finally {
-      isBusy.current = false;
-    }
-  };
-
-  /** `sortOne` sorts one note and gives back its undo. */
-  const sort = (
-    row: InboxRow,
-    failed: string,
-    describe: (what: string) => Sorted,
-    sortOne: (item: InboxItem) => Promise<() => Promise<void>>
-  ): Promise<void> => {
+  /** Selects the row, now and again after Undo. */
+  const hold = (row: InboxRow): (() => void) => {
     const index = indexOf(row);
-    const notes = notesOf(row);
     select(row.id, index);
-    return run(failed, async () => {
-      const { count, undo } = await sortAll(notes, withCopies(sortOne, trashOne));
-      const all = notes.length === 1 ? '' : `${notes.length} notes`;
-      const { message, type = 'success' } = describe(count < notes.length ? `${count} of ${all}` : all);
-      const takeBack = async (): Promise<void> => {
-        if (!undos.current.includes(takeBack)) return;
-        undos.current = undos.current.filter((other) => other !== takeBack);
-        dismiss();
-        await undo();
-        select(row.id, index);
-      };
-      undos.current.push(takeBack);
-      // one toast is enough for a whole row of key presses
-      dismissToast.current();
-      const dismiss = toast.showToast(message, type, TOAST_MS, {
-        label: 'Undo',
-        onClick: () => void run('Could not undo', takeBack),
-      });
-      dismissToast.current = dismiss;
-    });
+    return () => select(row.id, index);
   };
-
-  const keepOne = async ({ id }: InboxItem): Promise<() => Promise<void>> => {
-    await inboxService.keep(id);
-    return () => inboxService.putBack(id);
-  };
-
-  const keep = (row: InboxRow): Promise<void> => {
-    const session = sessionOf(notesOf(row));
-    return sort(row, 'Could not keep the note', (what) => ({ message: words('Kept', what, session && `in ${session}`, copiesNote(row)) }), keepOne);
-  };
-
-  const move = (row: InboxRow, sessionId: string): Promise<void> => {
-    let to = '';
-    return sort(row, 'Could not move the note', (what) => ({ message: words('Moved', what, to && `to ${to}`, copiesNote(row)) }), async (item) => {
-      // a stack can have notes that are there already
-      if (item.session_id === sessionId) {
-        to ||= item.session_title ?? '';
-        return keepOne(item);
-      }
-      const { session, undo } = await moveNote(item.id, sessionId);
-      to = session;
-      return undo;
-    });
-  };
-
-  const remove = (row: InboxRow): Promise<void> =>
-    sort(row, 'Could not delete the note', (what) => ({ message: words('Moved', what, 'to Trash'), type: 'trash' }), ({ id }) => trashOne(id));
+  const keep = (row: InboxRow): void => void sorting.keep(notesOf(row), hold(row));
+  const remove = (row: InboxRow): void => void sorting.remove(notesOf(row), hold(row));
+  const move = (row: InboxRow, sessionId: string): void => void sorting.move(notesOf(row), sessionId, hold(row));
 
   /** Opens a note, opens or closes a stack, or shows more of it. */
   const open = (row: InboxRow): void => {
@@ -195,8 +96,7 @@ const InboxTab: React.FC<InboxTabProps> = ({ isFocused }) => {
 
   const onAction = (action: InboxAction): void => {
     if (action === 'undo') {
-      const last = undos.current.at(-1);
-      if (last) void run('Could not undo', last);
+      sorting.undoLast();
       return;
     }
     if (!current) return;
@@ -206,8 +106,8 @@ const InboxTab: React.FC<InboxTabProps> = ({ isFocused }) => {
     // Keys sort one note at a time: a fast row of presses must not take a whole stack
     else if (current.kind !== 'note') {
       if (current.kind === 'more' || !current.isOpen) open(current);
-    } else if (action === 'keep') void keep(current);
-    else if (action === 'delete') void remove(current);
+    } else if (action === 'keep') keep(current);
+    else if (action === 'delete') remove(current);
     else if (moveRef.current) setMenu({ row: current, anchor: moveRef.current });
   };
   const onActionRef = useRef(onAction);
@@ -332,8 +232,8 @@ const InboxTab: React.FC<InboxTabProps> = ({ isFocused }) => {
                   rowRef={isSelected ? rowRef : undefined}
                   moveRef={isSelected ? moveRef : undefined}
                   onOpen={() => open(row)}
-                  onKeep={() => void keep(row)}
-                  onRemove={() => void remove(row)}
+                  onKeep={() => keep(row)}
+                  onRemove={() => remove(row)}
                   onMove={(anchor) => {
                     select(row.id, index);
                     setMenu(menu ? null : { row, anchor });
@@ -351,7 +251,7 @@ const InboxTab: React.FC<InboxTabProps> = ({ isFocused }) => {
           sessionId={sessionIdOf(notesOf(menu.row))}
           onPick={(sessionId) => {
             setMenu(null);
-            void move(menu.row, sessionId);
+            move(menu.row, sessionId);
           }}
           onClose={() => setMenu(null)}
         />

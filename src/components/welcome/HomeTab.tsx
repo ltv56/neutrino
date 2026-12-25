@@ -3,6 +3,7 @@ import { useImportPdf, useSessionsContext } from '@/hooks';
 import { documentService, highlightService, noteService } from '@/services';
 import { formatAgo, pageCount, recentNotes, recentPapers } from '@/lib/home';
 import { isCommentOnly } from '@/lib/comments';
+import InboxCard from '@/components/inbox/InboxCard';
 import type { Document } from '@/types';
 import type { Note } from '@/services/notes';
 
@@ -197,22 +198,25 @@ const HomeTab: React.FC = () => {
           </div>
         )}
 
-        <div className="min-w-0">
-          <SectionTitle>Start</SectionTitle>
-          <Action
-            label="New note"
-            shortcut="Ctrl N"
-            onClick={() => window.dispatchEvent(new CustomEvent('workspace:create-note'))}
-          />
-          <Action label="Import PDF…" shortcut="Ctrl O" onClick={() => void importPdf()} />
-          <Action
-            label="Search everything"
-            shortcut="Ctrl K"
-            onClick={() => window.dispatchEvent(new CustomEvent('command-palette:toggle'))}
-          />
-          <p className="mt-3 px-2 text-xs text-[var(--fg-tertiary)]">
-            Drop PDFs anywhere to add them to your library.
-          </p>
+        <div className="min-w-0 space-y-6">
+          <section>
+            <SectionTitle>Start</SectionTitle>
+            <Action
+              label="New note"
+              shortcut="Ctrl N"
+              onClick={() => window.dispatchEvent(new CustomEvent('workspace:create-note'))}
+            />
+            <Action label="Import PDF…" shortcut="Ctrl O" onClick={() => void importPdf()} />
+            <Action
+              label="Search everything"
+              shortcut="Ctrl K"
+              onClick={() => window.dispatchEvent(new CustomEvent('command-palette:toggle'))}
+            />
+            <p className="mt-3 px-2 text-xs text-[var(--fg-tertiary)]">
+              Drop PDFs anywhere to add them to your library.
+            </p>
+          </section>
+          <InboxCard />
         </div>
       </div>
     </div>
