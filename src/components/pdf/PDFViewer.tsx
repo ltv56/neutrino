@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import type * as pdfjsLib from 'pdfjs-dist';
 import { documentPositionTracker } from '@/services';
 import { tabPositionTracker } from '@/services/tabPositionTracker';
-import type { Document } from '@/types';
+import type { Document, Highlight } from '@/types';
 import HighlightOverlay from './HighlightOverlay';
 import PDFToolbar from './PDFToolbar';
 import { useHighlights } from '@/hooks/useHighlights';
@@ -18,10 +18,12 @@ import { CitedPaperDock } from './CitedPaper';
 import CommentColumn from './CommentColumn';
 import CommentDock from './CommentDock';
 import { countComments, hasComment } from '@/lib/comments';
+import { otherSessionOf } from '@/lib/highlightFilter';
 import { figuresGoToNote } from '@/lib/figureCapture';
 import { anchorRects, scaleRects, type Rect } from '@/lib/highlightGeometry';
 import BacklinksSlidePanel from '@/components/links/BacklinksSlidePanel';
 import { useExitFade, type ExitOptions } from '@/lib/useExitFade';
+import HighlightFilterMenu from './HighlightFilterMenu';
 import SelectionToolbar from './SelectionToolbar';
 import AreaSelectLayer from './AreaSelectLayer';
 import AreaActions from './AreaActions';
@@ -36,6 +38,8 @@ import { usePdfWheelZoom } from '@/hooks/usePdfWheelZoom';
 import { usePdfZoom, type Point } from '@/hooks/usePdfZoom';
 import { usePdfReadingProgress } from '@/hooks/usePdfReadingProgress';
 import { usePdfJumpEvents } from '@/hooks/usePdfJumpEvents';
+import { useHighlightFilter } from '@/hooks/useHighlightFilter';
+import { useSessionsContext } from '@/hooks/sessions/useSessionsContext';
 import { useCitationPreferences } from '@/hooks/useCitationPreferences';
 import { usePaperCitations } from '@/hooks/usePaperCitations';
 import { usePdfDocument } from '@/hooks/usePdfDocument';
@@ -252,7 +256,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     startEdit,
     cancelEdit,
     setEditingDraft,
-    createFromSelection,
+    createFromSelection: markSelection,
     createFromArea,
     saveNote,
     deleteHighlight,
@@ -266,6 +270,29 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     clearTextSelection,
   });
 
+  const { sessions, currentSession } = useSessionsContext();
+  const highlightFilter = useHighlightFilter(highlights, documentId, editingId);
+  const { shown, fadedIds, reveal } = highlightFilter;
+  const sessionName = (id: string): string => sessions.find((s) => s.id === id)?.title ?? 'Another session';
+  const sourceOf = (h: Highlight): string | undefined => {
+    const from = otherSessionOf(h, currentSession?.id);
+    return from ? sessionName(from) : undefined;
+  };
+  // What the reader just made, recolored or followed a link to must not vanish into the filter
+  const createFromSelection: typeof markSelection = async (kind, color) => {
+    const created = await markSelection(kind, color);
+    if (created) reveal(created.id);
+    return created;
+  };
+  const recolor = (highlight: Highlight, color: string): void => {
+    reveal(highlight.id);
+    void changeColor(highlight, color);
+  };
+  const showHighlight = useCallback((id: string): void => {
+    reveal(id);
+    pulseHighlight(id);
+  }, [reveal, pulseHighlight]);
+
   const [isPickingArea, setIsPickingArea] = useState(false);
   // drawn, and waiting for the reader to say where it goes
   const [pickedArea, setPickedArea] = useState<Rect | null>(null);
@@ -275,7 +302,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   }, []);
   useEffect(() => cancelArea, [documentId, currentPage, cancelArea]);
 
-  const hasPageComments = highlights.some((h) => h.id === editingId || hasComment(h));
+  const hasPageComments = shown.some((h) => h.id === editingId || hasComment(h));
 
   const persistCommentsOpen = useCallback(
     (next: boolean, remember = true) => {
@@ -571,7 +598,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
 
   // an open comment closes before the find bar, but only one that is on screen to be closed
   const commentTakesEsc =
-    !editingId && highlights.some((h) => h.id === activeId) && (showColumn || showDock || !isLinksOver);
+    !editingId && shown.some((h) => h.id === activeId) && (showColumn || showDock || !isLinksOver);
 
   usePdfKeyboardShortcuts({
     isFocused,
@@ -586,7 +613,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   });
   // page 1 before the document has loaded is not a position: saving it would wipe the real one
   usePdfReadingProgress(!loading && !error && document?.id === documentId ? documentId : undefined, currentPage);
-  usePdfJumpEvents(documentId, jumpToPage, pulseHighlight);
+  usePdfJumpEvents(documentId, jumpToPage, showHighlight);
 
   const { pending: pendingQuote, setPending: setPendingQuote, send: sendQuote, addText, addFigure, sessionId } = useQuoteToNote({
     docTitle: document?.title,
@@ -617,7 +644,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   }, [initialScrollPosition]);
 
   // A card shows on its own when it is the active (or edited) one, even with the column closed
-  const activeCardVisible = highlights.some(
+  const activeCardVisible = shown.some(
     (h) => h.id === editingId || (h.id === activeId && hasComment(h))
   );
 
@@ -692,7 +719,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   const commentColumn = (mode: 'column' | 'overlay') => (
     <CommentColumn
       // a column open only for a cited paper does not bring the closed comments back
-      highlights={mode === 'overlay' || commentsWantColumn ? highlights : highlights.filter((h) => h.id === activeId || h.id === editingId)}
+      highlights={mode === 'overlay' || commentsWantColumn ? shown : shown.filter((h) => h.id === activeId || h.id === editingId)}
       beside={mode === 'column' ? citedCard : null}
       currentScale={currentScale}
       mode={mode}
@@ -709,7 +736,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       onCancel={cancelEdit}
       onDraftChange={setEditingDraft}
       onDelete={deleteHighlight}
-      onColor={changeColor}
+      onColor={recolor}
+      sourceOf={sourceOf}
     />
   );
 
@@ -744,7 +772,9 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
                 />
                 {/* Highlight overlay */}
                 <HighlightOverlay
-                  highlights={highlights}
+                  highlights={shown}
+                  fadedIds={fadedIds}
+                  sourceOf={sourceOf}
                   canvasWidth={canvasDimensions.width}
                   canvasHeight={canvasDimensions.height}
                   currentScale={currentScale}
@@ -753,7 +783,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
                   activeId={activeId}
                   anchorPulse={anchorPulse}
                   onHighlightDelete={deleteHighlight}
-                  onHighlightColor={changeColor}
+                  onHighlightColor={recolor}
                 />
 
                 {drawnText && (
@@ -910,7 +940,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
         )}
         {showDock && !showCitedDock && (
           <CommentDock
-            highlights={highlights}
+            highlights={shown}
             activeId={activeId}
             editingId={editingId}
             pulse={cardPulse}
@@ -921,7 +951,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
             onCancel={cancelEdit}
             onDraftChange={setEditingDraft}
             onDelete={deleteHighlight}
-            onColor={changeColor}
+            onColor={recolor}
+            sourceOf={sourceOf}
           />
         )}
 
@@ -952,8 +983,9 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
           isBacklinksOpen={isBacklinksPanelOpen}
           linkCount={linkCount + citedPapers.length}
           onToggleBacklinks={() => setIsBacklinksPanelOpen(!isBacklinksPanelOpen)}
+          highlightFilter={<HighlightFilterMenu controls={highlightFilter} sessionName={sessionName} />}
           commentsOpen={commentsVisible}
-          commentCount={countComments(highlights)}
+          commentCount={countComments(shown)}
           onToggleComments={toggleComments}
           currentPage={currentPage}
           totalPages={totalPages}

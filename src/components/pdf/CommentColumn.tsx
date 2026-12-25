@@ -43,6 +43,7 @@ interface CommentColumnProps {
   onDraftChange?: (id: string, note: string, linkedNoteId: string | undefined) => void;
   onDelete: (highlight: Highlight) => void;
   onColor: (highlight: Highlight, color: string) => void;
+  sourceOf?: (highlight: Highlight) => string | undefined;
 }
 
 // Where on a card's left edge the link ends: level with its first line.
@@ -70,6 +71,7 @@ const CommentColumn: React.FC<CommentColumnProps> = ({
   onDraftChange,
   onDelete,
   onColor,
+  sourceOf,
 }) => {
   const [heights, setHeights] = useState<Record<string, number>>({});
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -237,6 +239,7 @@ const CommentColumn: React.FC<CommentColumnProps> = ({
             onDraftChange={onDraftChange ? (note, linkedNoteId) => onDraftChange(h.id, note, linkedNoteId) : undefined}
             onDelete={() => onDelete(h)}
             onColor={(color) => onColor(h, color)}
+            source={sourceOf?.(h)}
             onHeight={onHeight}
           />
         </div>

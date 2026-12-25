@@ -21,6 +21,8 @@ interface PDFToolbarProps {
   isBacklinksOpen: boolean;
   linkCount: number;
   onToggleBacklinks: () => void;
+  /** The button that picks which highlights are shown. */
+  highlightFilter: React.ReactNode;
   commentsOpen: boolean;
   commentCount: number;
   onToggleComments: () => void;
@@ -48,6 +50,7 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
   isBacklinksOpen,
   linkCount,
   onToggleBacklinks,
+  highlightFilter,
   commentsOpen,
   commentCount,
   onToggleComments,
@@ -272,6 +275,7 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
             <SquareDashedMousePointer size={14} strokeWidth={1.75} />
           </button>
         </Tooltip>
+        {highlightFilter}
         <Tooltip content={commentsOpen ? 'Hide comments' : 'Show comments'} placement="top">
           <button
             type="button"
