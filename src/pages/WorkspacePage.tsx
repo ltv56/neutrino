@@ -17,7 +17,7 @@ import Tooltip from '@/components/common/Tooltip';
 import { PaneContext } from '@/contexts/PaneContext';
 import { navHistory } from '@/lib/navHistory';
 import { restoreView } from '@/lib/pdfViews';
-import { paneShowing } from '@/lib/shownPane';
+import { paneShowing, paneWith } from '@/lib/shownPane';
 import { cycleTab, tabAfterClose } from '@/lib/tabNavigation';
 
 const SINGLETON_TITLES = { inbox: 'Inbox', library: 'Library', sessions: 'Sessions', trash: 'Trash' } as const;
@@ -398,11 +398,11 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
     return [...prevTabs, newTab];
   };
 
-  const openDocumentTab = useCallback((documentId: string, title: string, page?: number) => {
+  const openDocumentTab = useCallback((documentId: string, title: string, page?: number, pane = focusedPanel) => {
     const tabId = `doc-${documentId}`;
 
-    // Open in focused panel when split view is active
-    if (splitViewOpen && focusedPanel === 'secondary') {
+    if (splitViewOpen && pane === 'secondary') {
+      setFocusedPanel('secondary');
       setSecondaryTabs(prevTabs => {
         const existingTab = prevTabs.find(tab => tab.id === tabId);
         if (existingTab) {
@@ -561,8 +561,10 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
   // Expose handlers via window events
   useEffect(() => {
     const handleOpenDocument = (e: CustomEvent) => {
-      const { documentId, title, page } = e.detail;
-      openDocumentTab(documentId, title, page);
+      const { documentId, title, page, reuse } = e.detail;
+      const secondary = splitViewOpen ? { tabs: secondaryTabs, activeId: activeSecondaryTabId } : undefined;
+      const open = reuse ? paneWith(documentId, { tabs, activeId: activeTabId }, secondary, focusedPanel) : undefined;
+      openDocumentTab(documentId, title, page, open);
     };
 
     const handleOpenNote = (e: CustomEvent) => {
@@ -597,7 +599,7 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
       window.removeEventListener('workspace:open-trash', handleOpenTrash);
       window.removeEventListener('workspace:open-inbox', handleOpenInbox);
     };
-  }, [openDocumentTab, openNoteTab, createNewNote, openSingletonTab]);
+  }, [openDocumentTab, openNoteTab, createNewNote, openSingletonTab, tabs, activeTabId, secondaryTabs, activeSecondaryTabId, splitViewOpen, focusedPanel]);
 
   // Restore tabs from localStorage on mount
   useEffect(() => {

@@ -12,3 +12,13 @@ export function paneShowing(documentId: string, primary: PaneTabs, secondary: Pa
   if (shows(primary)) return 'primary';
   return secondary && shows(secondary) ? 'secondary' : undefined;
 }
+
+/** The pane that has the document open, on screen or in a hidden tab. */
+export function paneWith(documentId: string, primary: PaneTabs, secondary: PaneTabs | undefined, focused: Pane): Pane | undefined {
+  const has = (p: PaneTabs | undefined): boolean => p?.tabs.some((t) => t.documentId === documentId) ?? false;
+  const inPrimary = has(primary);
+  const inSecondary = has(secondary);
+  if (inPrimary && inSecondary) return paneShowing(documentId, primary, secondary) ?? focused;
+  if (inPrimary) return 'primary';
+  return inSecondary ? 'secondary' : undefined;
+}

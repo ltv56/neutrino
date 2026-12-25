@@ -41,7 +41,7 @@ const openHighlight = ({ id, document_id: documentId, document_title: title, pag
   if (!documentId) return;
   // for a viewer that has to mount first; the event below reaches one already there
   setPendingPulse(documentId, id);
-  window.dispatchEvent(new CustomEvent('workspace:open-document', { detail: { documentId, title, page } }));
+  window.dispatchEvent(new CustomEvent('workspace:open-document', { detail: { documentId, title, page, reuse: true } }));
   setTimeout(() => {
     window.dispatchEvent(new CustomEvent('pdf:jump-to-page', { detail: { documentId, page, highlightId: id } }));
   }, 0);
@@ -67,7 +67,7 @@ const TrashTab: React.FC = () => {
           label: 'Open',
           onClick: () =>
             window.dispatchEvent(
-              new CustomEvent('workspace:open-document', { detail: { documentId: item.id, title: item.title } })
+              new CustomEvent('workspace:open-document', { detail: { documentId: item.id, title: item.title, reuse: true } })
             ),
         });
         return;
