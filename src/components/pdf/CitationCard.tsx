@@ -14,6 +14,10 @@ interface CitationCardProps {
   onDone: () => void;
   /** The content came in: the card has its final size. */
   onReady: () => void;
+  /** Goes to the list of references. Without it a click on the citation does that. */
+  onShowReference?: () => void;
+  /** In the dock: the buttons go beside the title, as below the highlights they would be out of view. */
+  isWide?: boolean;
 }
 
 interface PaperNotes {
@@ -51,8 +55,23 @@ const openNote = ({ id, title }: { id: string; title: string }): void => {
   window.dispatchEvent(new CustomEvent('open-note-split-view', { detail: { noteId: id, title } }));
 };
 
+const HIGHLIGHT_EVENTS = ['highlight-created', 'highlights-changed'];
 const ROW = `-mx-1.5 block w-[calc(100%+12px)] rounded px-1.5 py-1 text-left hover:bg-[var(--bg-popup-hover)] ${FOCUS_RING_CLASS}`;
+const BUTTON = `h-[26px] rounded-md px-2.5 hover:bg-[var(--bg-popup-hover)] ${FOCUS_RING_CLASS}`;
+const BUTTON_STYLE = { border: '1px solid var(--pane-focus)', background: 'var(--bg-secondary)' };
 const count = (n: number, what: string): string => `${n} ${what}${n === 1 ? '' : 's'}`;
+
+const ReferenceButton: React.FC<{ onClick: () => void }> = ({ onClick }) => (
+  <button
+    type="button"
+    data-tooltip="Go to it in the list of references"
+    className={BUTTON}
+    style={{ color: 'var(--fg-secondary)' }}
+    onClick={onClick}
+  >
+    Reference
+  </button>
+);
 
 const HighlightRow: React.FC<{ highlight: Highlight; onOpen: () => void }> = ({ highlight, onOpen }) => (
   <button type="button" className={`${ROW} flex! gap-2`} onClick={onOpen}>
@@ -71,19 +90,29 @@ const HighlightRow: React.FC<{ highlight: Highlight; onOpen: () => void }> = ({ 
   </button>
 );
 
-const LibraryPaper: React.FC<{ paper: PaperFacts; onDone: () => void; onReady: () => void }> = ({ paper, onDone, onReady }) => {
+interface LibraryPaperProps extends Omit<CitationCardProps, 'cited'> {
+  paper: PaperFacts;
+}
+
+const LibraryPaper: React.FC<LibraryPaperProps> = ({ paper, onDone, onReady, onShowReference, isWide }) => {
   const [known, setKnown] = useState<PaperNotes | null>(null);
 
   useEffect(() => {
     let isStale = false;
-    loadPaper(paper.id).then(
-      (loaded) => {
-        if (!isStale) setKnown(loaded);
-      },
-      (error) => log.warn('[citations] Failed to load a cited paper:', paper.id, error)
-    );
+    const load = (): void => {
+      loadPaper(paper.id).then(
+        (loaded) => {
+          if (!isStale) setKnown(loaded);
+        },
+        (error) => log.warn('[citations] Failed to load a cited paper:', paper.id, error)
+      );
+    };
+    load();
+    // a card beside the page stays while the paper is read in the other pane
+    for (const name of HIGHLIGHT_EVENTS) window.addEventListener(name, load);
     return () => {
       isStale = true;
+      for (const name of HIGHLIGHT_EVENTS) window.removeEventListener(name, load);
     };
   }, [paper.id]);
 
@@ -99,14 +128,27 @@ const LibraryPaper: React.FC<{ paper: PaperFacts; onDone: () => void; onReady: (
     run();
     onDone();
   };
+  const buttons = (
+    <>
+      <button type="button" className={BUTTON} style={BUTTON_STYLE} onClick={act(() => openPaper(paper, known.name))}>
+        Open beside
+      </button>
+      {onShowReference && <ReferenceButton onClick={onShowReference} />}
+    </>
+  );
   return (
     <div className="grid gap-2">
-      <div>
-        <div className="line-clamp-3 text-[13px] font-semibold leading-snug">{paper.paper_title || known.name}</div>
-        <div className="mt-0.5" style={{ color: 'var(--fg-secondary)' }}>
-          {progressLabel(known.readTo, paper.page_count)}
-          {total > 0 && ` · ${count(total, 'highlight')}`}
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <div className={`${isWide ? 'line-clamp-1' : 'line-clamp-3'} text-[13px] font-semibold leading-snug`}>
+            {paper.paper_title || known.name}
+          </div>
+          <div className="mt-0.5" style={{ color: 'var(--fg-secondary)' }}>
+            {progressLabel(known.readTo, paper.page_count)}
+            {total > 0 && ` · ${count(total, 'highlight')}`}
+          </div>
         </div>
+        {isWide && <div className="flex shrink-0 gap-1">{buttons}</div>}
       </div>
       {shown.length > 0 && (
         <div>
@@ -122,17 +164,16 @@ const LibraryPaper: React.FC<{ paper: PaperFacts; onDone: () => void; onReady: (
           {otherNotes.length > 0 && <span style={{ color: 'var(--fg-tertiary)' }}> +{otherNotes.length}</span>}
         </button>
       )}
-      <div className="flex items-center justify-between">
-        <button
-          type="button"
-          className={`h-[26px] rounded-md px-2.5 hover:bg-[var(--bg-popup-hover)] ${FOCUS_RING_CLASS}`}
-          style={{ border: '1px solid var(--pane-focus)', background: 'var(--bg-secondary)' }}
-          onClick={act(() => openPaper(paper, known.name))}
-        >
-          Open beside
-        </button>
-        {more > 0 && <span style={{ color: 'var(--fg-tertiary)' }}>{more} more</span>}
-      </div>
+      {!isWide && (
+        <div className="flex items-center gap-1.5">
+          {buttons}
+          {more > 0 && (
+            <span className="ml-auto whitespace-nowrap" style={{ color: 'var(--fg-tertiary)' }}>
+              {more} more
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 };
@@ -140,19 +181,34 @@ const LibraryPaper: React.FC<{ paper: PaperFacts; onDone: () => void; onReady: (
 const withoutLabel = (text: string): string => text.replace(/^\s*(?:\[[^\]]{1,12}\]|\d{1,3}\.)\s*/, '');
 
 /** What a citation stands for: a paper in the library with what the reader marked in it, or the text of the reference. */
-const CitationCard: React.FC<CitationCardProps> = ({ cited, onDone, onReady }) => {
+const CitationCard: React.FC<CitationCardProps> = ({ cited, isWide, onDone, onReady, onShowReference }) => {
   const [first] = cited;
   const isPaper = cited.length === 1 && first.paper !== null;
   useEffect(() => {
     if (!isPaper) onReady();
   }, [isPaper, onReady]);
 
-  if (isPaper && first.paper) return <LibraryPaper paper={first.paper} onDone={onDone} onReady={onReady} />;
+  if (isPaper && first.paper) {
+    return (
+      <LibraryPaper
+        key={first.paper.id}
+        paper={first.paper}
+        isWide={isWide}
+        onDone={onDone}
+        onReady={onReady}
+        onShowReference={onShowReference}
+      />
+    );
+  }
   if (cited.length === 1) {
     return (
       <div className="grid gap-1.5">
-        <div className="line-clamp-5">{withoutLabel(first.reference.text)}</div>
-        <div style={{ color: 'var(--fg-tertiary)' }}>Not in your library</div>
+        {/* a long list of authors must not push the title out where there is room for it */}
+        <div className={onShowReference ? 'line-clamp-12' : 'line-clamp-5'}>{withoutLabel(first.reference.text)}</div>
+        <div className="flex items-center justify-between" style={{ color: 'var(--fg-tertiary)' }}>
+          Not in your library
+          {onShowReference && <ReferenceButton onClick={onShowReference} />}
+        </div>
       </div>
     );
   }
@@ -168,8 +224,11 @@ const CitationCard: React.FC<CitationCardProps> = ({ cited, onDone, onReady }) =
   };
   return (
     <div className="grid gap-1.5">
-      <div style={{ color: 'var(--fg-secondary)' }}>
-        {count(cited.length, 'paper')} · {inLibrary > 0 ? `${inLibrary} in your library` : 'none in your library'}
+      <div className="flex items-center justify-between" style={{ color: 'var(--fg-secondary)' }}>
+        <span>
+          {count(cited.length, 'paper')} · {inLibrary > 0 ? `${inLibrary} in your library` : 'none in your library'}
+        </span>
+        {onShowReference && <ReferenceButton onClick={onShowReference} />}
       </div>
       <div className="-mx-1.5 max-h-[240px] overflow-y-auto">
         {cited.map(({ reference, paper }) =>

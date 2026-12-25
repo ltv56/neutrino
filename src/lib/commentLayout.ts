@@ -52,6 +52,12 @@ export function packCards(cards: CardInput[], gap: number, top = 0): CardPlaceme
     });
 }
 
+// For a page that fits the viewer: a card just asked for, level with its place, or first when the column has other cards.
+export function layoutWithLead(lead: CardInput, cards: CardInput[], gap: number, pageHeight: number): CardPlacement[] {
+  if (cards.length === 0) return [{ id: lead.id, top: Math.max(0, Math.min(lead.anchorY, pageHeight - lead.height)) }];
+  return [{ id: lead.id, top: 0 }, ...packCards(cards, gap, lead.height + gap)];
+}
+
 export interface FloatInput {
   rects: Rect[];
   pageWidth: number;

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Highlight } from '@/types';
+import type { Highlight, HighlightRect } from '@/types';
 import { anchorRects, scaleRects } from '@/lib/highlightGeometry';
-import { floatCardPlacement, layoutCards, packCards } from '@/lib/commentLayout';
+import { floatCardPlacement, layoutCards, layoutWithLead, packCards, type CardInput, type CardPlacement } from '@/lib/commentLayout';
 import {
   COMMENT_CARD_ESTIMATED_HEIGHT,
   COMMENT_CARD_GAP,
@@ -9,9 +9,20 @@ import {
   COMMENT_CARD_MIN_WIDTH,
   COMMENT_COLUMN_WIDTH,
 } from '@/constants/comments';
+import type { PageCitation } from '@/lib/citations/citedAt';
+import { CitedPaperCard } from './CitedPaper';
 import CommentCard from './CommentCard';
 import { hasComment } from '@/lib/comments';
 import type { Pulse } from '@/hooks/useHighlights';
+
+/** A citation shown beside the page. */
+export interface CitedBeside {
+  cited: PageCitation[];
+  /** Where it stands at scale 1; null on another page. */
+  rect: HighlightRect | null;
+  onShowReference: () => void;
+  onClose: () => void;
+}
 
 interface CommentColumnProps {
   highlights: Highlight[];
@@ -21,6 +32,7 @@ interface CommentColumnProps {
   pageWidth: number;
   pageHeight: number;
   pack?: boolean; // column only: stack cards from the top instead of beside their highlights
+  beside?: CitedBeside | null; // column only
   activeId: string | null;
   pulse: Pulse;
   editingId: string | null;
@@ -34,6 +46,8 @@ interface CommentColumnProps {
 
 // Where on a card's left edge the link ends: level with its first line.
 const CARD_LINK_Y = 18;
+// Never the id of a highlight, those are UUIDs
+const CITED_ID = 'cited-paper';
 // The column starts this far right of the page.
 const COLUMN_OFFSET = 4;
 
@@ -44,6 +58,7 @@ const CommentColumn: React.FC<CommentColumnProps> = ({
   pageWidth,
   pageHeight,
   pack = false,
+  beside = null,
   activeId,
   pulse,
   editingId,
@@ -60,6 +75,9 @@ const CommentColumn: React.FC<CommentColumnProps> = ({
   const onHeight = useCallback((id: string, height: number) => {
     setHeights((prev) => (prev[id] === height ? prev : { ...prev, [id]: height }));
   }, []);
+  const onCitedHeight = useCallback((height: number) => onHeight(CITED_ID, height), [onHeight]);
+  const hasCited = beside !== null;
+  const citedRect = beside?.rect ?? null;
 
   const visible = useMemo(
     () =>
@@ -94,12 +112,17 @@ const CommentColumn: React.FC<CommentColumnProps> = ({
     }
 
     const anchors = visible.map((h) => ({ id: h.id, anchorY: rectsOf(h)[0]?.y ?? 0, height: heightOf(h) }));
-    const tops =
-      pack && mode === 'column'
-        ? packCards(anchors, COMMENT_CARD_GAP, COMMENT_COLUMN_TOP)
-        : layoutCards(anchors, COMMENT_CARD_GAP, editingId ?? activeId ?? undefined, mode === 'column' ? COMMENT_COLUMN_TOP : 0);
+    const lead: CardInput | null = hasCited
+      ? { id: CITED_ID, anchorY: (citedRect?.y ?? 0) * currentScale, height: heights[CITED_ID] ?? COMMENT_CARD_ESTIMATED_HEIGHT }
+      : null;
+    let tops: CardPlacement[];
+    if (!pack || mode !== 'column') {
+      const pivot = editingId ?? activeId ?? lead?.id;
+      tops = layoutCards(lead ? [...anchors, lead] : anchors, COMMENT_CARD_GAP, pivot, COMMENT_COLUMN_TOP);
+    } else if (lead) tops = layoutWithLead(lead, anchors, COMMENT_CARD_GAP, pageHeight);
+    else tops = packCards(anchors, COMMENT_CARD_GAP, COMMENT_COLUMN_TOP);
     return new Map(tops.map((p) => [p.id, { left: 0, right: 0, top: p.top }]));
-  }, [visible, heights, currentScale, activeId, editingId, mode, pack, pageWidth, pageHeight]);
+  }, [visible, heights, currentScale, activeId, editingId, mode, pack, pageWidth, pageHeight, hasCited, citedRect]);
 
   // A packed card no longer sits beside its passage, so the selected or hovered one is joined to it by a line.
   const linked = pack && mode === 'column' ? visible.find((h) => h.id === (editingId ?? activeId ?? hoveredId)) : undefined;
@@ -162,6 +185,26 @@ const CommentColumn: React.FC<CommentColumnProps> = ({
           />
           <circle cx={link.x1} cy={link.y1} r="2.5" fill="var(--fg-tertiary)" />
         </svg>
+      )}
+      {beside && (
+        <div
+          className="motion-fade"
+          style={{
+            position: 'absolute',
+            left: 0,
+            right: 0,
+            top: 0,
+            transform: `translateY(${placements.get(CITED_ID)?.top ?? 0}px)`,
+            transition: glide ? 'transform 180ms ease-out' : 'none',
+          }}
+        >
+          <CitedPaperCard
+            cited={beside.cited}
+            onShowReference={beside.onShowReference}
+            onClose={beside.onClose}
+            onHeight={onCitedHeight}
+          />
+        </div>
       )}
       {visible.map((h) => {
         const { top = 0, ...box } = placements.get(h.id) ?? {};

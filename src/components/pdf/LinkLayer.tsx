@@ -14,7 +14,12 @@ interface LinkLayerProps {
   width: number;
   height: number;
   citations: PageCitation[];
-  onOpen: (link: PdfLink) => void;
+  isUnderlined: boolean;
+  /** Hovering a citation shows its paper; otherwise a click does, elsewhere. */
+  hasHoverCard: boolean;
+  /** The citation shown beside the page. */
+  marked: PdfLink['rect'][];
+  onOpen: (link: PdfLink, cited: PageCitation[]) => void;
 }
 
 const ADDRESS_DELAY_MS = 450;
@@ -86,7 +91,7 @@ const LinkAddress: React.FC<{ url: string; anchorRef: RefObject<HTMLElement | nu
  * Makes the links of a page work. Like the highlights it tests coordinates on the page container:
  * an element over the text would stop a selection from starting on a link.
  */
-const LinkLayer: React.FC<LinkLayerProps> = ({ page, viewport, width, height, citations, onOpen }) => {
+const LinkLayer: React.FC<LinkLayerProps> = ({ page, viewport, width, height, citations, isUnderlined, hasHoverCard, marked, onOpen }) => {
   const [ownLinks, setOwnLinks] = useState<PdfLink[]>([]);
   const [hovered, setHovered] = useState<PdfLink | null>(null);
   const links = useMemo(() => [...ownLinks, ...linksFor(citations)], [ownLinks, citations]);
@@ -96,9 +101,9 @@ const LinkLayer: React.FC<LinkLayerProps> = ({ page, viewport, width, height, ci
   }, [hovered, citations, viewport]);
   const layerRef = useRef<HTMLDivElement>(null);
   const hoverRef = useRef<HTMLDivElement>(null);
-  const onOpenRef = useRef(onOpen);
+  const openRef = useRef<(link: PdfLink) => void>(() => {});
   useEffect(() => {
-    onOpenRef.current = onOpen;
+    openRef.current = (link) => onOpen(link, 'dest' in link ? citedAt(citations, link.rect) : []);
   });
 
   useEffect(() => {
@@ -142,7 +147,7 @@ const LinkLayer: React.FC<LinkLayerProps> = ({ page, viewport, width, height, ci
       const link = linkUnder(e);
       if (!link) return;
       e.preventDefault(); // tells the highlights below that the click is taken
-      onOpenRef.current(link);
+      openRef.current(link);
     };
 
     host.addEventListener('mousemove', onMove);
@@ -165,14 +170,17 @@ const LinkLayer: React.FC<LinkLayerProps> = ({ page, viewport, width, height, ci
       style={{ left: 16, width, height, zIndex: 3, mixBlendMode: 'multiply' }}
     >
       {citations
-        .filter(({ paper }) => paper !== null)
+        .filter(({ paper }) => isUnderlined && paper !== null)
         .flatMap(({ boxes }) => boxes)
         .map((box, i) => (
           <div key={i} className="pdf-cited-known" style={boxOf(viewport, box)} />
         ))}
+      {marked.map((rect) => (
+        <div key={rect.join()} className="pdf-link-hover" style={boxOf(viewport, rect)} />
+      ))}
       {hovered && <div ref={hoverRef} className="pdf-link-hover" style={boxOf(viewport, hovered.rect)} />}
       {hovered && 'url' in hovered && <LinkAddress key={hovered.rect.join()} url={hovered.url} anchorRef={hoverRef} />}
-      <CitationHover spot={spot} />
+      {hasHoverCard && <CitationHover spot={spot} />}
     </div>
   );
 };
