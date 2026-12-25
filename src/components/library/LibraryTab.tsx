@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, BookOpen, Check, Ellipsis, FileDown, FileUp, Plus, Search, Trash, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, BookOpen, Check, Ellipsis, FileDown, FileUp, FolderInput, Plus, Search, Trash, X } from 'lucide-react';
 import { documentService, pdfService, alreadyInLibraryMessage } from '@/services';
 import { useSessionsContext } from '@/hooks';
 import { useToast } from '@/contexts/ToastContext';
 import { filterAndSortLibrary, type LibrarySortDir, type LibrarySortField } from '@/lib/libraryTable';
 import { ExportDialog } from '@/components/export/ExportDialog';
+import { useImportFolder } from '@/hooks/useImportFolder';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import AnchoredMenu from '@/components/layout/sidebar/AnchoredMenu';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
@@ -22,6 +23,8 @@ const LibraryTab: React.FC = () => {
   const { currentSession } = useSessionsContext();
   const [documents, setDocuments] = useState<Document[]>([]);
   const [isExporting, setIsExporting] = useState(false);
+  const [libraryMenu, setLibraryMenu] = useState<HTMLElement | null>(null);
+  const importFolder = useImportFolder();
   const [sessionDocIds, setSessionDocIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
@@ -232,12 +235,15 @@ const LibraryTab: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => setIsExporting(true)}
-            className={`h-7 px-2.5 rounded-md text-xs inline-flex items-center gap-1.5 transition-colors hover:bg-[var(--bg-active)] whitespace-nowrap ${FOCUS_RING_CLASS}`}
-            style={{ color: 'var(--fg-secondary)' }}
+            aria-label="Library actions"
+            aria-haspopup="menu"
+            aria-expanded={libraryMenu !== null}
+            data-tooltip={libraryMenu ? '' : 'More actions'}
+            disabled={importFolder.isBusy}
+            onClick={(e) => setLibraryMenu(libraryMenu ? null : e.currentTarget)}
+            className={`w-7 h-7 inline-grid place-items-center rounded-md text-[var(--fg-secondary)] hover:text-[var(--fg-primary)] hover:bg-[var(--bg-active)] aria-expanded:bg-[var(--bg-active)] transition-colors ${FOCUS_RING_CLASS}`}
           >
-            <FileDown size={13} strokeWidth={1.75} />
-            <span>Export library…</span>
+            <Ellipsis size={15} strokeWidth={1.75} />
           </button>
           <button
             type="button"
@@ -251,6 +257,37 @@ const LibraryTab: React.FC = () => {
       </div>
 
       {isExporting && <ExportDialog onClose={() => setIsExporting(false)} />}
+      {importFolder.dialog}
+      {libraryMenu && (
+        <AnchoredMenu anchor={libraryMenu} onClose={() => setLibraryMenu(null)}>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setLibraryMenu(null);
+              importFolder.start();
+            }}
+            className={`w-full px-2.5 py-1.5 rounded-md text-left text-[13px] font-normal flex items-center gap-2.5 whitespace-nowrap transition-colors ${FOCUS_RING_CLASS}`}
+            style={{ color: 'var(--fg-primary)' }}
+          >
+            <FolderInput size={14} strokeWidth={1.65} style={{ color: 'var(--fg-secondary)' }} />
+            <span>Import exported folder…</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setLibraryMenu(null);
+              setIsExporting(true);
+            }}
+            className={`w-full px-2.5 py-1.5 rounded-md text-left text-[13px] font-normal flex items-center gap-2.5 whitespace-nowrap transition-colors ${FOCUS_RING_CLASS}`}
+            style={{ color: 'var(--fg-primary)' }}
+          >
+            <FileDown size={14} strokeWidth={1.65} style={{ color: 'var(--fg-secondary)' }} />
+            <span>Export library…</span>
+          </button>
+        </AnchoredMenu>
+      )}
 
       {/* Table */}
       <div className="flex-1 min-h-0 overflow-auto px-5 pt-1 pb-3">

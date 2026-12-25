@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Dialog } from '@/components/ui/Dialog';
-import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 import { useToast } from '@/contexts/ToastContext';
 import { useHighlightColors } from '@/hooks/useHighlightColors';
 import { buildExport, countOf, type ExportChoices, type ExportSource } from '@/lib/exportBundle';
@@ -8,6 +7,7 @@ import { colorLabel } from '@/lib/highlightColors';
 import { otherSessionOf } from '@/lib/highlightFilter';
 import { documentService, highlightService, noteService } from '@/services';
 import { exportService } from '@/services/exports';
+import { Choice, ChoiceGroup, MAIN_BUTTON, PLAIN_BUTTON } from './dialogParts';
 
 interface ExportDialogProps {
   /** Without one, the whole library. */
@@ -18,8 +18,6 @@ interface ExportDialogProps {
 interface Loaded extends ExportSource {
   pdfBytes: number;
 }
-
-const BUTTON = `h-7 px-3 rounded-md text-xs font-medium transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${FOCUS_RING_CLASS}`;
 
 async function load(session: ExportDialogProps['session']): Promise<Loaded> {
   const [notes, documents] = await Promise.all([
@@ -39,40 +37,12 @@ async function load(session: ExportDialogProps['session']): Promise<Loaded> {
   return { title: session?.title ?? 'Neutrino library', notes, papers, pdfBytes };
 }
 
-const Choice: React.FC<{ type: 'checkbox' | 'radio'; label: string; detail?: string; checked: boolean; disabled?: boolean; onChange: () => void }> = ({
-  type,
-  label,
-  detail,
-  checked,
-  disabled,
-  onChange,
-}) => (
-  <label className={`flex items-center gap-2 py-1 text-[13px] ${disabled ? 'opacity-50' : 'cursor-pointer'}`} style={{ color: 'var(--fg-primary)' }}>
-    <input
-      type={type}
-      name={type === 'radio' ? 'export-as' : undefined}
-      checked={checked}
-      disabled={disabled}
-      onChange={onChange}
-      style={{ accentColor: 'var(--accent)' }}
-    />
-    <span>{label}</span>
-    {detail && (
-      <span className="text-xs tabular-nums" style={{ color: 'var(--fg-tertiary)' }}>
-        {detail}
-      </span>
-    )}
-  </label>
-);
-
-const Group: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
-  <fieldset className="mb-3">
-    <legend className="mb-0.5 text-xs" style={{ color: 'var(--fg-tertiary)' }}>
-      {title}
-    </legend>
-    {children}
-  </fieldset>
-);
+// What the choices above do not say by themselves
+function exportHint({ highlights, pdfs, as }: ExportChoices, hasHighlights: boolean): string | null {
+  if (pdfs) return `PDF files are copied, not converted to Markdown.${as === 'file' ? ' Everything is saved in one folder.' : ''}`;
+  if (as === 'file') return "A single file can't be imported back into Neutrino.";
+  return highlights && hasHighlights ? 'To restore highlights on another computer, include the PDF files.' : null;
+}
 
 /** Picks what to export and in which shape; the place is asked for next, by the system. */
 export const ExportDialog: React.FC<ExportDialogProps> = ({ session, onClose }) => {
@@ -105,6 +75,8 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ session, onClose }) 
     [source, choices, preferences]
   );
   const isEmpty = !output || (output.files.length === 0 && output.documentIds.length === 0);
+
+  const hint = isEmpty ? 'Nothing to export. Select at least one item.' : exportHint(choices, highlightCount > 0);
 
   const write = async (): Promise<void> => {
     if (!source || !output) return;
@@ -152,12 +124,12 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ session, onClose }) 
         <p className="mb-3 truncate text-xs" style={{ color: 'var(--fg-tertiary)' }}>
           {session?.title ?? 'All notes and papers'}
         </p>
-        <Group title="Include">
-          <Choice type="checkbox" label="Notes" detail={source ? String(source.notes.length) : undefined} checked={choices.notes} onChange={toggle('notes')} />
+        <ChoiceGroup title="Include">
+          <Choice type="checkbox" label="Notes" detail={source ? countOf(source.notes.length, 'note') : undefined} checked={choices.notes} onChange={toggle('notes')} />
           <Choice
             type="checkbox"
             label="Highlights and comments"
-            detail={source ? (highlightCount > 0 ? `${highlightCount} in ${countOf(markedPapers, 'paper')}` : '0') : undefined}
+            detail={source ? (highlightCount > 0 ? `${countOf(highlightCount, 'highlight')} in ${countOf(markedPapers, 'paper')}` : '0 highlights') : undefined}
             checked={choices.highlights}
             onChange={toggle('highlights')}
           />
@@ -168,14 +140,14 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ session, onClose }) 
             checked={choices.pdfs}
             onChange={toggle('pdfs')}
           />
-        </Group>
-        <Group title="Save as">
-          <Choice type="radio" label="Folder of Markdown files" checked={choices.as === 'folder'} onChange={() => setChoices((prev) => ({ ...prev, as: 'folder' }))} />
-          <Choice type="radio" label="One Markdown file" checked={choices.as === 'file'} onChange={() => setChoices((prev) => ({ ...prev, as: 'file' }))} />
-        </Group>
-        {(error || (source && isEmpty)) && (
+        </ChoiceGroup>
+        <ChoiceGroup title="Format">
+          <Choice type="radio" name="export-as" label="Separate Markdown files" checked={choices.as === 'folder'} onChange={() => setChoices((prev) => ({ ...prev, as: 'folder' }))} />
+          <Choice type="radio" name="export-as" label="Single Markdown file" checked={choices.as === 'file'} onChange={() => setChoices((prev) => ({ ...prev, as: 'file' }))} />
+        </ChoiceGroup>
+        {(error || (source && hint)) && (
           <p role="status" className="mb-3 break-words text-xs" style={{ color: error ? 'var(--danger)' : 'var(--fg-tertiary)' }}>
-            {error ?? 'Nothing to export with these choices.'}
+            {error ?? hint}
           </p>
         )}
         <div className="flex justify-end gap-2 pt-1">
@@ -183,13 +155,12 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ session, onClose }) 
             type="button"
             onClick={onClose}
             disabled={isWriting}
-            className={`${BUTTON} hover:bg-[var(--bg-active)]`}
-            style={{ color: 'var(--fg-secondary)' }}
+            className={PLAIN_BUTTON}
           >
             Cancel
           </button>
-          <button type="submit" disabled={isEmpty || isWriting} className={`${BUTTON} bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--on-accent)]`}>
-            Choose where…
+          <button type="submit" disabled={isEmpty || isWriting} className={MAIN_BUTTON}>
+            Export…
           </button>
         </div>
       </form>

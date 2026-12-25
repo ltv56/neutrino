@@ -31,7 +31,7 @@ export interface ExportFile {
 
 export const countOf = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
-const nameOfPaper = (title: string): string => title.replace(/\.pdf$/i, '');
+export const nameOfPaper = (title: string): string => title.replace(/\s*\.pdf$/i, '');
 const topOf = (h: Highlight): number => anchorRects(h.position_data)[0]?.y ?? 0;
 
 // In one file a note sits under its own title, so its headings go below that

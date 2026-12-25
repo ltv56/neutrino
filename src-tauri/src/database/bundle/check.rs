@@ -10,12 +10,12 @@ pub fn parse_bundle(bytes: &[u8]) -> Result<Bundle, String> {
         format: String,
         version: u32,
     }
-    let head: Head = serde_json::from_slice(bytes).map_err(|_| "This is not a Neutrino export.")?;
+    let head: Head = serde_json::from_slice(bytes).map_err(|_| "This folder isn't a Neutrino export.")?;
     if head.format != FORMAT {
-        return Err("This is not a Neutrino export.".into());
+        return Err("This folder isn't a Neutrino export.".into());
     }
     if head.version > VERSION {
-        return Err("This export was made by a newer Neutrino. Update the app, then import it again.".into());
+        return Err("This export was created in a newer version of Neutrino. Update the app and try again.".into());
     }
     let bundle: Bundle = serde_json::from_slice(bytes).map_err(|e| format!("The export is damaged: {e}"))?;
     check(&bundle).map_err(|what| format!("The export is damaged: {what}"))?;

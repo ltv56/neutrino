@@ -22,8 +22,10 @@ pub struct MergeReport {
     pub new_notes: usize,
     pub new_highlights: usize,
     pub same: usize,
-    pub different_notes: usize,
-    pub different_highlights: usize,
+    /// Their titles here
+    pub different_notes: Vec<String>,
+    /// The paper of each
+    pub different_highlights: Vec<String>,
     /// Left in the Trash: restoring there brings back the newer state
     pub in_trash: usize,
     /// Papers whose PDF is neither in the app nor in the export
@@ -243,9 +245,9 @@ async fn merge_notes(
             n.content = relink(&n.content, from, to);
         }
 
-        let here: Option<(String, Option<String>)> =
-            sqlx::query_as("SELECT content, tags FROM notes WHERE id = ?").bind(&n.id).fetch_optional(&mut *conn).await?;
-        let Some((content, tags)) = here else {
+        let here: Option<(String, String, Option<String>)> =
+            sqlx::query_as("SELECT title, content, tags FROM notes WHERE id = ?").bind(&n.id).fetch_optional(&mut *conn).await?;
+        let Some((title, content, tags)) = here else {
             if is_trashed(conn, &n.id).await? {
                 report.in_trash += 1;
                 continue;
@@ -266,7 +268,7 @@ async fn merge_notes(
             report.same += 1;
             continue;
         }
-        report.different_notes += 1;
+        report.different_notes.push(title);
         match on {
             OnDifferent::Keep => {}
             OnDifferent::Both => {
@@ -390,7 +392,8 @@ async fn merge_highlights(
             report.same += 1;
             continue;
         }
-        report.different_highlights += 1;
+        let title = sqlx::query_scalar("SELECT title FROM documents WHERE id = ?").bind(paper).fetch_one(&mut *conn).await?;
+        report.different_highlights.push(title);
         let (note, metadata) = match on {
             OnDifferent::Keep => continue,
             OnDifferent::Both if mine.is_empty() => (Some(theirs.to_string()), metadata),

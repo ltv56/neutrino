@@ -19,7 +19,7 @@ pub async fn open_export(folder: &Path) -> Result<Export, String> {
     let file = folder.join(FILE_NAME);
     let size = match tokio::fs::metadata(&file).await {
         Ok(m) if m.is_file() => m.len(),
-        _ => return Err(format!("There is no {FILE_NAME} in this folder. Choose a folder that Neutrino exported.")),
+        _ => return Err("This folder isn't a Neutrino export.".into()),
     };
     if size > MAX_DATA_BYTES {
         return Err(format!("{FILE_NAME} is too large to read."));
@@ -184,6 +184,6 @@ mod tests {
     #[tokio::test]
     async fn another_folder_is_refused_with_a_reason() {
         let app = App::new().await;
-        assert!(open_export(&app.root).await.err().unwrap().contains("no neutrino.json"));
+        assert!(open_export(&app.root).await.err().unwrap().contains("isn't a Neutrino export"));
     }
 }

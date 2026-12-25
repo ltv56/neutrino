@@ -328,6 +328,7 @@ pub fn run() {
             commands::export_bundle,
             commands::open_last_export,
             commands::pick_export,
+            commands::preview_picked_export,
             commands::import_picked_export,
             commands::get_documents_size,
             toggle_window_visibility,
