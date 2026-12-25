@@ -36,4 +36,12 @@ describe('stripMarkdown', () => {
     expect(stripMarkdown('See [[doc:Attention Is All...')).toBe('See Attention Is All...');
     expect(stripMarkdown('Links to [[note:Research...')).toBe('Links to Research...');
   });
+
+  it('keeps the words of a table without its lines', () => {
+    expect(stripMarkdown('Top\n| Model | Note |\n| :-- | --: |\n| **T5** | [[Paper\\|this one]]<br>x \\| y |\nEnd')).toBe(
+      'Top Model Note T5 this one x | y End'
+    );
+    expect(stripMarkdown('| a | b |\n| --- | -...')).toBe('a b');
+    expect(stripMarkdown('either a | b')).toBe('either a | b');
+  });
 });

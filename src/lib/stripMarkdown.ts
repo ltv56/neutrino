@@ -10,6 +10,9 @@ export function stripMarkdown(markdown: string): string {
     .replace(/\[\[(?:note:|doc:)?/g, '')
     .replace(/\]\]/g, '')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    // The rule of a table, which a snippet may cut short, then the pipes of its rows
+    .replace(/^[ \t]*\|[ \t|:-]+(?:\.{3})?$/gm, '')
+    .replace(/^[ \t]*\|.*$/gm, (row) => row.replace(/<br\s*\/?>/gi, ' ').replace(/\\\||\|/g, (pipe) => (pipe === '|' ? ' ' : '|')))
     .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)/gm, '')
     .replace(/(\*\*|__)(.+?)\1/g, '$2')
     .replace(/\*(?!\s)([^*\n]+?)(?<!\s)\*/g, '$1')
