@@ -1,8 +1,11 @@
 import React, { useEffect } from 'react';
+import { ExternalLink } from 'lucide-react';
 import { highlightAccent } from '@/lib/highlightAccent';
 import type { PageCitation } from '@/lib/citations/citedAt';
+import { findOnline } from '@/lib/citations/findOnline';
 import type { PaperFacts } from '@/lib/citations/library';
 import { count, joinBroken, progressLabel, recall, withoutLabel } from '@/lib/citations/recall';
+import { openInBrowser } from './openInBrowser';
 import { openPaper } from './openPaper';
 import { log } from '@/lib/logger';
 import { useKnownPaper } from '@/hooks/useKnownPaper';
@@ -41,6 +44,46 @@ const ReferenceButton: React.FC<{ onClick: () => void }> = ({ onClick }) => (
     Reference
   </button>
 );
+
+const placeOf = (url: string): string => `Look for it on ${new URL(url).host}, in your browser`;
+
+const FindButton: React.FC<{ reference: string; onDone: () => void }> = ({ reference, onDone }) => {
+  const url = findOnline(reference);
+  return (
+    <button
+      type="button"
+      data-tooltip={placeOf(url)} data-tooltip-placement="bottom"
+      className={BUTTON}
+      style={BUTTON_STYLE}
+      onClick={() => {
+        void openInBrowser(url);
+        onDone();
+      }}
+    >
+      Find
+    </button>
+  );
+};
+
+/** One of several, which is not in the library. */
+const FindRow: React.FC<{ reference: string; onDone: () => void }> = ({ reference, onDone }) => {
+  const url = findOnline(reference);
+  return (
+    <button
+      type="button"
+      data-tooltip={placeOf(url)} data-tooltip-placement="bottom"
+      className={`${ROW} group flex! mx-0 w-full items-start gap-2`}
+      style={{ color: 'var(--fg-secondary)' }}
+      onClick={() => {
+        void openInBrowser(url);
+        onDone();
+      }}
+    >
+      <span className="line-clamp-2 min-w-0 flex-1">{withoutLabel(reference)}</span>
+      <ExternalLink size={12} strokeWidth={1.75} className="mt-0.5 shrink-0 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />
+    </button>
+  );
+};
 
 const HighlightRow: React.FC<{ highlight: Highlight; onOpen: () => void }> = ({ highlight, onOpen }) => (
   <button type="button" className={`${ROW} flex! gap-2`} onClick={onOpen}>
@@ -153,8 +196,11 @@ const CitationCard: React.FC<CitationCardProps> = ({ cited, isWide, onDone, onRe
       <div className="grid gap-1.5">
         {/* a long list of authors must not push the title out where there is room for it */}
         <div className={onShowReference ? 'line-clamp-12' : 'line-clamp-5'}>{withoutLabel(first.reference.text)}</div>
-        <div className="flex items-center justify-between" style={{ color: 'var(--fg-tertiary)' }}>
-          Not in your library
+        <div className="flex items-center gap-1">
+          <span className="mr-auto" style={{ color: 'var(--fg-tertiary)' }}>
+            Not in your library
+          </span>
+          <FindButton reference={first.reference.text} onDone={onDone} />
           {onShowReference && <ReferenceButton onClick={onShowReference} />}
         </div>
       </div>
@@ -185,9 +231,7 @@ const CitationCard: React.FC<CitationCardProps> = ({ cited, isWide, onDone, onRe
               <span className="line-clamp-2">{paper.paper_title || withoutLabel(reference.text)}</span>
             </button>
           ) : (
-            <div key={reference.text} className="px-1.5 py-1" style={{ color: 'var(--fg-secondary)' }}>
-              <span className="line-clamp-2">{withoutLabel(reference.text)}</span>
-            </div>
+            <FindRow key={reference.text} reference={reference.text} onDone={onDone} />
           )
         )}
       </div>
