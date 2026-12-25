@@ -221,6 +221,27 @@ impl ReadingEventRepository {
         Ok(())
     }
 
+    /// A comment-only anchor is drawn without a fill, so it has no color to change.
+    pub async fn update_color(&self, id: Uuid, color: &str) -> DbResult<()> {
+        let result = sqlx::query(
+            "UPDATE reading_events SET metadata = json_set(COALESCE(metadata, '{}'), '$.color', ?), updated_at = ?
+             WHERE id = ? AND event_type = 'highlight' AND json_extract(metadata, '$.kind') IS NULL",
+        )
+        .bind(color)
+        .bind(Utc::now().to_rfc3339())
+        .bind(id.to_string())
+        .execute(&*self.pool)
+        .await?;
+
+        if result.rows_affected() == 0 {
+            return Err(DatabaseError::InternalError {
+                message: format!("Highlight not found: {}", id),
+            });
+        }
+
+        Ok(())
+    }
+
     pub async fn delete(&self, id: Uuid) -> DbResult<bool> {
         let id_str = id.to_string();
         let result = sqlx::query!("DELETE FROM reading_events WHERE id = ?", id_str)

@@ -641,3 +641,29 @@ async fn a_captured_figure_is_called_a_figure_in_the_trash() {
     titles.sort();
     assert_eq!(titles, ["Figure", "Highlight"]);
 }
+
+#[tokio::test]
+async fn a_highlight_changes_color_and_keeps_the_rest() {
+    let env = env().await;
+    let doc = document(&env).await;
+    let id = highlight(&env, doc, None, Some("why")).await;
+    env.highlights.update_color(id, "#00bfff").await.unwrap();
+    env.highlights.update_color(id, "#ff69b4").await.unwrap();
+    let changed = env.highlights.find_highlight(id).await.unwrap().unwrap();
+    assert_eq!(changed.metadata.as_deref(), Some(r##"{"color":"#ff69b4"}"##));
+    assert_eq!(changed.note.as_deref(), Some("why"));
+}
+
+#[tokio::test]
+async fn a_comment_anchor_has_no_color_to_change() {
+    let env = env().await;
+    let doc = document(&env).await;
+    let anchor = env
+        .highlights
+        .create(doc, "highlight".into(), 1, Some("{}".into()), None, None, Some(r#"{"kind":"comment"}"#.into()), None)
+        .await
+        .unwrap()
+        .id;
+    assert!(env.highlights.update_color(anchor, "#00bfff").await.is_err());
+    assert!(env.highlights.update_color(Uuid::new_v4(), "#00bfff").await.is_err());
+}

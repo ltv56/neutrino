@@ -256,6 +256,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     createFromArea,
     saveNote,
     deleteHighlight,
+    changeColor,
   } = useHighlights({
     documentId,
     currentPage,
@@ -708,6 +709,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       onCancel={cancelEdit}
       onDraftChange={setEditingDraft}
       onDelete={deleteHighlight}
+      onColor={changeColor}
     />
   );
 
@@ -751,6 +753,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
                   activeId={activeId}
                   anchorPulse={anchorPulse}
                   onHighlightDelete={deleteHighlight}
+                  onHighlightColor={changeColor}
                 />
 
                 {drawnText && (
@@ -800,7 +803,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
                   <SelectionToolbar
                     position={textSelection.position}
                     pageWidth={canvasDimensions.width}
-                    onHighlight={() => void createFromSelection()}
+                    onHighlight={(color) => void createFromSelection(undefined, color)}
                     onComment={() => void createFromSelection('comment')}
                     onQuoteToNote={(choose) => void addText(textSelection.text, choose)}
                   />
@@ -918,6 +921,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
             onCancel={cancelEdit}
             onDraftChange={setEditingDraft}
             onDelete={deleteHighlight}
+            onColor={changeColor}
           />
         )}
 

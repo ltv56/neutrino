@@ -157,6 +157,20 @@ pub async fn update_highlight_note(
 }
 
 #[tauri::command]
+pub async fn update_highlight_color(
+    database: tauri::State<'_, Database>,
+    id: String,
+    color: String,
+) -> Result<(), String> {
+    let uuid = uuid::Uuid::parse_str(&id).map_err(|e| e.to_string())?;
+
+    database.reading_events()
+        .update_color(uuid, &color)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn delete_highlight(
     database: tauri::State<'_, Database>,
     id: String,

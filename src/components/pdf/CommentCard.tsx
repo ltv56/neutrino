@@ -7,6 +7,7 @@ import { isFigure } from '@/lib/comments';
 import { formatCommentTime } from '@/lib/formatCommentTime';
 import AnchoredMenu from '@/components/layout/sidebar/AnchoredMenu';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
+import HighlightColorRow from './HighlightColorRow';
 import NoteLinkPicker from './NoteLinkPicker';
 
 interface CommentCardProps {
@@ -20,6 +21,7 @@ interface CommentCardProps {
   onCancel: () => void;
   onDraftChange?: (note: string, linkedNoteId: string | undefined) => void;
   onDelete: () => void;
+  onColor: (color: string) => void;
   onHeight: (id: string, height: number) => void;
 }
 
@@ -36,6 +38,7 @@ const CommentCard: React.FC<CommentCardProps> = ({
   onCancel,
   onDraftChange,
   onDelete,
+  onColor,
   onHeight,
 }) => {
   const toast = useToast();
@@ -138,6 +141,13 @@ const CommentCard: React.FC<CommentCardProps> = ({
             </CardButton>
             {menuAnchor && (
               <AnchoredMenu anchor={menuAnchor} onClose={() => setMenuAnchor(null)}>
+                <HighlightColorRow
+                  highlight={highlight}
+                  onPick={(color) => {
+                    setMenuAnchor(null);
+                    onColor(color);
+                  }}
+                />
                 <button
                   type="button"
                   role="menuitem"

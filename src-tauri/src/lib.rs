@@ -391,6 +391,7 @@ pub fn run() {
             commands::get_highlights_by_page,
             commands::get_highlights_by_document,
             commands::update_highlight_note,
+            commands::update_highlight_color,
             commands::delete_highlight,
             commands::restore_highlight,
             commands::get_recent_highlights_by_session,

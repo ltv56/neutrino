@@ -106,6 +106,10 @@ export const highlightService = {
     await invoke('update_highlight_note', { id, note });
   },
 
+  async updateColor(id: string, color: string): Promise<void> {
+    await invoke('update_highlight_color', { id, color });
+  },
+
   /**
    * Delete a highlight
    */
