@@ -10,7 +10,7 @@ import { useHighlights } from '@/hooks/useHighlights';
 import { useLinkCount } from '@/hooks/useLinkCount';
 import { useTextSelection } from '@/hooks/useTextSelection';
 import { nameOf, useQuoteToNote } from '@/hooks/useQuoteToNote';
-import { ZOOM_STEP, MIN_ZOOM, MAX_ZOOM, PDF_TOOLBAR_HEIGHT } from '@/constants/pdfZoom';
+import { PDF_TOOLBAR_HEIGHT } from '@/constants/pdfZoom';
 import { COMMENT_COLUMN_WIDTH, COMMENT_COLUMN_MIN_CONTAINER } from '@/constants/comments';
 import { columnWidth, isPageCentred } from '@/lib/commentLayout';
 import CitedHere, { type LitPaper } from './CitedHere';
@@ -33,6 +33,7 @@ import { openInBrowser } from './openInBrowser';
 import OutlineMenu from './OutlineMenu';
 import { usePdfKeyboardShortcuts } from '@/hooks/usePdfKeyboardShortcuts';
 import { usePdfWheelZoom } from '@/hooks/usePdfWheelZoom';
+import { usePdfZoom, type Point } from '@/hooks/usePdfZoom';
 import { usePdfReadingProgress } from '@/hooks/usePdfReadingProgress';
 import { usePdfJumpEvents } from '@/hooks/usePdfJumpEvents';
 import { useCitationPreferences } from '@/hooks/useCitationPreferences';
@@ -100,18 +101,11 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   const lastContainerSizeRef = useRef({ width: 0, height: 0 });
 
   const [currentPage, setCurrentPage] = useState(1);
-  const [zoomMode, setZoomMode] = useState<'fit-page' | 'fit-width' | 'manual'>('fit-page');
-  const [manualZoom, setManualZoom] = useState(1.0);
   // Each request bumps a counter instead of raising a flag: a flag raised while the page could not be drawn yet
   // stayed true, and every later request (a resize, say) was then ignored.
   const [renderRequest, setRenderRequest] = useState(0);
   const requestRender = useCallback(() => setRenderRequest((n) => n + 1), []);
   const renderServedRef = useRef(0);
-  // the zoom to go back to once the comment picked in the dock is let go, and the highlight to bring into view after the zoom renders
-  const focusRestoreRef = useRef<{ mode: 'fit-page' | 'fit-width' | 'manual'; manual: number; id: string } | null>(null);
-  // where a highlight sat on screen before a focus zoom: the page grows or shrinks from that spot once the new scale has rendered
-  // ux/uy: the spot in page units. mode: 'keep' holds it where it was on screen, 'centre' brings it to the middle of the viewer, 'none' only animates.
-  const zoomAnchorRef = useRef<{ ux: number; uy: number; x: number; y: number; scale: number; mode: 'keep' | 'centre' | 'none'; at: number } | null>(null);
   const pageRef = useRef<HTMLDivElement>(null);
   const scaleForRef = useRef<(page: pdfjsLib.PDFPageProxy) => number>(() => 1);
   const pane = useContext(PaneContext);
@@ -151,13 +145,13 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     followSplit,
   } = usePdfPageDrawing({ containerRef, pageRef, scaleForRef, currentPage, onDrawn: placeView });
 
+  const { zoomMode, manualZoom, setZoom, forgetSpot, zoomIn, zoomOut, fitToPage, fitToWidth, setZoomLevel, focusOn, moveFocus, leaveFocus } =
+    usePdfZoom({ containerRef, canvasRef, pageRef, scale: currentScale, requestRender });
+
   const showView = useCallback((view: PdfView): void => {
-    focusRestoreRef.current = null;
-    zoomAnchorRef.current = null;
     restoringRef.current = view;
-    setZoomMode(view.zoomMode);
-    setManualZoom(view.manualZoom);
-  }, []);
+    setZoom(view.zoomMode, view.manualZoom);
+  }, [setZoom]);
 
   const openPdf = useCallback((pdf: pdfjsLib.PDFDocumentProxy, doc: Document): void => {
     const waiting = takeWaitingView(pane, tabId);
@@ -412,10 +406,10 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       return;
     }
     navHistory.jump(pane); // also within one page: the place left can be far up
-    zoomAnchorRef.current = null;
+    forgetSpot();
     restoringRef.current = placeOnPage(page.getViewport({ scale: 1 }), spot);
     goToPage(spot.page);
-  }, [goToPage, pane, getPdf, getLoad]);
+  }, [goToPage, pane, getPdf, getLoad, forgetSpot]);
 
   const captureView = (): PdfView | undefined => {
     const canvas = canvasRef.current;
@@ -463,66 +457,6 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     }
   }, [currentPage, totalPages, goToPage]);
 
-  // The page point at the middle of the viewer stays put while the zoom changes.
-  const captureViewAnchor = useCallback((): void => {
-    const canvas = canvasRef.current;
-    const container = containerRef.current;
-    if (!canvas || !container) return;
-    const box = container.getBoundingClientRect();
-    const page = canvas.getBoundingClientRect();
-    const x = box.left + container.clientWidth / 2;
-    const y = box.top + container.clientHeight / 2;
-    zoomAnchorRef.current = {
-      ux: (x - page.left) / currentScale,
-      uy: (y - page.top) / currentScale,
-      x,
-      y,
-      scale: currentScale,
-      mode: 'keep',
-      at: performance.now(),
-    };
-  }, [canvasRef, currentScale]);
-
-  const zoomIn = useCallback(() => {
-    focusRestoreRef.current = null;
-    captureViewAnchor();
-    const base = zoomMode === 'manual' ? manualZoom : currentScale;
-    setZoomMode('manual');
-    setManualZoom(Math.min(Math.round((base + ZOOM_STEP) * 100) / 100, MAX_ZOOM));
-    requestRender();
-  }, [zoomMode, manualZoom, currentScale, requestRender, captureViewAnchor]);
-
-  const zoomOut = useCallback(() => {
-    focusRestoreRef.current = null;
-    captureViewAnchor();
-    const base = zoomMode === 'manual' ? manualZoom : currentScale;
-    setZoomMode('manual');
-    setManualZoom(Math.max(Math.round((base - ZOOM_STEP) * 100) / 100, MIN_ZOOM));
-    requestRender();
-  }, [zoomMode, manualZoom, currentScale, requestRender, captureViewAnchor]);
-
-  const fitToPage = useCallback(() => {
-    focusRestoreRef.current = null;
-    captureViewAnchor();
-    setZoomMode('fit-page');
-    requestRender();
-  }, [requestRender, captureViewAnchor]);
-
-  const fitToWidth = useCallback(() => {
-    focusRestoreRef.current = null;
-    captureViewAnchor();
-    setZoomMode('fit-width');
-    requestRender();
-  }, [requestRender, captureViewAnchor]);
-
-  const setZoomLevel = useCallback((level: number) => {
-    focusRestoreRef.current = null;
-    captureViewAnchor();
-    setZoomMode('manual');
-    setManualZoom(level);
-    requestRender();
-  }, [requestRender, captureViewAnchor]);
-
   // Scrolls the page so the highlight sits in the middle of the viewer. Waits a frame: opening a dock row resizes the dock.
   const revealHighlight = useCallback(
     (id: string) => {
@@ -541,27 +475,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
         });
       });
     },
-    [highlights, currentScale]
+    [highlights, currentScale, canvasRef]
   );
-
-  const captureZoomAnchor = useCallback((id: string, mode: 'centre' | 'none'): void => {
-    const h = highlights.find((x) => x.id === id);
-    const rect = h && anchorRects(h.position_data)[0];
-    const canvas = canvasRef.current;
-    if (!rect || !canvas) return;
-    const box = canvas.getBoundingClientRect();
-    const ux = rect.x + rect.width / 2;
-    const uy = rect.y + rect.height / 2;
-    zoomAnchorRef.current = {
-      ux,
-      uy,
-      x: box.left + ux * currentScale,
-      y: box.top + uy * currentScale,
-      scale: currentScale,
-      mode,
-      at: performance.now(),
-    };
-  }, [highlights, currentScale]);
 
   // The page point under the wheel, held for as long as the pointer stays still
   const wheelPointRef = useRef({ ux: 0, uy: 0 });
@@ -575,8 +490,6 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       const canvas = canvasRef.current;
       const container = containerRef.current;
       if (!drawnPageRef.current || !canvas || !container) return;
-      focusRestoreRef.current = null;
-      zoomAnchorRef.current = null;
       restoringRef.current = null;
       // a page drawn at the old scale must not land on this one, and a moving page cannot be measured
       cancelDrawing();
@@ -588,8 +501,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       }
       flushSync(() => {
         clearTextSelection();
-        setZoomMode('manual');
-        setManualZoom(scale);
+        setZoom('manual', scale);
         stretchTo(scale);
       });
       const after = canvas.getBoundingClientRect();
@@ -599,58 +511,16 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     settle: requestRender,
   });
 
-  // The new scale is on screen: place the spot (kept where it was, or in the middle), then let the page grow or shrink from there.
-  useLayoutEffect(() => {
-    const anchor = zoomAnchorRef.current;
-    const wrap = pageRef.current;
-    const canvas = canvasRef.current;
-    const container = containerRef.current;
-    if (!anchor || !wrap || !canvas || !container || Math.abs(currentScale - anchor.scale) < 0.001) return;
-    zoomAnchorRef.current = null;
-    if (performance.now() - anchor.at > 2000) return;
-    const cx = anchor.ux * currentScale;
-    const cy = anchor.uy * currentScale;
-    let page = canvas.getBoundingClientRect();
-    if (anchor.mode !== 'none') {
-      const box = container.getBoundingClientRect();
-      const targetX = anchor.mode === 'centre' ? box.left + container.clientWidth / 2 : anchor.x;
-      const targetY = anchor.mode === 'centre' ? box.top + container.clientHeight / 2 : anchor.y;
-      container.scrollTop += page.top + cy - targetY;
-      container.scrollLeft += page.left + cx - targetX;
-      page = canvas.getBoundingClientRect();
-    }
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const wrapBox = wrap.getBoundingClientRect();
-    wrap.style.transformOrigin = `${page.left - wrapBox.left + cx}px ${page.top - wrapBox.top + cy}px`;
-    // The scale moves in log steps so the zoom speed feels even: a straight scale ramp rushes the first moments of a 4x jump.
-    const ratio = anchor.scale / currentScale;
-    const dx = anchor.x - (page.left + cx);
-    const dy = anchor.y - (page.top + cy);
-    const steps = 20;
-    const frames = Array.from({ length: steps + 1 }, (_, i) => {
-      const t = i / steps;
-      const left = Math.pow(1 - t, 3);
-      return { offset: t, transform: `translate(${dx * left}px, ${dy * left}px) scale(${Math.exp(Math.log(ratio) * left)})` };
-    });
-    const anim = wrap.animate(frames, {
-      duration: 280 + 130 * Math.min(Math.abs(Math.log(ratio)), 1.4),
-      easing: 'linear',
-    });
-    anim.onfinish = anim.oncancel = () => {
-      wrap.style.transformOrigin = '';
-    };
-  }, [currentScale]);
+  const middleOf = useCallback((id: string): Point | undefined => {
+    const h = highlights.find((x) => x.id === id);
+    const rect = h && anchorRects(h.position_data)[0];
+    return rect && { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+  }, [highlights]);
 
   // the comment was let go (Esc, a click elsewhere, the same row again): back to the zoom it came from
   useEffect(() => {
-    const prev = focusRestoreRef.current;
-    if (!prev || activeId || editingId) return;
-    focusRestoreRef.current = null;
-    captureZoomAnchor(prev.id, 'none');
-    setZoomMode(prev.mode);
-    setManualZoom(prev.manual);
-    requestRender();
-  }, [activeId, editingId, requestRender, captureZoomAnchor]);
+    if (!activeId && !editingId) leaveFocus(middleOf);
+  }, [activeId, editingId, leaveFocus, middleOf]);
 
   const { onPage: citations, papers: citedPapers } = usePaperCitations(documentId, getPdf, drawnText?.page ?? 0, drawnText !== null);
   const openFromPage = (link: PdfLink, cited: PageCitation[]): void => {
@@ -793,14 +663,9 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     }
     activateFromCard(id);
     if (currentScale + 0.01 < FOCUS_ZOOM) {
-      focusRestoreRef.current ??= { mode: zoomMode, manual: manualZoom, id };
-      focusRestoreRef.current.id = id;
-      captureZoomAnchor(id, 'centre');
-      setZoomMode('manual');
-      setManualZoom(FOCUS_ZOOM);
-      requestRender();
+      focusOn(id, middleOf(id), FOCUS_ZOOM);
     } else {
-      if (focusRestoreRef.current) focusRestoreRef.current.id = id;
+      moveFocus(id);
       revealHighlight(id);
     }
   };
