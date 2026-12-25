@@ -11,6 +11,7 @@ import PDFToolbar from './PDFToolbar';
 import { useHighlights } from '@/hooks/useHighlights';
 import { useLinkCount } from '@/hooks/useLinkCount';
 import { useTextSelection } from '@/hooks/useTextSelection';
+import { nameOf, useQuoteToNote } from '@/hooks/useQuoteToNote';
 import { ZOOM_STEP, MIN_ZOOM, MAX_ZOOM, PDF_TOOLBAR_HEIGHT } from '@/constants/pdfZoom';
 import { COMMENT_COLUMN_WIDTH, COMMENT_COLUMN_MIN_CONTAINER } from '@/constants/comments';
 import { columnWidth, isPageCentred } from '@/lib/commentLayout';
@@ -18,7 +19,7 @@ import CitedHere, { type LitPaper } from './CitedHere';
 import { CitedPaperDock } from './CitedPaper';
 import CommentColumn from './CommentColumn';
 import CommentDock from './CommentDock';
-import { countComments, hasComment, isFigure } from '@/lib/comments';
+import { countComments, hasComment } from '@/lib/comments';
 import { figuresGoToNote } from '@/lib/figureCapture';
 import { anchorRects, scaleRects, type Rect } from '@/lib/highlightGeometry';
 import BacklinksSlidePanel from '@/components/links/BacklinksSlidePanel';
@@ -42,7 +43,6 @@ import { usePaperCitations } from '@/hooks/usePaperCitations';
 import { usePdfFind, type PdfFind } from '@/hooks/usePdfFind';
 import { usePdfOutline } from '@/hooks/usePdfOutline';
 import { chooseStartPage, type OpenAt } from '@/lib/pdfStartPage';
-import { formatFigureBlock, formatQuoteBlock } from '@/lib/quoteToNote';
 import { setVisiblePage } from '@/lib/visiblePages';
 import { navHistory } from '@/lib/navHistory';
 import { mountView, takeWaitingView, type PdfView } from '@/lib/pdfViews';
@@ -52,12 +52,6 @@ import type { PageCitation } from '@/lib/citations/citedAt';
 import { nextPlace, type CitedPaper } from '@/lib/citations/citedHere';
 import type { VisiblePart } from '@/lib/pdfOutline';
 import { PaneContext } from '@/contexts/PaneContext';
-import { appendToNote } from '@/lib/clipboardInsert';
-import { highlightService, noteService, noteLinkService } from '@/services';
-import { useToast } from '@/contexts/ToastContext';
-import { useSessionsContext } from '@/hooks/sessions/useSessionsContext';
-import { currentTarget, findTarget, removeBlock } from '@/lib/noteTargets';
-import type { Highlight } from '@/types/highlight';
 import QuoteTargetDialog from './QuoteTargetDialog';
 import { log } from '../../lib/logger';
 
@@ -79,25 +73,6 @@ const PAGE_MIN_WIDTH = 360;
 // A link lands this far down the viewer, so what comes before it is seen too
 const LINK_TOP = 0.25;
 const LINK_MARK_HEIGHT = 14;
-
-const syncNoteLinks = (noteId: string, content: string): Promise<void> =>
-  noteLinkService
-    .syncLinks(noteId, noteLinkService.parseLinks(content))
-    .catch((err) => console.error('Failed to sync note links:', err));
-
-// A note no editor has open: write it and keep its links in step, as the editor's save would
-const saveClosedNote = async (noteId: string, title: string, content: string): Promise<void> => {
-  await noteService.update(noteId, title, content);
-  await syncNoteLinks(noteId, content);
-};
-
-interface Quote {
-  markdown: string;
-  highlight: Highlight;
-  anchor: { x: number; y: number };
-  // set when moving an added quote: it stays in that note until another one is picked
-  from?: { noteId: string; title: string; box: DOMRect; takeBack: () => Promise<void> };
-}
 
 /** A citation whose paper is shown beside the page. */
 interface ClickedCitation {
@@ -123,8 +98,6 @@ const findStatus = ({ query, total, position, isScanning, hasText }: PdfFind): s
   if (total > 0) return `${position || '–'} / ${total}`;
   return isScanning ? '' : 'No results';
 };
-
-const nameOf = (h: Highlight): 'quote' | 'figure' => (isFigure(h) ? 'figure' : 'quote');
 
 const toast = (type: 'error', message: string): void => {
   window.dispatchEvent(new CustomEvent('app:toast', { detail: { type, message } }));
@@ -1025,128 +998,22 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   usePdfReadingProgress(!loading && !error && document?.id === documentId ? documentId : undefined, currentPage);
   usePdfJumpEvents(documentId, jumpToPage, pulseHighlight);
 
-  const [pendingQuote, setPendingQuote] = useState<Quote | null>(null);
-  const { currentSession } = useSessionsContext();
-  const { success: showSuccess } = useToast();
+  const { pending: pendingQuote, setPending: setPendingQuote, send: sendQuote, addText, addFigure, sessionId } = useQuoteToNote({
+    docTitle: document?.title,
+    createFromSelection,
+    createFromArea,
+    deleteHighlight,
+  });
 
-  // Writes the quote into a note that is not open, then shows it beside the PDF
-  const addQuote = useCallback(
-    async (quote: Quote, target: { id: string } | { newTitle: string }): Promise<boolean> => {
-      const { markdown, highlight } = quote;
-      const highlightId = highlight.id;
-      try {
-        let noteId: string;
-        let title: string;
-        const open = 'id' in target ? findTarget(target.id) : undefined;
-        if (open) {
-          open.insert(markdown);
-          noteId = open.id;
-          title = open.title();
-        } else if ('id' in target) {
-          const note = await noteService.getById(target.id);
-          if (!note) throw new Error('note not found');
-          ({ id: noteId, title } = note);
-          await saveClosedNote(noteId, title, appendToNote(note.content, `${markdown}\n`));
-        } else {
-          const note = await noteService.create(currentSession?.id ?? null, null, null, target.newTitle, `${markdown}\n`);
-          ({ id: noteId, title } = note);
-          await syncNoteLinks(noteId, `${markdown}\n`);
-          window.dispatchEvent(new CustomEvent('note-created', { detail: { noteId } }));
-        }
-        // the text is in the note by now, so a failed link must not report the save as failed
-        await highlightService
-          .linkToNote(highlightId, noteId)
-          .catch(() => toast('error', `Added to ${title}, but the highlight is not linked to it`));
-        window.dispatchEvent(new CustomEvent('links-updated', { detail: { noteId } }));
-
-        // The note may have been opened or closed since, so look it up again
-        const takeBack = async (): Promise<void> => {
-          const now = findTarget(noteId);
-          if (now) {
-            if (!now.remove(markdown)) throw new Error('quote was edited');
-            return;
-          }
-          const note = await noteService.getById(noteId);
-          const rest = note && removeBlock(note.content, markdown);
-          if (!note || rest === null) throw new Error('quote was edited');
-          await saveClosedNote(noteId, note.title, rest);
-        };
-        const failed = (): void => toast('error', `Could not undo: the ${nameOf(highlight)} in ${title} was changed`);
-        showSuccess(open ? `Added to ${title}` : 'Added to', 8000, [
-          // a closed note: its name is the way to open it
-          ...(open
-            ? []
-            : [{ label: title, inline: true, onClick: () => window.dispatchEvent(new CustomEvent('open-note-split-view', { detail: { noteId, title } })) }]),
-          { label: 'Undo', onClick: () => void takeBack().then(() => deleteHighlight(highlight, { undoable: false }))
-            .then(() => window.dispatchEvent(new CustomEvent('links-updated', { detail: { noteId } }))).catch(failed) },
-          // the toast grows into the picker, so it opens where Change was clicked
-          { label: 'Change', onClick: (box: DOMRect) => setPendingQuote({ ...quote, from: { noteId, title, box, takeBack } }) },
-        ]);
-        return true;
-      } catch (err) {
-        console.error('Failed to add quote to note:', err);
-        void navigator.clipboard.writeText(markdown).catch(() => {});
-        toast('error', `Could not save to the note, ${nameOf(highlight)} copied instead`);
-        return false;
-      }
-    },
-    [currentSession?.id, showSuccess, deleteHighlight]
-  );
-
-  const sendQuote = (target: { id: string } | { newTitle: string }): void => {
-    if (!pendingQuote) return;
-    const { from } = pendingQuote;
-    setPendingQuote(null);
-    // added to the new note first, so a failure leaves the quote where it was
-    void addQuote(pendingQuote, target).then(async (added) => {
-      if (!added || !from) return;
-      try {
-        await from.takeBack();
-        window.dispatchEvent(new CustomEvent('links-updated', { detail: { noteId: from.noteId } }));
-      } catch {
-        toast('error', `Added, but it is still in ${from.title} too`);
-      }
-    });
-  };
-
-  const handleQuoteToNote = useCallback(
-    async (choose: boolean) => {
-      const quoteText = textSelection?.text;
-      const docTitle = document?.title;
-      if (!quoteText || !docTitle) return;
-
-      // Read before creating the highlight, which clears the selection
-      const rect = window.getSelection()?.getRangeAt(0).getBoundingClientRect();
-      const anchor = { x: rect?.left ?? window.innerWidth / 2, y: rect?.bottom ?? 120 };
-      const note = choose ? undefined : currentTarget();
-
-      const created = await createFromSelection();
-      if (!created) return;
-
-      const quote = { markdown: formatQuoteBlock(quoteText, docTitle, created.page_number, created.id), highlight: created, anchor };
-      if (note) void addQuote(quote, { id: note.id });
-      else setPendingQuote(quote);
-    },
-    [textSelection, document, createFromSelection, addQuote]
-  );
-
-  const addFigure = async (area: Rect, choose: boolean): Promise<void> => {
-    const docTitle = document?.title;
+  const placeFigure = (area: Rect, choose: boolean): void => {
     const page = canvasRef.current?.getBoundingClientRect();
-    if (!docTitle || !page) return;
-    const anchor = { x: page.left + area.x * currentScale, y: page.top + (area.y + area.height) * currentScale };
-    const note = choose ? undefined : currentTarget();
-
-    const created = await createFromArea(area);
-    if (!created) return;
-    const quote = { markdown: formatFigureBlock(docTitle, created.page_number, created.id), highlight: created, anchor };
-    if (note) void addQuote(quote, { id: note.id });
-    else setPendingQuote(quote);
+    if (!page) return;
+    void addFigure(area, { x: page.left + area.x * currentScale, y: page.top + (area.y + area.height) * currentScale }, choose);
   };
 
   const pickArea = (area: Rect): void => {
     setIsPickingArea(false);
-    if (figuresGoToNote()) void addFigure(area, false);
+    if (figuresGoToNote()) placeFigure(area, false);
     else setPickedArea(area);
   };
 
@@ -1351,7 +1218,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
                     pageWidth={canvasDimensions.width}
                     onHighlight={() => void createFromSelection()}
                     onComment={() => void createFromSelection('comment')}
-                    onQuoteToNote={(choose) => void handleQuoteToNote(choose)}
+                    onQuoteToNote={(choose) => void addText(textSelection.text, choose)}
                   />
                 )}
                 <AreaSelectLayer
@@ -1370,7 +1237,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
                     pageWidth={canvasDimensions.width}
                     onAddToNote={(choose) => {
                       setPickedArea(null);
-                      void addFigure(pickedArea, choose);
+                      placeFigure(pickedArea, choose);
                     }}
                     onComment={() => {
                       setPickedArea(null);
@@ -1534,7 +1401,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
         <QuoteTargetDialog
           anchor={pendingQuote.anchor}
           from={pendingQuote.from}
-          sessionId={currentSession?.id}
+          sessionId={sessionId}
           what={nameOf(pendingQuote.highlight)}
           defaultTitle={document?.title.replace(/\.pdf$/i, '') ?? 'Quotes'}
           onPick={(note) => sendQuote({ id: note.id })}
