@@ -1,4 +1,5 @@
-import { markdownLanguage } from '@codemirror/lang-markdown';
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
+import { findMath, mathAt, mathSyntax, type Signs } from './markdownMath';
 import { wikiLinkLabel } from './wikilink';
 
 export type ColumnAlign = 'left' | 'center' | 'right' | null;
@@ -109,8 +110,15 @@ export const escapeCell = (typed: string): string =>
     .replace(/(\\*)\|/g, (whole, slashes: string) => (slashes.length % 2 === 1 ? whole : `${slashes}\\|`))
     .replace(/\r?\n/g, '<br>');
 
-/** Typed text as one cell. */
-export const encodeCell = (typed: string): string => escapeCell(typed.trim());
+/** Typed text as one cell. In a cell \| is a pipe, so the \| of a formula, a double bar, goes in by its name. */
+export function encodeCell(typed: string): string {
+  const text = typed.trim();
+  const named = findMath(text).reduceRight((rest, { from, to }) => {
+    const math = rest.slice(from, to).replace(/\\[\s\S](?=([a-z]?))/gi, (pair, letter: string) => (pair === '\\|' ? `\\Vert${letter && ' '}` : pair));
+    return rest.slice(0, from) + math + rest.slice(to);
+  }, text);
+  return escapeCell(named);
+}
 
 export interface TextChange {
   from: number;
@@ -227,6 +235,8 @@ export interface CellPart {
   marks: CellMark[];
   /** The inside of [[...]] when the part is a wiki link. */
   wikiLink?: string;
+  /** Set on a formula; the text has its signs. */
+  math?: { tex: string; isDisplay: boolean };
   /** Set on what a search found. */
   found?: 'match' | 'active';
 }
@@ -245,6 +255,8 @@ const MARKS: Record<string, CellMark> = {
   Link: 'link',
 };
 const SIGNS = new Set(['EmphasisMark', 'StrikethroughMark', 'CodeMark', 'LinkMark', 'URL', 'LinkTitle']);
+const BREAK = /<br\s*\/?>/gi;
+const cellParser = markdown({ base: markdownLanguage, extensions: mathSyntax }).language.parser;
 // Makes any text a paragraph: a cell takes no headings or lists
 const PARAGRAPH = '. ';
 
@@ -259,12 +271,24 @@ export function cellParts(cell: string, found: FoundRange[] = []): CellPart[] {
   };
   hide(0, PARAGRAPH.length);
 
-  markdownLanguage.parser.parse(source).iterate({
+  const formulas = new Map<number, Signs>();
+  cellParser.parse(source).iterate({
     enter: ({ name, from, to, node }) => {
       // [a] alone is not a link
       const mark = name === 'Link' && !node.getChild('URL') ? undefined : MARKS[name];
       if (mark) for (let i = from; i < to; i++) marks[i].push(mark);
-      else if (name === 'Escape') hidden.add(from);
+      else if (name === 'Math') {
+        const math = mathAt(source, from);
+        const lineBreaks = [...source.slice(from, to).matchAll(BREAK)];
+        if (math && (math.isDisplay || lineBreaks.length === 0)) {
+          formulas.set(from, { ...math, tex: math.tex.replace(BREAK, '\n').trim() });
+        } else {
+          for (const { 0: tag, index } of lineBreaks) {
+            breaks.add(from + index);
+            hide(from + index + 1, from + index + tag.length);
+          }
+        }
+      } else if (name === 'Escape') hidden.add(from);
       else if (name === 'HTMLTag' && /^<br\s*\/?>$/i.test(source.slice(from, to))) {
         breaks.add(from);
         hide(from + 1, to);
@@ -285,21 +309,28 @@ export function cellParts(cell: string, found: FoundRange[] = []): CellPart[] {
   for (const { from, to, isActive } of found) {
     for (let i = placeOf(from); i < placeOf(to); i++) findMarks[i] = isActive ? 'active' : 'match';
   }
+  const foundIn = (from: number, to: number): CellPart['found'] => {
+    const inside = findMarks.slice(from, to);
+    return inside.find((one) => one === 'active') ?? inside.find(Boolean);
+  };
   const withFound = (part: CellPart, mark: CellPart['found']): CellPart => (mark ? { ...part, found: mark } : part);
 
   const parts: CellPart[] = [];
   for (let i = 0; i < source.length; i++) {
     const link = links.get(i);
+    const formula = formulas.get(i);
     if (link) {
-      const inside = findMarks.slice(i, i + link[0].length);
-      const mark = inside.find((one) => one === 'active') ?? inside.find(Boolean);
-      parts.push(withFound({ text: wikiLinkLabel(link[1]), marks: marks[i], wikiLink: link[1] }, mark));
+      parts.push(withFound({ text: wikiLinkLabel(link[1]), marks: marks[i], wikiLink: link[1] }, foundIn(i, i + link[0].length)));
       i += link[0].length - 1;
+    } else if (formula) {
+      const { to, tex, isDisplay } = formula;
+      parts.push(withFound({ text: source.slice(i, to), marks: marks[i], math: { tex, isDisplay } }, foundIn(i, to)));
+      i = to - 1;
     } else if (breaks.has(i)) {
       parts.push({ text: '\n', marks: [] });
     } else if (!hidden.has(i)) {
       const last = parts[parts.length - 1];
-      const isSame = last && last.wikiLink === undefined && last.text !== '\n' && last.marks.join() === marks[i].join() && last.found === findMarks[i];
+      const isSame = last && last.wikiLink === undefined && !last.math && last.text !== '\n' && last.marks.join() === marks[i].join() && last.found === findMarks[i];
       if (isSame) last.text += source[i];
       else parts.push(withFound({ text: source[i], marks: marks[i] }, findMarks[i]));
     }

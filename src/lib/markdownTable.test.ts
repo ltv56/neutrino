@@ -254,3 +254,34 @@ describe('escapeCell', () => {
     expect(escapeCell('a\\|b')).toBe('a\\|b');
   });
 });
+
+describe('formulas in a cell', () => {
+  it('keep the bars of a norm, which a cell cannot hold as typed', () => {
+    expect(encodeCell('$\\|x\\|$ or \\| b')).toBe('$\\Vert x\\Vert$ or \\| b');
+    expect(encodeCell('$|x| \\\\ y$')).toBe('$\\|x\\| \\\\ y$');
+    expect(cellParts(encodeCell('$\\|x\\|$'))).toMatchObject([{ math: { tex: '\\Vert x\\Vert' } }]);
+  });
+
+  it('are parts of their own', () => {
+    expect(cellParts('size $d_k$ of *a*')).toEqual([
+      { text: 'size ', marks: [] },
+      { text: '$d_k$', marks: [], math: { tex: 'd_k', isDisplay: false } },
+      { text: ' of ', marks: [] },
+      { text: 'a', marks: ['em'] },
+    ]);
+  });
+
+  it('read pipes and line breaks as typed', () => {
+    expect(cellParts('$\\|x\\|$')).toMatchObject([{ math: { tex: '|x|' } }]);
+    expect(cellParts('$$<br>x<br>$$')).toMatchObject([{ math: { tex: 'x', isDisplay: true } }]);
+    expect(cellParts('$a<br>b$').some((part) => part.math)).toBe(false);
+  });
+
+  it('stay text in code and links, and leave prices alone', () => {
+    for (const cell of ['`$a$`', '[[Cost $a$]]', '$5 or $6']) expect(cellParts(cell).some((part) => part.math)).toBe(false);
+  });
+
+  it('are marked whole by a search', () => {
+    expect(cellParts('$alpha$', [{ from: 1, to: 3, isActive: true }])).toMatchObject([{ text: '$alpha$', found: 'active' }]);
+  });
+});

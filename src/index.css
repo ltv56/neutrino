@@ -765,6 +765,102 @@
   }
 }
 
+.cm-math {
+  cursor: text;
+}
+
+.cm-math-block {
+  /* Or a wide formula would widen the whole note */
+  contain: inline-size;
+  padding: 10px 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  color: var(--fg-primary);
+  text-align: center;
+}
+
+.cm-math .katex-display,
+.cm-math-drawing .katex-display {
+  margin: 0;
+}
+
+.cm-math-drawing {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.cm-math-drawing.is-stale {
+  opacity: 0.45;
+}
+
+.cm-math-reason {
+  color: var(--fg-secondary);
+  font-size: 12px;
+}
+
+.cm-content > .cm-math-preview {
+  contain: inline-size;
+  padding: 10px 12px 4px;
+  color: var(--fg-primary);
+  text-align: center;
+}
+
+/* Kept free, so a mistake does not push the text below up and down */
+.cm-content > .cm-math-preview > .cm-math-reason {
+  min-height: 20px;
+}
+
+.cm-editor .cm-tooltip.cm-math-popup {
+  max-width: min(520px, 90vw);
+  margin-top: 4px;
+  padding: 6px 12px;
+  border: 1px solid var(--pane-focus);
+  border-radius: 8px;
+  background: var(--bg-popup);
+  box-shadow: var(--shadow-popup);
+  color: var(--fg-primary);
+}
+
+.cm-math.is-wrong,
+.cm-math-source {
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 0.9em;
+}
+
+.cm-math.is-wrong {
+  text-align: left;
+  white-space: pre-wrap;
+  text-decoration: underline wavy var(--danger) 1px;
+  text-underline-offset: 4px;
+}
+
+.cm-math-source {
+  padding: 0.1em 0.3em;
+  border-radius: 3px;
+  background: var(--code-block-bg);
+}
+
+.cm-editor .cm-math-line {
+  padding-inline: 12px;
+  background: var(--code-block-bg);
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 0.9em;
+}
+
+.cm-editor .cm-math-first {
+  padding-top: 6px;
+  border-radius: 6px 6px 0 0;
+}
+
+.cm-editor .cm-math-last {
+  padding-bottom: 6px;
+  border-radius: 0 0 6px 6px;
+}
+
+.cm-editor .cm-math-first.cm-math-last {
+  border-radius: 6px;
+}
+
 /* Padding, not margin: the editor measures the box */
 .cm-table {
   /* Or a wide table would widen the whole note */

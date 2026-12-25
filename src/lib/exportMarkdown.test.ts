@@ -33,4 +33,9 @@ describe('toExportMarkdown', () => {
       ['```', card, '```', '> "q" — BERT, p. 3'].join('\n')
     );
   });
+
+  it('keeps formulas as they are', () => {
+    const text = 'So $x^*$\n\n$$\n\\frac{a}{b}\n$$';
+    expect(toExportMarkdown(text)).toBe(text);
+  });
 });

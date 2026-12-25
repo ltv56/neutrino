@@ -1,6 +1,11 @@
+import { findMath } from './markdownMath';
+
 // Plain-text preview of markdown for list snippets. Not a parser: it only removes the common markers.
 export function stripMarkdown(markdown: string): string {
-  return markdown
+  // Set aside, or the stars and brackets of a formula would go too
+  const math = findMath(markdown);
+  const text = math.reduceRight((rest, { from, to }, i) => `${rest.slice(0, from)}\uE000${i}\uE001${rest.slice(to)}`, markdown);
+  return text
     .replace(/^\s*```.*$/gm, '')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
     .replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, (_m, alias: string | undefined, shown: string) =>
@@ -18,6 +23,7 @@ export function stripMarkdown(markdown: string): string {
     .replace(/\*(?!\s)([^*\n]+?)(?<!\s)\*/g, '$1')
     .replace(/~~(.+?)~~/g, '$1')
     .replace(/`([^`]*)`/g, '$1')
+    .replace(/\uE000(\d+)\uE001/g, (whole, i: string) => math[Number(i)]?.tex ?? whole)
     .replace(/\s+/g, ' ')
     .trim();
 }

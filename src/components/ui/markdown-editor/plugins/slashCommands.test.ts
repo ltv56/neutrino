@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { EditorState } from '@codemirror/state';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { CompletionContext } from '@codemirror/autocomplete';
+import { findMath } from '@/lib/markdownMath';
 import { findTables } from '@/lib/markdownTable';
 import { SLASH_COMMANDS, slashChange, slashCompletions } from './slashCommands';
 
@@ -34,6 +35,13 @@ describe('slashCompletions', () => {
 
   it('does not open inside an indented code block', () => {
     expect(slashCompletions(ctx('text\n\n    code\n    /'))).toBeNull();
+  });
+
+  it('puts the cursor between the signs of a new formula', () => {
+    const formula = SLASH_COMMANDS.find((c) => c.label === 'Formula')!;
+    const { changes, selection } = slashChange(formula, 0, 1);
+    const typed = changes.insert.slice(0, selection.anchor) + 'x' + changes.insert.slice(selection.anchor);
+    expect(findMath(typed)).toMatchObject([{ tex: 'x', isBlock: true }]);
   });
 
   it('filters by what follows the slash, ignoring case', () => {

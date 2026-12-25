@@ -4,7 +4,7 @@ const FENCE = /^\s*(`{3,}|~{3,})(.*)$/;
 const EMBED = /!\[\[([^\]]+)\]\]/g;
 
 // The fence open after this line, or null. Follows the CommonMark opening and closing rules.
-function nextFence(open: string | null, line: string): string | null {
+export function nextFence(open: string | null, line: string): string | null {
   const match = FENCE.exec(line);
   if (!match) return open;
   const [, run, rest] = match;
