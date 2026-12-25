@@ -1,6 +1,7 @@
 import { autocompletion } from '@codemirror/autocomplete';
 import type { CompletionContext, CompletionResult, Completion } from '@codemirror/autocomplete';
 import { noteLinkService } from '@/services';
+import { stripMarkdown } from '@/lib/stripMarkdown';
 import type { LinkTarget } from '@/types';
 import { isInTable } from './tables';
 import { slashCompletions } from './slashCommands';
@@ -61,7 +62,7 @@ export function setCurrentNote(noteId: string | undefined) {
 
 function wikiLinkCompletions(context: CompletionContext): CompletionResult | Promise<CompletionResult | null> | null {
   const before = context.matchBefore(/\[\[([^\]]*)/);
-  // Typed in a cell, which has an editor of its own
+  // A table shown as text: the cells have an editor of their own
   if (!before || isInTable(context.state, context.pos)) return null;
 
   const fullQuery = before.text.substring(2);
@@ -100,14 +101,13 @@ function wikiLinkCompletions(context: CompletionContext): CompletionResult | Pro
       const isNote = target.target_type === 'note';
       const prefix = filterType === 'note' ? 'note:' : (filterType === 'doc' ? 'doc:' : '');
       const linkText = prefix + target.title;
-      const icon = isNote ? '📝' : '📄';
 
       return {
-        label: `${icon} ${target.title}`,
+        label: target.title,
         detail: isNote ? 'Note' : (filterType === 'doc' ? 'Document • Add #page' : 'Document'),
-        info: target.content_preview || undefined,
+        info: stripMarkdown(target.content_preview ?? '') || undefined,
         apply: linkText + ']]',
-        type: isNote ? 'text' : 'keyword',
+        type: target.target_type,
       };
     });
   };
@@ -142,10 +142,33 @@ function wikiLinkCompletions(context: CompletionContext): CompletionResult | Pro
   return refreshTargets().then(buildResult);
 }
 
-export const wikiLinkAutocomplete = autocompletion({
-  override: [wikiLinkCompletions, slashCompletions],
+// Lucide's FilePenLine and BookOpen, the icons of notes and documents elsewhere; the list is not React
+const ICONS: Record<string, string> = {
+  note: 'm18 5-2.414-2.414A2 2 0 0 0 14.172 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2M21.378 12.626a1 1 0 0 0-3.004-3.004l-4.01 4.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506zM8 18h1',
+  document: 'M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z',
+};
+
+function drawIcon({ type }: Completion): SVGSVGElement | null {
+  const shape = type && ICONS[type];
+  if (!shape) return null;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.classList.add('cm-link-icon');
+  svg.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'path')).setAttribute('d', shape);
+  return svg;
+}
+
+const CONFIG = {
   activateOnTyping: true,
   maxRenderedOptions: 50,
   closeOnBlur: true,
   icons: false,
-});
+  // Before the label, which is at 50
+  addToOptions: [{ render: drawIcon, position: 20 }],
+};
+
+export const wikiLinkAutocomplete = autocompletion({ ...CONFIG, override: [wikiLinkCompletions, slashCompletions] });
+
+/** In a table cell, which takes no headings or lists. */
+export const cellLinkAutocomplete = autocompletion({ ...CONFIG, override: [wikiLinkCompletions] });

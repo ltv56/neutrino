@@ -22,6 +22,7 @@ import { livePreviewPlugin } from './livePreviewPlugin';
 import { selectionBubble } from './selectionBubble';
 import TableMenu, { type TableChoice, type TableMenuProps } from './TableMenu';
 import { setCell, showAsText, tableField, type ActiveCell } from './tables';
+import { cellLinkAutocomplete } from './wikiLinkAutocomplete';
 import { wikiLinkClickHandler } from './wikiLinkClickHandler';
 
 // Between the note and the cell, so neither answers its own echo
@@ -329,6 +330,7 @@ class CellHost {
         livePreviewPlugin,
         wikiLinkClickHandler,
         selectionBubble,
+        cellLinkAutocomplete,
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({ 'aria-label': 'Table cell' }),
         EditorView.updateListener.of((update) => this.write(update)),
