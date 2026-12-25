@@ -52,6 +52,23 @@ pub async fn get_document_identifiers(
 }
 
 #[tauri::command]
+pub async fn list_papers(
+    database: tauri::State<'_, Database>,
+) -> Result<Vec<crate::database::repositories::Paper>, String> {
+    database.documents().papers().await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn set_paper_title(
+    database: tauri::State<'_, Database>,
+    document_id: String,
+    title: String,
+) -> Result<(), String> {
+    let id = uuid::Uuid::parse_str(&document_id).map_err(|e| e.to_string())?;
+    database.documents().set_paper_title(id, &title).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn find_document_by_identifier(
     database: tauri::State<'_, Database>,
     doi: Option<String>,

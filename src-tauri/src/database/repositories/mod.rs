@@ -15,7 +15,7 @@ mod folder;
 mod document_page;
 
 pub use session::SessionRepository;
-pub use document::{DocumentRepository, DocumentScope};
+pub use document::{DocumentRepository, DocumentScope, Paper};
 pub use note::NoteRepository;
 pub use note_capture::SavedCapture;
 pub use note_inbox::InboxItem;

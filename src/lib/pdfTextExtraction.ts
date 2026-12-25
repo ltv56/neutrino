@@ -14,6 +14,7 @@ export interface PdfPageLike {
 export interface PdfDocumentLike {
   numPages: number;
   getPage: (pageNumber: number) => Promise<PdfPageLike>;
+  getMetadata?: () => Promise<{ info: object }>;
 }
 
 export interface ExtractedPageText {
