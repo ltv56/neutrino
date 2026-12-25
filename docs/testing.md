@@ -101,6 +101,7 @@ cd src-tauri && cargo test selection -- --ignored --test-threads=1   # clipboard
 7. `Stacks` shows one row for each source, `List` every note under its source; the choice is remembered. A stack opens five notes at a time and has `Keep all`, `Move all…` and delete, each with one `Undo`. `E`, `M` and `Delete` on a closed stack only open it.
 8. Save the same passage twice: one row with `2 copies`. `Keep` and `Move…` take the newest, the older ones go to the Trash; `Undo` brings all back. A copy with words of your own, or in another session, stays a row of its own.
 9. Delete an Inbox note and restore it from the Trash: it is in the Inbox again. A kept one is not.
+10. Home (`+` for a new tab) shows one Inbox note under `Start`. `Keep`, `Move…` and delete work as in the tab, `Skip` shows the next one and leaves it in the Inbox. The text opens the note, `See all` opens the tab. With an empty Inbox there is no card.
 
 ## Find in a PDF (by hand)
 

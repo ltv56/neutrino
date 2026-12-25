@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { InboxItem } from '@/services/inbox';
-import { inboxKey, inboxRows, selectedIndex, shownLines, sortAll, withCopies, type InboxView } from './inbox';
+import { inboxKey, inboxRows, selectedIndex, shownLines, sortAll, upNext, withCopies, type InboxView } from './inbox';
 
 const press = (key: string, code: string, extra: Partial<KeyboardEvent> = {}): KeyboardEvent =>
   ({ key, code, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, repeat: false, ...extra }) as KeyboardEvent;
@@ -188,5 +188,22 @@ describe('withCopies', () => {
   it('a copy that stays is no reason to leave the note', async () => {
     await run(['b', 'a']);
     expect(log).toEqual(['sort']);
+  });
+});
+
+describe('upNext', () => {
+  const notes = ['a', 'b', 'c'].map((id) => item(id, null));
+
+  it('is the newest note that was not skipped', () => {
+    expect(upNext(notes, [])?.id).toBe('a');
+    expect(upNext(notes, ['a'])?.id).toBe('b');
+    // an undone note comes back in front
+    expect(upNext(notes.slice(1), ['c'])?.id).toBe('b');
+    expect(upNext([], ['a'])).toBeUndefined();
+  });
+
+  it('starts over with the one skipped first, leaving out those sorted since', () => {
+    expect(upNext(notes, ['b', 'a', 'c'])?.id).toBe('b');
+    expect(upNext(notes, ['gone', 'c', 'a', 'b'])?.id).toBe('c');
   });
 });

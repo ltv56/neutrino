@@ -1,10 +1,8 @@
 import React from 'react';
-import { Trash } from 'lucide-react';
-import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 import { formatAgo } from '@/lib/home';
-import { notesOf, sessionOf, shownLines, sourceOf, STACK_STEP, type InboxRow } from '@/lib/inbox';
+import { notesOf, shownLines, sourceOf, STACK_STEP, type InboxRow } from '@/lib/inbox';
+import SortButtons, { COPIES_HINT } from './SortButtons';
 
-const BUTTON_CLASS = `h-6 px-2 shrink-0 rounded-md text-xs border border-[var(--border)] bg-[var(--bg-secondary)] text-[var(--fg-secondary)] hover:text-[var(--fg-primary)] hover:bg-[var(--bg-popup-hover)] transition-colors ${FOCUS_RING_CLASS}`;
 // under 520px: on a line of their own in the selected row, over the end of the text in another one
 const NARROW_ACTIONS = {
   selected: 'flex',
@@ -42,8 +40,6 @@ const InboxListRow: React.FC<InboxListRowProps> = ({
 }) => {
   const tabIndex = isSelected ? 0 : -1;
   const notes = notesOf(row);
-  const all = row.kind === 'stack' ? ' all' : '';
-  const session = notes.length > 0 ? sessionOf(notes) : null;
   const isAlone = row.kind === 'note' && row.isAlone;
   const copies = row.kind === 'note' ? row.item.copies.length : 0;
 
@@ -94,7 +90,7 @@ const InboxListRow: React.FC<InboxListRowProps> = ({
       {copies > 0 && (
         <span
           className="z-10 shrink-0 text-xs tabular-nums text-[var(--fg-tertiary)]"
-          data-tooltip="Keep and Move take the newest, the others go to Trash"
+          data-tooltip={COPIES_HINT}
         >
           {copies + 1} copies
         </span>
@@ -106,37 +102,17 @@ const InboxListRow: React.FC<InboxListRowProps> = ({
       )}
       {row.kind !== 'more' && (
         <div className={`z-10 shrink-0 items-center gap-1.5 ${NARROW_ACTIONS[isSelected ? 'selected' : 'other']}`}>
-          <button
-            type="button"
+          <SortButtons
+            notes={notes}
+            isStack={row.kind === 'stack'}
+            hasKeys={row.kind === 'note'}
             tabIndex={tabIndex}
-            data-tooltip={`Keep${all}${session ? ` in ${session}` : ''}${all ? '' : ' (E)'}`}
-            onClick={onKeep}
-            className={BUTTON_CLASS}
-          >
-            Keep{all}
-          </button>
-          <button
-            ref={moveRef}
-            type="button"
-            tabIndex={tabIndex}
-            aria-haspopup="menu"
-            aria-expanded={isMenuOpen}
-            data-tooltip={isMenuOpen ? undefined : `Move${all} to another session${all ? '' : ' (M)'}`}
-            onClick={(e) => onMove(e.currentTarget)}
-            className={BUTTON_CLASS}
-          >
-            Move{all}…
-          </button>
-          <button
-            type="button"
-            tabIndex={tabIndex}
-            aria-label={`Delete${all}`}
-            data-tooltip={all ? 'Delete all' : 'Delete (Del)'}
-            onClick={onRemove}
-            className={`inline-grid h-6 w-6 shrink-0 place-items-center rounded-md text-[var(--fg-tertiary)] transition-colors hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] ${FOCUS_RING_CLASS}`}
-          >
-            <Trash size={14} strokeWidth={1.75} />
-          </button>
+            isMenuOpen={isMenuOpen}
+            moveRef={moveRef}
+            onKeep={onKeep}
+            onMove={onMove}
+            onRemove={onRemove}
+          />
         </div>
       )}
       {row.kind === 'stack' && (

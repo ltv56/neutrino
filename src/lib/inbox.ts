@@ -163,3 +163,11 @@ export const withCopies =
       for (const undo of undos) await undo();
     };
   };
+
+/** The note to sort now. Skipped ones, oldest skip first, come round again after all the others. */
+export function upNext(items: InboxItem[], skipped: string[]): InboxItem | undefined {
+  const fresh = items.find(({ id }) => !skipped.includes(id));
+  if (fresh) return fresh;
+  const first = skipped.find((id) => items.some((item) => item.id === id));
+  return items.find(({ id }) => id === first);
+}
