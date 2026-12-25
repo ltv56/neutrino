@@ -2,10 +2,9 @@ import React, { useContext, useId, useEffect, useLayoutEffect, useRef, useState,
 import { flushSync } from 'react-dom';
 import * as pdfjsLib from 'pdfjs-dist';
 import { TextLayer } from 'pdfjs-dist';
-import { documentService, documentPositionTracker, indexDocumentPages, pdfService } from '@/services';
+import { documentPositionTracker } from '@/services';
 import { tabPositionTracker } from '@/services/tabPositionTracker';
 import type { Document } from '@/types';
-import { usePDFCache } from '@/contexts';
 import HighlightOverlay from './HighlightOverlay';
 import PDFToolbar from './PDFToolbar';
 import { useHighlights } from '@/hooks/useHighlights';
@@ -40,6 +39,7 @@ import { usePdfReadingProgress } from '@/hooks/usePdfReadingProgress';
 import { usePdfJumpEvents } from '@/hooks/usePdfJumpEvents';
 import { useCitationPreferences } from '@/hooks/useCitationPreferences';
 import { usePaperCitations } from '@/hooks/usePaperCitations';
+import { usePdfDocument } from '@/hooks/usePdfDocument';
 import { usePdfFind, type PdfFind } from '@/hooks/usePdfFind';
 import { usePdfOutline } from '@/hooks/usePdfOutline';
 import { chooseStartPage, type OpenAt } from '@/lib/pdfStartPage';
@@ -54,12 +54,6 @@ import type { VisiblePart } from '@/lib/pdfOutline';
 import { PaneContext } from '@/contexts/PaneContext';
 import QuoteTargetDialog from './QuoteTargetDialog';
 import { log } from '../../lib/logger';
-
-// Configure PDF.js worker - use local worker from node_modules
-pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-  'pdfjs-dist/build/pdf.worker.min.mjs',
-  import.meta.url
-).toString();
 
 const COMMENTS_OPEN_KEY = 'neutrino.commentsOpen';
 // The column is a flex child that takes the page's room, so its clone is pinned in place while it fades.
@@ -107,16 +101,11 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const textLayerRef = useRef<HTMLDivElement>(null);
-  const pdfDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
   const renderTaskRef = useRef<pdfjsLib.RenderTask | null>(null);
   const renderGenRef = useRef(0);
   const lastContainerSizeRef = useRef({ width: 0, height: 0 });
 
-  const [document, setDocument] = useState<Document | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(0);
   const [zoomMode, setZoomMode] = useState<'fit-page' | 'fit-width' | 'manual'>('fit-page');
   const [manualZoom, setManualZoom] = useState(1.0);
   // Each request bumps a counter instead of raising a flag: a flag raised while the page could not be drawn yet
@@ -137,6 +126,31 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   const restoringRef = useRef<PdfView | PageSpot | null>(null);
   const linkClickRef = useRef(0);
   const [linkTarget, setLinkTarget] = useState<(PageSpot & { click: number }) | null>(null);
+  const showView = useCallback((view: PdfView): void => {
+    focusRestoreRef.current = null;
+    zoomAnchorRef.current = null;
+    restoringRef.current = view;
+    setZoomMode(view.zoomMode);
+    setManualZoom(view.manualZoom);
+  }, []);
+
+  const openPdf = useCallback((pdf: pdfjsLib.PDFDocumentProxy, doc: Document): void => {
+    const waiting = takeWaitingView(pane, tabId);
+    if (waiting) showView(waiting);
+    const startPage = waiting?.page ?? chooseStartPage({ openAt, readingProgress: doc.reading_progress, numPages: pdf.numPages });
+    setCurrentPage(startPage);
+    requestRender();
+
+    if (tabId) {
+      tabPositionTracker.updatePosition(tabId, { currentPage: startPage });
+    }
+
+    window.dispatchEvent(new CustomEvent('pdf:page-change', {
+      detail: { documentId, pageNumber: startPage, documentTitle: doc.title }
+    }));
+  }, [documentId, tabId, pane, showView, openAt, requestRender]);
+  const { document, totalPages, loading, error, getPdf, getLoad } = usePdfDocument(documentId, openPdf);
+
   const [canvasDimensions, setCanvasDimensions] = useState({ width: 0, height: 0 });
   const [currentScale, setCurrentScale] = useState(1.0); // Track current viewport scale
   const [isBacklinksPanelOpen, setIsBacklinksPanelOpen] = useState(false);
@@ -310,9 +324,6 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     lastPlacementRef.current = { at: placement, wasColumn: placement === 'column' || (last?.wasColumn ?? false) };
   }, [placement, persistCommentsOpen]);
 
-  // PDF Cache
-  const { getDocument: getCachedDocument, addDocument: cacheDocument } = usePDFCache();
-
   // Figma-style: full height, the nav bar overlays. Reads the container as it is now.
   scaleForRef.current = (page) => {
     const container = containerRef.current;
@@ -474,161 +485,25 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     }
   }, [releaseSplit]);
 
-  const showView = useCallback((view: PdfView): void => {
-    focusRestoreRef.current = null;
-    zoomAnchorRef.current = null;
-    restoringRef.current = view;
-    setZoomMode(view.zoomMode);
-    setManualZoom(view.manualZoom);
-  }, []);
-
-  const loadGenRef = useRef(0);
-
-  const loadDocument = useCallback(async () => {
-    if (!documentId) return;
-    const gen = ++loadGenRef.current;
-
-    try {
-      setLoading(true);
-      setError(null);
-
-      // 1. Get document from database first (to get reading_progress)
-      const doc = await documentService.getById(documentId);
-      if (gen !== loadGenRef.current) return;
-
-      if (!doc) {
-        setError('Document not found');
-        setLoading(false);
-        return;
-      }
-
-      setDocument(doc);
-
-      // Dispatch document activated event for LinksPanel
-      const eventDetail = { documentId: doc.id };
-      log.debug('[PDFViewer] Dispatching document-activated event:', eventDetail);
-
-      // Set global state immediately (for LinksPanel to check on mount)
-      window.__lastDocumentActivated = eventDetail;
-      window.__lastNoteActivated = null;
-
-      window.dispatchEvent(new CustomEvent('document-activated', {
-        detail: eventDetail
-      }));
-
-      // Dispatch document open event
-      window.dispatchEvent(new CustomEvent('pdf:document-open', {
-        detail: { documentId: doc.id, title: doc.title }
-      }));
-
-      // Shared by the cached and freshly loaded paths
-      const finishLoad = (pdf: pdfjsLib.PDFDocumentProxy) => {
-        pdfDocRef.current = pdf;
-        setTotalPages(pdf.numPages);
-        const waiting = takeWaitingView(pane, tabId);
-        if (waiting) showView(waiting);
-        const startPage = waiting?.page ?? chooseStartPage({ openAt, readingProgress: doc.reading_progress, numPages: pdf.numPages });
-        setCurrentPage(startPage);
-        setLoading(false);
-        requestRender();
-
-        if (tabId) {
-          tabPositionTracker.updatePosition(tabId, { currentPage: startPage });
-        }
-
-        window.dispatchEvent(new CustomEvent('pdf:page-change', {
-          detail: { documentId, pageNumber: startPage, documentTitle: doc.title }
-        }));
-
-        // Backfill page text for PDFs imported before page indexing existed
-        void indexDocumentPages(documentId, pdf);
-      };
-
-      // 2. Check cache
-      const cachedPdf = getCachedDocument(documentId);
-      if (cachedPdf) {
-        finishLoad(cachedPdf);
-        return;
-      }
-
-      // 3. Ask where this instance serves; probing could reach another running one
-      const pdfUrl = await pdfService.getFileUrl(documentId).catch((err: unknown) => {
-        console.error('[PDF] PDF server is not running:', err);
-        return null;
-      });
-      if (gen !== loadGenRef.current) return;
-      if (!pdfUrl) {
-        setError('PDF server not available. Please ensure the app is running.');
-        setLoading(false);
-        return;
-      }
-
-      // 4. Stream with Range support
-      // Auto-adjust chunk size based on available memory
-      // Default (5 PDFs): Use 64KB chunks for faster first page
-      // High memory (10 PDFs): Use 64KB chunks for optimal speed
-      const rangeChunkSize = 65536; // 64KB chunks
-
-      const loadingTask = pdfjsLib.getDocument({
-        url: pdfUrl,
-        rangeChunkSize,            // 64KB chunks for optimal speed
-        disableAutoFetch: true,     // Disable prefetch - load pages on-demand only
-        disableStream: false,       // Enable streaming
-        isEvalSupported: false,     // Disable eval for security
-        useSystemFonts: true,       // Use system fonts when possible
-      });
-
-      const pdf = await loadingTask.promise;
-      if (gen !== loadGenRef.current) {
-        void pdf.destroy().catch(() => {});
-        return;
-      }
-
-      // 5. Cache it, then store PDF and prepare to render
-      finishLoad(cacheDocument(documentId, pdf));
-    } catch (err) {
-      if (gen !== loadGenRef.current) return;
-      console.error('Failed to load PDF:', err);
-      // The address in the message holds the server's secret
-      setError(err instanceof Error ? err.message.replace(/ while retrieving PDF ".*"/, '') : 'Failed to load PDF');
-      setLoading(false);
-    }
-  }, [documentId, getCachedDocument, cacheDocument, tabId, pane, showView, openAt, requestRender]);
-
-  useEffect(() => {
-    const genRef = loadGenRef;
-    return () => {
-      genRef.current += 1;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!documentId) {
-      setError('No document ID provided');
-      setLoading(false);
-      return;
-    }
-
-    loadDocument();
-
-    // Cleanup on unmount
-    return () => {
-      if (renderTaskRef.current) {
-        renderTaskRef.current.cancel();
-      }
-    };
-  }, [documentId, loadDocument]);
+  // Whatever was being drawn belongs to the document before
+  useEffect(
+    () => () => {
+      renderTaskRef.current?.cancel();
+    },
+    [documentId, openPdf]
+  );
 
   // Render page when canvas is ready and we have a PDF to render
   useEffect(() => {
-    if (renderRequest === renderServedRef.current || !pdfDocRef.current || !canvasRef.current) return;
+    const pdf = getPdf();
+    if (renderRequest === renderServedRef.current || !pdf || !canvasRef.current) return;
     renderServedRef.current = renderRequest;
-    renderPage(pdfDocRef.current, currentPage);
-  }, [renderRequest, currentPage, renderPage]);
+    renderPage(pdf, currentPage);
+  }, [renderRequest, currentPage, renderPage, getPdf]);
 
   // Page navigation handlers
   const goToPage = useCallback((pageNum: number) => {
-    if (pageNum >= 1 && pageNum <= totalPages && pdfDocRef.current) {
+    if (pageNum >= 1 && pageNum <= totalPages && getPdf()) {
       linkClickRef.current += 1; // a link still looking for its page came first, so it gives way
       setCurrentPage(pageNum);
       requestRender();
@@ -656,7 +531,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
         }));
       }
     }
-  }, [totalPages, tabId, document, requestRender]);
+  }, [totalPages, tabId, document, requestRender, getPdf]);
 
   // A link, a search hit or a typed page number: Back returns from it
   const jumpToPage = useCallback((pageNum: number) => {
@@ -669,13 +544,13 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       await openInBrowser(link.url);
       return;
     }
-    const pdf = pdfDocRef.current;
+    const pdf = getPdf();
     if (!pdf) return;
-    const load = loadGenRef.current;
+    const load = getLoad();
     const click = ++linkClickRef.current;
     const spot = await resolveDestination(pdf, link.dest);
     const page = spot && (await pdf.getPage(spot.page).catch(() => null));
-    if (load !== loadGenRef.current || click !== linkClickRef.current) return;
+    if (load !== getLoad() || click !== linkClickRef.current) return;
     if (!page) {
       toast('error', 'This link leads nowhere in this PDF');
       return;
@@ -684,7 +559,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     zoomAnchorRef.current = null;
     restoringRef.current = placeOnPage(page.getViewport({ scale: 1 }), spot);
     goToPage(spot.page);
-  }, [goToPage, pane]);
+  }, [goToPage, pane, getPdf, getLoad]);
 
   const captureView = (): PdfView | undefined => {
     const canvas = canvasRef.current;
@@ -932,7 +807,6 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     requestRender();
   }, [activeId, editingId, requestRender, captureZoomAnchor]);
 
-  const getPdf = useCallback(() => pdfDocRef.current, []);
   const { onPage: citations, papers: citedPapers } = usePaperCitations(documentId, getPdf, drawnText?.page ?? 0, drawnText !== null);
   const openFromPage = (link: PdfLink, cited: PageCitation[]): void => {
     if (showAt !== 'side' || cited.length === 0 || !drawnText) {
