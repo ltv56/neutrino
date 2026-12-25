@@ -94,6 +94,9 @@ impl NoteRepository {
     }
 }
 
+/// session_id, folder_id, title, sorted_at, note_type, created_at
+type NoteRow = (Option<String>, Option<String>, String, Option<String>, String, String);
+
 struct Found {
     place: NotePlace,
     note_type: String,
@@ -101,7 +104,7 @@ struct Found {
 }
 
 async fn find(tx: &mut SqliteConnection, id: Uuid) -> DbResult<Found> {
-    let row: Option<(Option<String>, Option<String>, String, Option<String>, String, String)> = sqlx::query_as(
+    let row: Option<NoteRow> = sqlx::query_as(
         "SELECT session_id, folder_id, title, sorted_at, note_type, created_at FROM notes WHERE id = ?",
     )
     .bind(id.to_string())

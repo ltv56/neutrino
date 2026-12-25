@@ -47,16 +47,14 @@ pub async fn create_highlight(
         .map_err(|e| e.to_string())?;
 
     // Best-effort text anchor: failure or unindexed page never blocks highlight creation
-    if let (Some(quote), Ok(page_u32)) = (content.as_deref(), u32::try_from(page_number)) {
-        if page_u32 >= 1 {
-            if let Ok(Some(page)) = database.document_pages().get_page(document_uuid, page_u32).await {
-                if let Some(anchor) = crate::core::anchor::make_anchor_from_quote(page_u32, &page.text, quote) {
-                    let doc_hash = database.documents().get_doc_hash(document_uuid).await.ok().flatten();
-                    if let Err(e) = database.reading_events().set_anchor(event.id, &anchor, doc_hash.as_deref()).await {
-                        log::warn!("[Highlights] could not store anchor: {}", e);
-                    }
-                }
-            }
+    if let (Some(quote), Ok(page_u32)) = (content.as_deref(), u32::try_from(page_number))
+        && page_u32 >= 1
+        && let Ok(Some(page)) = database.document_pages().get_page(document_uuid, page_u32).await
+        && let Some(anchor) = crate::core::anchor::make_anchor_from_quote(page_u32, &page.text, quote)
+    {
+        let doc_hash = database.documents().get_doc_hash(document_uuid).await.ok().flatten();
+        if let Err(e) = database.reading_events().set_anchor(event.id, &anchor, doc_hash.as_deref()).await {
+            log::warn!("[Highlights] could not store anchor: {}", e);
         }
     }
 
