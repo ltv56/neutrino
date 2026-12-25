@@ -16,7 +16,7 @@ import { useToast } from '@/contexts/ToastContext';
 import Tooltip from '@/components/common/Tooltip';
 import { PaneContext } from '@/contexts/PaneContext';
 import { navHistory } from '@/lib/navHistory';
-import { restoreView } from '@/lib/pdfViews';
+import { restoreView, type Pane } from '@/lib/pdfViews';
 import { paneShowing, paneWith } from '@/lib/shownPane';
 import { cycleTab, tabAfterClose } from '@/lib/tabNavigation';
 
@@ -96,17 +96,13 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
 
   // Split view management
   const openInSplitView = useCallback((tab: Tab) => {
-    setSecondaryTabs(prevTabs => {
-      const exists = prevTabs.find(t => t.id === tab.id);
-      if (exists) {
-        setActiveSecondaryTabId(tab.id);
-        setFocusedPanel('secondary');
-        return requestPage(prevTabs, tab.id, splitViewOpen ? activeSecondaryTabId : '', tab.openAt?.page);
-      }
-      setActiveSecondaryTabId(tab.id);
-      setFocusedPanel('secondary');
-      return [...prevTabs, tab];
-    });
+    setSecondaryTabs((prev) =>
+      prev.some((t) => t.id === tab.id)
+        ? requestPage(prev, tab.id, splitViewOpen ? activeSecondaryTabId : '', tab.openAt?.page)
+        : [...prev, tab]
+    );
+    setActiveSecondaryTabId(tab.id);
+    setFocusedPanel('secondary');
     onSplitViewChange(true);
   }, [onSplitViewChange, splitViewOpen, activeSecondaryTabId]);
 
@@ -398,81 +394,34 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
     return [...prevTabs, newTab];
   };
 
-  const openDocumentTab = useCallback((documentId: string, title: string, page?: number, pane = focusedPanel) => {
-    const tabId = `doc-${documentId}`;
+  // Nothing but the new list may happen in the updaters: React can run one again much later
+  const showTab = useCallback((tab: Tab, pane: Pane) => {
+    const isSecondary = pane === 'secondary';
+    const shownId = isSecondary ? activeSecondaryTabId : activeTabId;
+    (isSecondary ? setSecondaryTabs : setTabs)((prev) =>
+      prev.some((t) => t.id === tab.id)
+        ? requestPage(prev, tab.id, shownId, tab.openAt?.page)
+        : insertOrReplaceWelcomeTab(prev, shownId, tab)
+    );
+    (isSecondary ? setActiveSecondaryTabId : setActiveTabId)(tab.id);
+    setFocusedPanel(pane);
+  }, [activeTabId, activeSecondaryTabId]);
 
-    if (splitViewOpen && pane === 'secondary') {
-      setFocusedPanel('secondary');
-      setSecondaryTabs(prevTabs => {
-        const existingTab = prevTabs.find(tab => tab.id === tabId);
-        if (existingTab) {
-          setActiveSecondaryTabId(tabId);
-          if (typeof page === 'number' && page >= 1) {
-            setTimeout(() => {
-              window.dispatchEvent(new CustomEvent('pdf:jump-to-page', { detail: { documentId, page } }));
-            }, 0);
-          }
-          return requestPage(prevTabs, tabId, activeSecondaryTabId, page);
-        }
+  const focusedPane: Pane = splitViewOpen ? focusedPanel : 'primary';
 
-        const newTab = createDocumentTab(documentId, title, page);
-        setActiveSecondaryTabId(newTab.id);
-        return insertOrReplaceWelcomeTab(prevTabs, activeSecondaryTabId, newTab);
-      });
-    } else {
-      setTabs(prevTabs => {
-        const existingTab = prevTabs.find(tab => tab.id === tabId);
-        if (existingTab) {
-          setActiveTabId(tabId);
-          setFocusedPanel('primary');
-          if (typeof page === 'number' && page >= 1) {
-            setTimeout(() => {
-              window.dispatchEvent(new CustomEvent('pdf:jump-to-page', { detail: { documentId, page } }));
-            }, 0);
-          }
-          return requestPage(prevTabs, tabId, activeTabId, page);
-        }
-
-        const newTab = createDocumentTab(documentId, title, page);
-        setActiveTabId(newTab.id);
-        setFocusedPanel('primary');
-        return insertOrReplaceWelcomeTab(prevTabs, activeTabId, newTab);
-      });
+  const openDocumentTab = useCallback((documentId: string, title: string, page?: number, pane = focusedPane) => {
+    const tab = createDocumentTab(documentId, title, page);
+    showTab(tab, pane);
+    if (typeof page === 'number' && page >= 1 && (pane === 'secondary' ? secondaryTabs : tabs).some((t) => t.id === tab.id)) {
+      setTimeout(() => {
+        window.dispatchEvent(new CustomEvent('pdf:jump-to-page', { detail: { documentId, page } }));
+      }, 0);
     }
-  }, [splitViewOpen, focusedPanel, activeTabId, activeSecondaryTabId]);
+  }, [focusedPane, showTab, tabs, secondaryTabs]);
 
   const openNoteTab = useCallback((noteId: string, title?: string) => {
-    const tabId = `note-${noteId}`;
-
-    // Open in focused panel when split view is active
-    if (splitViewOpen && focusedPanel === 'secondary') {
-      setSecondaryTabs(prevTabs => {
-        const existingTab = prevTabs.find(tab => tab.id === tabId);
-        if (existingTab) {
-          setActiveSecondaryTabId(tabId);
-          return prevTabs;
-        }
-
-        const newTab = createNoteTab(noteId, title || 'Untitled');
-        setActiveSecondaryTabId(newTab.id);
-        return insertOrReplaceWelcomeTab(prevTabs, activeSecondaryTabId, newTab);
-      });
-    } else {
-      setTabs(prevTabs => {
-        const existingTab = prevTabs.find(tab => tab.id === tabId);
-        if (existingTab) {
-          setActiveTabId(tabId);
-          setFocusedPanel('primary');
-          return prevTabs;
-        }
-
-        const newTab = createNoteTab(noteId, title || 'Untitled');
-        setActiveTabId(newTab.id);
-        setFocusedPanel('primary');
-        return insertOrReplaceWelcomeTab(prevTabs, activeTabId, newTab);
-      });
-    }
-  }, [splitViewOpen, focusedPanel, activeTabId, activeSecondaryTabId]);
+    showTab(createNoteTab(noteId, title), focusedPane);
+  }, [focusedPane, showTab]);
 
   const createNewNote = useCallback(async (folderId?: string | null) => {
     try {
