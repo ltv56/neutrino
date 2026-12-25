@@ -265,6 +265,44 @@ mod tests {
         assert!(repo.search("ephemeral", DocumentScope::default(), 10).await.unwrap().is_empty());
     }
 
+    async fn indexed(pool: &SqlitePool) -> Vec<String> {
+        sqlx::query_scalar("SELECT text FROM document_pages_fts ORDER BY text").fetch_all(pool).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_deleted_document_leaves_no_text_in_the_index() {
+        let (pool, repo) = setup().await;
+        let gone = add_document(&pool, "Gone").await;
+        let kept = add_document(&pool, "Kept").await;
+        repo.replace_pages(gone, vec![page(1, "secret one"), page(2, "secret two")]).await.unwrap();
+        repo.replace_pages(kept, vec![page(1, "still here")]).await.unwrap();
+
+        sqlx::query("DELETE FROM documents WHERE id = ?").bind(gone.to_string()).execute(&*pool).await.unwrap();
+        assert_eq!(indexed(&pool).await, ["still here"]);
+    }
+
+    #[tokio::test]
+    async fn the_migration_clears_what_earlier_deletions_left() {
+        let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        let all = sqlx::migrate!("./migrations");
+        for migration in all.iter().filter(|m| m.version < 28) {
+            sqlx::raw_sql(migration.sql.clone()).execute(&pool).await.unwrap();
+        }
+        let kept = add_document(&pool, "Kept").await.to_string();
+        for (id, text) in [(kept.as_str(), "still here"), ("deleted-long-ago", "left behind")] {
+            sqlx::query("INSERT INTO document_pages_fts (document_id, page_number, text) VALUES (?, 1, ?)")
+                .bind(id)
+                .bind(text)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        for migration in all.iter().filter(|m| m.version >= 28) {
+            sqlx::raw_sql(migration.sql.clone()).execute(&pool).await.unwrap();
+        }
+        assert_eq!(indexed(&pool).await, ["still here"]);
+    }
+
     #[tokio::test]
     async fn punctuation_only_query_returns_nothing_instead_of_failing() {
         let (_pool, repo) = setup().await;
