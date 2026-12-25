@@ -9,6 +9,7 @@ import type { Pulse } from '@/hooks/useHighlights';
 import { Pencil, Link2, MessageSquare, Ellipsis, Trash } from 'lucide-react';
 import AnchoredMenu from '@/components/layout/sidebar/AnchoredMenu';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
+import HighlightColorRow from './HighlightColorRow';
 
 interface HighlightOverlayProps {
   highlights: Highlight[];
@@ -17,6 +18,7 @@ interface HighlightOverlayProps {
   currentScale: number; // Current viewport scale for coordinate conversion
   onHighlightClick?: (highlight: Highlight) => void;
   onHighlightDelete?: (highlight: Highlight) => void;
+  onHighlightColor: (highlight: Highlight, color: string) => void;
   onAnchorActivate?: (highlight: Highlight) => void; // marker or commented text clicked
   activeId?: string | null; // its comment card is open: draw the anchor stronger
   anchorPulse?: Pulse; // its card was clicked: flash the anchor
@@ -48,6 +50,7 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
   currentScale,
   onHighlightClick,
   onHighlightDelete,
+  onHighlightColor,
   onAnchorActivate,
   activeId,
   anchorPulse,
@@ -389,11 +392,22 @@ const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
             {menuAnchor && (
               <AnchoredMenu
                 anchor={menuAnchor}
+                align="start"
+                side="above"
                 onClose={() => {
                   setMenuAnchor(null);
                   setHover(null);
                 }}
               >
+                <HighlightColorRow
+                  highlight={hoveredHighlight}
+                  onPick={(color) => {
+                    const target = hoveredHighlight;
+                    setMenuAnchor(null);
+                    setHover(null);
+                    onHighlightColor(target, color);
+                  }}
+                />
                 <button
                   type="button"
                   role="menuitem"

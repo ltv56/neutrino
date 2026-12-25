@@ -10,6 +10,8 @@ interface AnchoredMenuProps {
   onClose: () => void;
   // The edge of the trigger the menu lines up with.
   align?: 'start' | 'end';
+  // Above keeps what is under the trigger in sight.
+  side?: 'below' | 'above';
   children: React.ReactNode;
 }
 
@@ -18,7 +20,7 @@ const VIEWPORT_MARGIN = 8;
 const ROWS = '[role^="menuitem"]:not(:disabled)';
 
 // Fixed in a portal so the scrolling sidebar list cannot clip it.
-const AnchoredMenu: React.FC<AnchoredMenuProps> = ({ anchor, onClose, align = 'end', children }) => {
+const AnchoredMenu: React.FC<AnchoredMenuProps> = ({ anchor, onClose, align = 'end', side = 'below', children }) => {
   const menuRef = useRef<HTMLDivElement>(null);
   const hoverRef = useRef<HTMLDivElement>(null);
   useSlidingHover(menuRef, hoverRef, '[role^="menuitem"]');
@@ -32,13 +34,15 @@ const AnchoredMenu: React.FC<AnchoredMenuProps> = ({ anchor, onClose, align = 'e
     const { width, height } = menu.getBoundingClientRect();
     const below = rect.bottom + GAP;
     const fitsBelow = below + height <= window.innerHeight - VIEWPORT_MARGIN;
-    const top = fitsBelow ? below : Math.max(VIEWPORT_MARGIN, rect.top - GAP - height);
+    const above = rect.top - GAP - height;
+    const goesAbove = side === 'above' ? above >= VIEWPORT_MARGIN : !fitsBelow;
+    const top = goesAbove ? Math.max(VIEWPORT_MARGIN, above) : below;
     const left = Math.max(
       VIEWPORT_MARGIN,
       Math.min(align === 'start' ? rect.left : rect.right - width, window.innerWidth - width - VIEWPORT_MARGIN)
     );
     setPosition({ top, left });
-  }, [anchor, align]);
+  }, [anchor, align, side]);
 
   // autoFocus on a row does nothing: the menu is still hidden when it mounts
   useLayoutEffect(() => {

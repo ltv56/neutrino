@@ -272,6 +272,19 @@ export function useHighlights({
     [toast, restoreHighlight]
   );
 
+  const changeColor = useCallback(async (highlight: Highlight, color: string): Promise<void> => {
+    const paint = (value: string | undefined): void =>
+      setHighlights((prev) => prev.map((h) => (h.id === highlight.id ? { ...h, metadata: { ...h.metadata, color: value } } : h)));
+    paint(color);
+    try {
+      await highlightService.updateColor(highlight.id, color);
+    } catch (err) {
+      console.error('Failed to change the highlight color:', err);
+      paint(highlight.metadata?.color);
+      toast.error('Could not change the color');
+    }
+  }, [toast]);
+
   const saveNote = useCallback(async (highlight: Highlight, note: string, linkedNoteId: string | undefined) => {
     // A comment anchor without text or link has nothing to show, so it goes away
     if (highlight.metadata?.kind === 'comment' && !note && !linkedNoteId) {
@@ -352,6 +365,7 @@ export function useHighlights({
     setEditingDraft,
     createFromSelection,
     createFromArea,
+    changeColor,
     saveNote,
     deleteHighlight,
   };

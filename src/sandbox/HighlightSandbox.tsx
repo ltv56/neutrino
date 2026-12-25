@@ -85,6 +85,7 @@ const HighlightSandbox: React.FC = () => (
         currentScale={SCALE}
         onHighlightClick={() => {}}
         onHighlightDelete={() => {}}
+        onHighlightColor={() => {}}
       />
     </div>
   </div>
