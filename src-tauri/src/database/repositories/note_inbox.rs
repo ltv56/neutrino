@@ -1,5 +1,7 @@
 //! The Inbox: quick-saved notes of every session, until the user has decided where each one belongs.
 
+use std::collections::HashMap;
+
 use chrono::Utc;
 use serde::Serialize;
 use uuid::Uuid;
@@ -20,6 +22,8 @@ pub struct InboxItem {
     pub session_id: Option<String>,
     pub session_title: Option<String>,
     pub saved_at: String,
+    /// Older notes with the very same passage. They are not items of their own.
+    pub copies: Vec<String>,
 }
 
 impl NoteRepository {
@@ -34,7 +38,7 @@ impl NoteRepository {
         )
         .fetch_all(&*self.pool)
         .await?;
-        Ok(rows.into_iter().map(InboxItem::from).collect())
+        Ok(fold_copies(rows))
     }
 
     /// Takes a note out of the Inbox and leaves it where it is.
@@ -59,6 +63,25 @@ impl NoteRepository {
         }
         Ok(())
     }
+}
+
+/// Compares whole notes, so one with the user's own words added stands alone. Spaces do not count:
+/// two apps can put other ones between the same words.
+fn fold_copies(rows: Vec<InboxRow>) -> Vec<InboxItem> {
+    let mut items: Vec<InboxItem> = Vec::with_capacity(rows.len());
+    let mut newest: HashMap<(Option<String>, String), usize> = HashMap::new();
+    for row in rows {
+        if row.note_type == "capture" {
+            let key = (row.session_id.clone(), row.content.split_whitespace().collect::<String>());
+            if let Some(&at) = newest.get(&key) {
+                items[at].copies.push(row.id);
+                continue;
+            }
+            newest.insert(key, items.len());
+        }
+        items.push(row.into());
+    }
+    items
 }
 
 #[derive(sqlx::FromRow)]
@@ -89,6 +112,7 @@ impl From<InboxRow> for InboxItem {
             session_id: row.session_id,
             session_title: row.session_title,
             saved_at: row.saved_at,
+            copies: Vec::new(),
         }
     }
 }
@@ -165,6 +189,45 @@ mod tests {
 
         notes.back_to_inbox(one).await.unwrap();
         assert_eq!(titles(&notes).await, ["Two", "One"]);
+    }
+
+    #[tokio::test]
+    async fn a_passage_saved_again_is_one_item_with_its_older_copies() {
+        let (_pool, notes, sessions) = setup().await;
+        let thesis = sessions.create("Thesis".into(), None).await.unwrap().id;
+        let reading = sessions.create("Reading".into(), None).await.unwrap().id;
+        let save = async |session: Uuid, title: &str, content: &str| {
+            notes.save_capture(Some(session), title, content).await.unwrap().note_id.to_string()
+        };
+        let oldest = save(thesis, "A", "> one two\n\nPage · Edge").await;
+        let other_source = save(thesis, "B", "> one two\n\nPage · Chrome").await;
+        // apps put other spaces between the same words
+        let older = save(thesis, "C", "> one  two\n\nPage · Edge").await;
+        let own_words = save(thesis, "D", "> one two\n\nPage · Edge\n\nmy own words").await;
+        let other_session = save(reading, "E", "> one two\n\nPage · Edge").await;
+        let newest = save(thesis, "F", "> one two\n\nPage · Edge").await;
+        // the list shows only the start of these
+        let long = "word ".repeat(200);
+        let long_one = save(thesis, "G", &format!("> {long}end\n\nPage · Edge")).await;
+        let long_two = save(thesis, "H", &format!("> {long}another end\n\nPage · Edge")).await;
+        for title in ["Untitled", "Untitled 2"] {
+            notes.create(Some(thesis), None, None, title.into(), String::new(), "quick-capture".into()).await.unwrap();
+        }
+
+        let items = notes.inbox().await.unwrap();
+        let shown: Vec<_> = items[2..].iter().map(|item| (item.id.clone(), item.copies.clone())).collect();
+        assert_eq!(items[..2].iter().map(|item| item.copies.len()).sum::<usize>(), 0);
+        assert_eq!(
+            shown,
+            [
+                (long_two, vec![]),
+                (long_one, vec![]),
+                (newest, vec![older, oldest]),
+                (other_session, vec![]),
+                (own_words, vec![]),
+                (other_source, vec![]),
+            ]
+        );
     }
 
     #[tokio::test]

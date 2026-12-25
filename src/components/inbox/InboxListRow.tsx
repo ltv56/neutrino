@@ -45,6 +45,7 @@ const InboxListRow: React.FC<InboxListRowProps> = ({
   const all = row.kind === 'stack' ? ' all' : '';
   const session = notes.length > 0 ? sessionOf(notes) : null;
   const isAlone = row.kind === 'note' && row.isAlone;
+  const copies = row.kind === 'note' ? row.item.copies.length : 0;
 
   const text = (): React.ReactNode => {
     if (row.kind === 'more') {
@@ -90,6 +91,14 @@ const InboxListRow: React.FC<InboxListRowProps> = ({
         )}
       </button>
 
+      {copies > 0 && (
+        <span
+          className="z-10 shrink-0 text-xs tabular-nums text-[var(--fg-tertiary)]"
+          data-tooltip="Keep and Move take the newest, the others go to Trash"
+        >
+          {copies + 1} copies
+        </span>
+      )}
       {(row.kind === 'stack' || isAlone) && (
         <span className={`shrink-0 text-xs text-[var(--fg-tertiary)] ${isSelected ? 'hidden' : 'group-hover:hidden'}`}>
           {formatAgo(notes[0].saved_at, now)}

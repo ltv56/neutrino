@@ -11,6 +11,8 @@ export interface InboxItem {
   session_id: string | null;
   session_title: string | null;
   saved_at: string;
+  /** Ids of older notes with the very same passage. They are not items of their own. */
+  copies: string[];
 }
 
 /** Tells the list and the sidebar count that the Inbox is different now. */

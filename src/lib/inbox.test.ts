@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { InboxItem } from '@/services/inbox';
-import { inboxKey, inboxRows, selectedIndex, shownLines, sortAll, type InboxView } from './inbox';
+import { inboxKey, inboxRows, selectedIndex, shownLines, sortAll, withCopies, type InboxView } from './inbox';
 
 const press = (key: string, code: string, extra: Partial<KeyboardEvent> = {}): KeyboardEvent =>
   ({ key, code, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, repeat: false, ...extra }) as KeyboardEvent;
@@ -66,7 +66,7 @@ describe('selectedIndex', () => {
 });
 
 const item = (id: string, source: string | null, extra: Partial<InboxItem> = {}): InboxItem => ({
-  id, source, title: id, note_type: 'capture', text: id, session_id: null, session_title: null, saved_at: '', ...extra,
+  id, source, title: id, note_type: 'capture', text: id, session_id: null, session_title: null, saved_at: '', copies: [], ...extra,
 });
 
 const shape = (items: InboxItem[], shown: [string, number][] = []): string[] =>
@@ -158,5 +158,35 @@ describe('sortAll', () => {
     const { undo } = await sortAll(['a', 'b', 'c'], sort([], ['b']));
     await expect(undo()).rejects.toThrow('undo b');
     expect(log).toEqual(['a', 'b', 'c', 'undo c', 'undo a']);
+  });
+});
+
+describe('withCopies', () => {
+  const log: string[] = [];
+  const step = (name: string, failing: string[] = []) => async (): Promise<() => Promise<void>> => {
+    if (failing.includes(name)) throw new Error(name);
+    log.push(name);
+    return async () => void log.push(`undo ${name}`);
+  };
+  const run = (failing: string[]): Promise<() => Promise<void>> => {
+    log.length = 0;
+    return withCopies(step('sort', failing), (id) => step(id, failing)())(item('new', 'Page', { copies: ['b', 'a'] }));
+  };
+
+  it('puts the copies away before the note, so that they do not come up in its place', async () => {
+    const undo = await run([]);
+    expect(log).toEqual(['b', 'a', 'sort']);
+    await undo();
+    expect(log.slice(3)).toEqual(['undo sort', 'undo a', 'undo b']);
+  });
+
+  it('brings the copies back when the note itself could not be sorted', async () => {
+    await expect(run(['sort'])).rejects.toThrow('sort');
+    expect(log).toEqual(['b', 'a', 'undo a', 'undo b']);
+  });
+
+  it('a copy that stays is no reason to leave the note', async () => {
+    await run(['b', 'a']);
+    expect(log).toEqual(['sort']);
   });
 });
