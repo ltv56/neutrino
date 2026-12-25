@@ -5,6 +5,7 @@ import { useCitationPreferences } from '@/hooks/useCitationPreferences';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 import { Dialog } from '@/components/ui/Dialog';
 import { figuresGoToNote, setFiguresGoToNote } from '@/lib/figureCapture';
+import { setTableStyle, tableStyle } from '@/lib/tableStyle';
 import { setCitationPreferences } from '@/lib/citations/preferences';
 import { withThemeTransition } from '@/lib/themeTransition';
 import { windowService, type GlobalShortcutsConfig } from '@/services';
@@ -68,6 +69,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
     }
   });
   const [figuresToNote, setFiguresToNote] = useState(figuresGoToNote);
+  const [noteTables, setNoteTables] = useState(tableStyle);
   const citations = useCitationPreferences();
   const { showToolbar, toggleToolbar } = useToolbarPreference();
   const [shortcuts, setShortcuts] = useState<GlobalShortcutsConfig>(DEFAULT_SHORTCUTS);
@@ -249,6 +251,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                   onToggle={() => {
                     setFiguresGoToNote(!figuresToNote);
                     setFiguresToNote(!figuresToNote);
+                  }}
+                />
+                <SettingChoiceRow
+                  title="Tables in notes"
+                  description="How the lines of a table are drawn."
+                  options={[
+                    { value: 'grid', label: 'Grid' },
+                    { value: 'framed', label: 'Framed' },
+                  ]}
+                  value={noteTables}
+                  onChange={(next) => {
+                    setTableStyle(next);
+                    setNoteTables(next);
                   }}
                 />
                 <SettingChoiceRow

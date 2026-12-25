@@ -31,3 +31,18 @@ export function parseQuoteEmbed(inner: string): QuoteEmbed | null {
   if (page === null || highlightId === null) return null;
   return { title, page, highlightId };
 }
+
+/** How a note shows [[...]] when it is not being edited. */
+export function wikiLinkLabel(rawInner: string): string {
+  const pipeIdx = rawInner.indexOf('|');
+  if (pipeIdx !== -1) {
+    return rawInner.slice(pipeIdx + 1).trim() || rawInner;
+  }
+  const cleaned = rawInner.replace(/^(?:doc|note):/i, '');
+  const split = splitPageSuffix(cleaned);
+  if (split.page !== null) {
+    const title = split.title.replace(/\.md$/i, '').trim();
+    return `${title} · p.${split.page}`;
+  }
+  return cleaned.replace(/\.md$/i, '');
+}

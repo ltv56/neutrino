@@ -7,21 +7,7 @@ import { CodeBlockCopyWidget } from '../widgets/CodeBlockCopyWidget';
 import { ImageWidget } from '../widgets/ImageWidget';
 import { parseQuoteLine } from '../../../../lib/quoteToNote';
 import { QuoteEmbedWidget } from '../widgets/QuoteEmbedWidget';
-import { parseQuoteEmbed, splitPageSuffix } from '../../../../lib/wikilink';
-
-function formatWikiLinkDisplay(rawInner: string): string {
-  const pipeIdx = rawInner.indexOf('|');
-  if (pipeIdx !== -1) {
-    return rawInner.slice(pipeIdx + 1).trim() || rawInner;
-  }
-  const cleaned = rawInner.replace(/^(?:doc|note):/i, '');
-  const split = splitPageSuffix(cleaned);
-  if (split.page !== null) {
-    const title = split.title.replace(/\.md$/i, '').trim();
-    return `${title} · p.${split.page}`;
-  }
-  return cleaned.replace(/\.md$/i, '');
-}
+import { parseQuoteEmbed, wikiLinkLabel } from '../../../../lib/wikilink';
 
 class WikiLinkDisplayWidget extends WidgetType {
   label: string;
@@ -164,7 +150,7 @@ export const livePreviewPlugin = ViewPlugin.fromClass(
           }
 
           if (!cursorInWikiLink || isReadingMode) {
-            const displayLabel = formatWikiLinkDisplay(linkText);
+            const displayLabel = wikiLinkLabel(linkText);
             if (displayLabel !== linkText) {
               // Format [[doc:Title#page=3]], [[note:Title]], [[Target|Alias]] cleanly
               decorations.push(

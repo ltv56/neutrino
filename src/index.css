@@ -750,6 +750,77 @@
   }
 }
 
+/* Padding, not margin: the editor measures the box */
+.cm-table {
+  /* Or a wide table would widen the whole note */
+  contain: inline-size;
+  --table-line: color-mix(in srgb, var(--fg-primary) 18%, transparent);
+  padding: 6px 2px 8px 6px;
+  color: var(--fg-primary);
+  line-height: 1.42;
+  cursor: text;
+}
+
+.cm-table > div {
+  overflow-x: auto;
+}
+
+.cm-table table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--table-line);
+}
+
+.cm-table th,
+.cm-table td {
+  min-width: 92px;
+  max-width: 320px;
+  height: 32px;
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.cm-table th {
+  font-weight: 600;
+}
+
+.cm-table .cm-inline-code-preview {
+  padding: 0.1em 0.3em;
+  border-radius: 3px;
+  background: var(--code-block-bg);
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 0.85em;
+}
+
+.cm-table tr + tr > * {
+  border-top: 1px solid var(--table-line);
+}
+
+.cm-table tr > * + * {
+  border-left: 1px solid var(--table-line);
+}
+
+[data-note-tables='framed'] .cm-table table {
+  --table-line: color-mix(in srgb, var(--fg-primary) 11%, transparent);
+  border-color: color-mix(in srgb, var(--fg-primary) 18%, transparent);
+  border-radius: 8px;
+}
+
+[data-note-tables='framed'] .cm-table th {
+  background: var(--bg-card);
+}
+
+[data-note-tables='framed'] .cm-table th:first-child {
+  border-top-left-radius: 7px;
+}
+
+[data-note-tables='framed'] .cm-table th:last-child {
+  border-top-right-radius: 7px;
+}
+
 .cm-quote-embed {
   display: flex;
   gap: 12px;

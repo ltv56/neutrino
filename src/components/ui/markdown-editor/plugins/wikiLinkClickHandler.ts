@@ -29,6 +29,14 @@ export const wikiLinkClickHandler = EditorView.domEventHandlers({
             return false; // Not clicking on wiki link
         }
 
+        // A link in a table: the click has no place in the text
+        const drawn = target.closest<HTMLElement>('[data-wiki-link]')?.dataset.wikiLink;
+        if (drawn !== undefined) {
+            event.preventDefault();
+            void handleWikiLinkClick(drawn);
+            return true;
+        }
+
         // Get clicked position to find the link text
         const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
         if (pos === null) {
