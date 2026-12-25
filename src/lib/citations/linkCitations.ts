@@ -6,11 +6,14 @@ import type { Box, CitationPage, PageLink } from './types';
 export interface Citation {
   page: number;
   entry: ReferenceEntry;
+  /** Where it stands: more than one when it breaks over lines. */
+  boxes: Box[];
 }
 
 interface Mention {
   page: number;
   link: PageLink;
+  boxes: Box[];
   text: string;
   /** What stands before it in its line. */
   before: string;
@@ -68,9 +71,10 @@ function linkMentions(pages: CitationPage[], lines: TextLine[], entries: Referen
       if (last && isSameMention(last, page, link)) {
         last.text += ` ${under.text}`;
         last.link = link;
+        last.boxes.push(link.rect);
       } else {
         const before = under.line.text.slice(Math.max(0, under.at - 60), under.at);
-        mentions.push({ page, link, text: under.text, before });
+        mentions.push({ page, link, boxes: [link.rect], text: under.text, before });
       }
     }
   });
@@ -104,6 +108,6 @@ function entryOf({ link: { name, spot }, text, before }: Mention, entries: Refer
 export function linkCitations(pages: CitationPage[], lines: TextLine[], entries: ReferenceEntry[]): Citation[] {
   return linkMentions(pages, lines, entries).flatMap((mention): Citation[] => {
     const entry = entryOf(mention, entries);
-    return entry ? [{ page: mention.page, entry }] : [];
+    return entry ? [{ page: mention.page, entry, boxes: mention.boxes }] : [];
   });
 }
