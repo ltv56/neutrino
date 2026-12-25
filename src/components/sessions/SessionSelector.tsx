@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { ChevronsUpDown, Plus, Layers } from 'lucide-react';
+import { ChevronsUpDown, FileDown, Plus, Layers } from 'lucide-react';
+import { ExportDialog } from '@/components/export/ExportDialog';
 import type { ResearchSession } from '@/types';
 import Tooltip from '@/components/common/Tooltip';
 import { useExitFade } from '@/lib/useExitFade';
@@ -23,6 +24,7 @@ const SessionSelector: React.FC<SessionSelectorProps> = ({
 }) => {
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
+  const [exporting, setExporting] = useState<ResearchSession | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const exitFadeRef = useExitFade(dropdownRef);
@@ -184,6 +186,21 @@ const SessionSelector: React.FC<SessionSelectorProps> = ({
               </span>
             </button>
 
+            {currentSession && (
+              <button
+                onClick={() => {
+                  setExporting(currentSession);
+                  setIsOpen(false);
+                }}
+                className="w-full px-3 py-1.5 text-left hover:bg-[var(--bg-popup-hover)] transition-colors flex items-center gap-2"
+              >
+                <FileDown size={13} strokeWidth={1.75} style={{ color: 'var(--fg-secondary)' }} />
+                <span className="text-xs" style={{ color: 'var(--fg-primary)' }}>
+                  Export Session…
+                </span>
+              </button>
+            )}
+
             <button
               onClick={() => {
                 if (onViewAll) {
@@ -204,6 +221,7 @@ const SessionSelector: React.FC<SessionSelectorProps> = ({
         </div>,
         document.body
       )}
+      {exporting && <ExportDialog session={exporting} onClose={() => setExporting(null)} />}
     </div>
   );
 };

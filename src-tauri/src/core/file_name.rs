@@ -1,6 +1,11 @@
 const MAX_STEM_CHARS: usize = 120;
 
 pub fn markdown_file_name(title: &str) -> String {
+    format!("{}.md", file_stem(title))
+}
+
+/// A name for a file or folder, without extension.
+pub fn file_stem(title: &str) -> String {
     let replaced: String = title
         .chars()
         .map(|c| {
@@ -14,10 +19,10 @@ pub fn markdown_file_name(title: &str) -> String {
         .collect();
     let trimmed = replaced.trim_matches(|c| c == ' ' || c == '.');
     if trimmed.is_empty() {
-        return "Untitled.md".to_string();
+        return "Untitled".to_string();
     }
     let suffix = if is_reserved(trimmed) { "_" } else { "" };
-    format!("{trimmed}{suffix}.md")
+    format!("{trimmed}{suffix}")
 }
 
 // Windows treats "con" and "con.anything" as the device

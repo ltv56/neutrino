@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, BookOpen, Check, Ellipsis, FileUp, Plus, Search, Trash, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, BookOpen, Check, Ellipsis, FileDown, FileUp, Plus, Search, Trash, X } from 'lucide-react';
 import { documentService, pdfService, alreadyInLibraryMessage } from '@/services';
 import { useSessionsContext } from '@/hooks';
 import { useToast } from '@/contexts/ToastContext';
 import { filterAndSortLibrary, type LibrarySortDir, type LibrarySortField } from '@/lib/libraryTable';
+import { ExportDialog } from '@/components/export/ExportDialog';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import AnchoredMenu from '@/components/layout/sidebar/AnchoredMenu';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
@@ -20,6 +21,7 @@ const LibraryTab: React.FC = () => {
   const toast = useToast();
   const { currentSession } = useSessionsContext();
   const [documents, setDocuments] = useState<Document[]>([]);
+  const [isExporting, setIsExporting] = useState(false);
   const [sessionDocIds, setSessionDocIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
@@ -230,6 +232,15 @@ const LibraryTab: React.FC = () => {
 
           <button
             type="button"
+            onClick={() => setIsExporting(true)}
+            className={`h-7 px-2.5 rounded-md text-xs inline-flex items-center gap-1.5 transition-colors hover:bg-[var(--bg-active)] whitespace-nowrap ${FOCUS_RING_CLASS}`}
+            style={{ color: 'var(--fg-secondary)' }}
+          >
+            <FileDown size={13} strokeWidth={1.75} />
+            <span>Export library…</span>
+          </button>
+          <button
+            type="button"
             onClick={handleImport}
             className={`h-7 px-2.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--on-accent)] whitespace-nowrap ${FOCUS_RING_CLASS}`}
           >
@@ -238,6 +249,8 @@ const LibraryTab: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {isExporting && <ExportDialog onClose={() => setIsExporting(false)} />}
 
       {/* Table */}
       <div className="flex-1 min-h-0 overflow-auto px-5 pt-1 pb-3">

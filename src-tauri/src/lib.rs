@@ -325,6 +325,9 @@ pub fn run() {
             get_available_memory, // For future cache optimization
             show_main_window,
             commands::export_note_markdown,
+            commands::export_bundle,
+            commands::open_last_export,
+            commands::get_documents_size,
             toggle_window_visibility,
             toggle_floating_note,
             get_global_shortcuts,
@@ -514,6 +517,7 @@ pub fn run() {
             let purge_db = db.clone();
             let purge_app = app.handle().clone();
             app.manage(db);
+            app.manage(commands::LastExport::default());
             tauri::async_runtime::spawn(async move {
                 documents::import::backfill_hashes(&backfill_db).await;
                 documents::import::repair_garbled_pdf_titles(&backfill_db).await;
