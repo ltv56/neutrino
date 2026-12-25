@@ -1,25 +1,57 @@
-import { StateEffect, StateField, type EditorState, type Extension } from '@codemirror/state';
+import { StateEffect, StateField, type EditorState } from '@codemirror/state';
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view';
 import { findTables, type NoteTable } from '@/lib/markdownTable';
 import { TableWidget } from '../widgets/TableWidget';
 import { findField } from './findMatches';
 
-const setFocused = StateEffect.define<boolean>();
+export interface CellPlace {
+  row: number;
+  column: number;
+}
+
+export interface ActiveCell extends CellPlace {
+  table: NoteTable;
+}
+
+/** Says which cell the cursor is in when its place alone cannot: cells a short row leaves out share one. */
+export const setCell = StateEffect.define<CellPlace>();
 
 interface Tables {
   tables: NoteTable[];
-  isFocused: boolean;
   /** The table shown as text, -1 for none. */
   open: number;
+  /** The cell the cursor is in. */
+  cell: ActiveCell | null;
   decorations: DecorationSet;
 }
 
-function openTable(state: EditorState, tables: NoteTable[], isFocused: boolean): number {
-  const isEditing = isFocused && state.facet(EditorView.editable);
-  // A match inside a drawn table could not be seen
-  if (!isEditing && !state.field(findField, false)) return -1;
-  const { head } = state.selection.main;
-  return tables.findIndex(({ from, to }) => head >= from && head <= to);
+const tableAt = (tables: NoteTable[], pos: number): number => tables.findIndex(({ from, to }) => pos >= from && pos <= to);
+
+// A match inside a drawn table could not be seen
+const openTable = (state: EditorState, tables: NoteTable[]): number =>
+  state.field(findField, false) ? tableAt(tables, state.selection.main.head) : -1;
+
+function cellAt(state: EditorState, tables: NoteTable[], open: number, wanted: CellPlace | null): ActiveCell | null {
+  const { head, empty } = state.selection.main;
+  const index = tableAt(tables, head);
+  if (!empty || index === -1 || index === open) return null;
+  const table = tables[index];
+
+  const asked = wanted && table.rows[wanted.row]?.[wanted.column];
+  if (wanted && asked && head >= asked.from && head <= asked.to) return { table, row: wanted.row, column: wanted.column };
+
+  let best: ActiveCell = { table, row: 0, column: 0 };
+  let nearest = Infinity;
+  table.rows.forEach((cells, row) =>
+    cells.forEach(({ from, to }, column) => {
+      const distance = Math.max(from - head, head - to, 0);
+      if (distance < nearest) {
+        nearest = distance;
+        best = { table, row, column };
+      }
+    })
+  );
+  return best;
 }
 
 function draw(state: EditorState, tables: NoteTable[], open: number): DecorationSet {
@@ -30,20 +62,27 @@ function draw(state: EditorState, tables: NoteTable[], open: number): Decoration
 }
 
 // A field, not a view plugin: only a field may replace whole lines
-const tableField = StateField.define<Tables>({
+export const tableField = StateField.define<Tables>({
   create(state) {
     const tables = findTables(state.doc.toString());
-    const open = openTable(state, tables, false);
-    return { tables, isFocused: false, open, decorations: draw(state, tables, open) };
+    return { tables, open: -1, cell: cellAt(state, tables, -1, null), decorations: draw(state, tables, -1) };
   },
   update(value, tr) {
-    const isFocused = tr.effects.reduce((last, effect) => (effect.is(setFocused) ? effect.value : last), value.isFocused);
     const tables = tr.docChanged ? findTables(tr.newDoc.toString()) : value.tables;
-    const open = openTable(tr.state, tables, isFocused);
-    if (!tr.docChanged && open === value.open) return isFocused === value.isFocused ? value : { ...value, isFocused };
-    return { tables, isFocused, open, decorations: draw(tr.state, tables, open) };
+    const open = openTable(tr.state, tables);
+    const wanted = tr.effects.reduce<CellPlace | null>((last, effect) => (effect.is(setCell) ? effect.value : last), value.cell);
+    const cell = cellAt(tr.state, tables, open, wanted);
+    const isDrawn = !tr.docChanged && open === value.open;
+    return { tables, open, cell, decorations: isDrawn ? value.decorations : draw(tr.state, tables, open) };
   },
   provide: (field) => EditorView.decorations.from(field, ({ decorations }) => decorations),
 });
 
-export const noteTables: Extension = [tableField, EditorView.focusChangeEffect.of((_, isFocused) => setFocused.of(isFocused))];
+export const isInTable = (state: EditorState, pos: number): boolean =>
+  tableAt(state.field(tableField, false)?.tables ?? [], pos) !== -1;
+
+/** The end of the table a place is in, or the place itself: a block put between cells would break the table. */
+export function afterTable(state: EditorState, pos: number): number {
+  const tables = state.field(tableField, false)?.tables ?? [];
+  return tables[tableAt(tables, pos)]?.to ?? pos;
+}

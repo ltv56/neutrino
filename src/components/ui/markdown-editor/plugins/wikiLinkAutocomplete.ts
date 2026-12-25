@@ -2,6 +2,7 @@ import { autocompletion } from '@codemirror/autocomplete';
 import type { CompletionContext, CompletionResult, Completion } from '@codemirror/autocomplete';
 import { noteLinkService } from '@/services';
 import type { LinkTarget } from '@/types';
+import { isInTable } from './tables';
 import { slashCompletions } from './slashCommands';
 
 let currentSessionId: string | undefined;
@@ -60,7 +61,8 @@ export function setCurrentNote(noteId: string | undefined) {
 
 function wikiLinkCompletions(context: CompletionContext): CompletionResult | Promise<CompletionResult | null> | null {
   const before = context.matchBefore(/\[\[([^\]]*)/);
-  if (!before) return null;
+  // Typed in a cell, which has an editor of its own
+  if (!before || isInTable(context.state, context.pos)) return null;
 
   const fullQuery = before.text.substring(2);
 

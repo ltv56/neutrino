@@ -23,6 +23,7 @@ import {
   ChevronRight
 } from 'lucide-react';
 import Tooltip from '../common/Tooltip';
+import { editorInUse } from './markdown-editor/plugins/cellEditor';
 
 interface MarkdownToolbarProps {
   onInsert: (text: string, offset?: number) => void;
@@ -138,8 +139,8 @@ export const MarkdownToolbar: React.FC<MarkdownToolbarProps> = ({ onInsert, edit
   }, []);
 
   const runEditorCommand = (cmd: StateCommand, fallback: () => void) => {
-    const view = editorViewRef?.current;
-    if (view) {
+    if (editorViewRef?.current) {
+      const view = editorInUse(editorViewRef.current);
       cmd({ state: view.state, dispatch: view.dispatch });
       view.focus();
       return;
@@ -234,6 +235,8 @@ export const MarkdownToolbar: React.FC<MarkdownToolbarProps> = ({ onInsert, edit
 
   return (
     <div
+      // A press must not take the cursor out of a table cell
+      onMouseDown={(e) => e.preventDefault()}
       style={{
         backgroundColor: 'var(--bg-secondary)',
         display: 'flex',

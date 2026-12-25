@@ -11,6 +11,7 @@ import { formatClipboardForNote, appendToNote } from '@/lib/clipboardInsert';
 import { useToast } from '@/contexts/ToastContext';
 import { MarkdownEditor } from '@/components/ui/MarkdownEditor';
 import { MarkdownToolbar } from '@/components/ui/MarkdownToolbar';
+import { afterTable } from '@/components/ui/markdown-editor/plugins/tables';
 import { useEditorInsert } from '@/hooks/useEditorInsert';
 import { useToolbarPreference } from '@/hooks';
 import { useLinkCount } from '@/hooks/useLinkCount';
@@ -504,7 +505,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         const doc = view.state.doc;
         const rawPos = view.state.selection.main.to;
         // Untouched cursor at offset 0 of a non-empty note appends at the end instead of prepending above content
-        const pos = rawPos === 0 && doc.length > 0 ? doc.length : rawPos;
+        const pos = afterTable(view.state, rawPos === 0 && doc.length > 0 ? doc.length : rawPos);
         const line = doc.lineAt(pos);
         const prefix =
           pos === 0

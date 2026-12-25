@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellParts, findTables, type CellPart } from './markdownTable';
+import { addedRow, cellChange, cellParts, decodeCell, encodeCell, findTables, type CellPart } from './markdownTable';
 
 const cellsOf = (text: string): string[][][] =>
   findTables(text).map(({ rows }) => rows.map((row) => row.map(({ from, to }) => text.slice(from, to))));
@@ -117,5 +117,73 @@ describe('cellParts', () => {
 
   it('leaves a link inside code alone', () => {
     expect(cellParts('`[[a]]`')).toEqual([{ text: '[[a]]', marks: ['code'] }]);
+  });
+});
+
+describe('encodeCell', () => {
+  it('keeps pipes and line breaks inside the cell', () => {
+    expect(encodeCell(' a|b\nc ')).toBe('a\\|b<br>c');
+    expect(decodeCell('a\\|b<br>c<br/>d')).toBe('a|b\nc\nd');
+  });
+
+  it('never lets a backslash free a pipe', () => {
+    for (const typed of ['a\\|b', 'a\\\\|b', '|', '\\', '\\|\\|']) {
+      const row = `| ${encodeCell(typed)} | z |`;
+      const [table] = findTables(`| a | b |\n| - | - |\n${row}`);
+      expect(table.rows[1].map(({ from, to }) => `| a | b |\n| - | - |\n${row}`.slice(from, to))[1]).toBe('z');
+    }
+  });
+});
+
+describe('cellChange', () => {
+  const edit = (text: string, row: number, column: number, value: string): string => {
+    const change = cellChange(text, findTables(text)[0], row, column, value);
+    if (!change) return text;
+    const next = text.slice(0, change.from) + change.insert + text.slice(change.to);
+    if (value.trim()) expect(next.slice(change.start).startsWith(encodeCell(value))).toBe(true);
+    return next;
+  };
+  const head = '| a | b |\n| - | - |\n';
+
+  it('touches only the letters that differ', () => {
+    const text = `${head}| tieng | x |`;
+    expect(cellChange(text, findTables(text)[0], 1, 0, 'tiếng')).toMatchObject({ from: text.indexOf('eng'), to: text.indexOf('eng') + 1, insert: 'ế' });
+    expect(cellChange(text, findTables(text)[0], 1, 0, 'tieng ')).toBeNull();
+  });
+
+  it('writes empty, tight and cleared cells', () => {
+    expect(edit(`${head}|  | x |`, 1, 0, 'n')).toBe(`${head}| n | x |`);
+    expect(edit(`${head}||x|`, 1, 0, 'n')).toBe(`${head}|n|x|`);
+    expect(edit(`${head}| n | x |`, 1, 0, '')).toBe(`${head}|  | x |`);
+    expect(edit(`${head}|n|x|`, 1, 0, 'n\\')).toBe(`${head}|n\\ |x|`);
+  });
+
+  it('writes a header', () => {
+    expect(edit(`${head}| 1 | 2 |`, 0, 1, 'b|c')).toBe('| a | b\\|c |\n| - | - |\n| 1 | 2 |');
+  });
+
+  it('adds the cells a short row leaves out', () => {
+    const three = '| a | b | c |\n| - | - | - |\n';
+    expect(edit(`${three}| 1 |`, 1, 1, 'n')).toBe(`${three}| 1 | n |`);
+    expect(edit(`${three}| 1 |`, 1, 2, 'n')).toBe(`${three}| 1 |  | n |`);
+    expect(edit(`${three}|1`, 1, 2, 'n')).toBe(`${three}|1 |  | n`);
+    expect(edit(`${three}| 1 |`, 1, 2, '')).toBe(`${three}| 1 |`);
+  });
+
+  it('keeps the columns of a row without outer pipes', () => {
+    const bare = 'a | b\n- | -\n1 | 2';
+    const cells = (text: string): string[] => cellsOf(text)[0][1];
+    expect(cells(edit(bare, 1, 0, ''))).toEqual(['', '2']);
+    expect(cells(edit(bare, 1, 0, '> q'))).toEqual(['> q', '2']);
+    expect(cells(edit(bare, 1, 1, ''))).toEqual(['1', '']);
+    expect(cells(edit(edit(bare, 1, 1, ''), 1, 1, 'n'))).toEqual(['1', 'n']);
+  });
+
+  it('adds a row with a place for every cell', () => {
+    const text = `${head}| 1 | 2 |\n\nafter`;
+    const { from, insert } = addedRow(findTables(text)[0]);
+    const next = text.slice(0, from) + insert + text.slice(from);
+    expect(cellsOf(next)[0]).toEqual([['a', 'b'], ['1', '2'], ['', '']]);
+    expect(next.endsWith('\n\nafter')).toBe(true);
   });
 });

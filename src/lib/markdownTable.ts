@@ -7,6 +7,8 @@ export interface TableCell {
   /** The cell's text without the spaces around it. */
   from: number;
   to: number;
+  /** The row ends before this column. */
+  isMissing?: true;
 }
 
 export interface NoteTable {
@@ -89,7 +91,7 @@ export function findTables(text: string): NoteTable[] {
       i++;
       const cells = splitRow(lines[i], offset).slice(0, header.length);
       const end = offset + lines[i].length;
-      while (cells.length < header.length) cells.push({ from: end, to: end });
+      while (cells.length < header.length) cells.push({ from: end, to: end, isMissing: true });
       rows.push(cells);
       offset = end + 1;
     }
@@ -97,6 +99,62 @@ export function findTables(text: string): NoteTable[] {
   }
   return tables;
 }
+
+/** A cell as it is typed: real pipes and line breaks. */
+export const decodeCell = (cell: string): string => cell.replace(/\\\|/g, '|').replace(/<br\s*\/?>/gi, '\n');
+
+/** Typed text as one cell. A pipe already escaped by hand stays as it is. */
+export const encodeCell = (typed: string): string =>
+  typed
+    .trim()
+    .replace(/(\\*)\|/g, (whole, slashes: string) => (slashes.length % 2 === 1 ? whole : `${slashes}\\|`))
+    .replace(/\r?\n/g, '<br>');
+
+export interface CellChange {
+  from: number;
+  to: number;
+  insert: string;
+  /** Where the cell's text starts afterwards. */
+  start: number;
+}
+
+const endsWithPipe = (line: string): boolean => /(?:^|[^\\])(?:\\\\)*\|\s*$/.test(line);
+
+/** The smallest change that puts `typed` in a cell, or null when nothing differs. */
+export function cellChange(text: string, table: NoteTable, row: number, column: number, typed: string): CellChange | null {
+  const cells = table.rows[row];
+  const cell = cells[column];
+  const value = encodeCell(typed);
+  const lineStart = cell.from === 0 ? 0 : text.lastIndexOf('\n', cell.from - 1) + 1;
+  const before = text.slice(lineStart, cell.from);
+
+  if (cell.isMissing) {
+    if (value === '') return null;
+    const skipped = column - cells.findIndex(({ isMissing }) => isMissing);
+    const isClosed = endsWithPipe(before);
+    const lead = isClosed ? `${'  |'.repeat(skipped)} ` : `${' | '.repeat(skipped)} | `;
+    return { from: cell.from, to: cell.from, insert: lead + value + (isClosed ? ' |' : ''), start: cell.from + lead.length };
+  }
+
+  const old = text.slice(cell.from, cell.to);
+  if (old === value) return null;
+  // Without a pipe in front, an empty first cell would vanish and "> a" would start a quote
+  const lead = column === 0 && !before.includes('|') ? '| ' : '';
+  // A backslash right before the next pipe would escape it
+  const tail = /(?:^|[^\\])(?:\\\\)*\\$/.test(value) && text[cell.to] === '|' ? ' ' : '';
+  const next = lead + value + tail;
+  let same = 0;
+  while (same < old.length && old[same] === next[same]) same++;
+  let end = 0;
+  while (end < old.length - same && end < next.length - same && old[old.length - 1 - end] === next[next.length - 1 - end]) end++;
+  return { from: cell.from + same, to: cell.to - end, insert: next.slice(same, next.length - end), start: cell.from + lead.length };
+}
+
+/** An empty row after the last one. */
+export const addedRow = (table: NoteTable): { from: number; insert: string } => ({
+  from: table.to,
+  insert: `\n|${'  |'.repeat(table.rows[0].length)}`,
+});
 
 export type CellMark = 'strong' | 'em' | 'strike' | 'code' | 'link';
 

@@ -1,4 +1,4 @@
-import { EditorView, WidgetType } from '@codemirror/view';
+import { WidgetType, type EditorView } from '@codemirror/view';
 import { cellParts, findTables, type CellMark } from '@/lib/markdownTable';
 
 const MARK_CLASS: Record<CellMark, string> = {
@@ -10,20 +10,26 @@ const MARK_CLASS: Record<CellMark, string> = {
 };
 const ROW_HEIGHT = 33;
 
-function fillCell(cell: HTMLElement, text: string): void {
-  for (const part of cellParts(text)) {
-    if (part.text === '\n') {
-      cell.appendChild(document.createElement('br'));
-      continue;
-    }
-    const span = cell.appendChild(document.createElement('span'));
-    span.className = part.marks.map((mark) => MARK_CLASS[mark]).join(' ');
-    span.textContent = part.text;
-    if (part.wikiLink !== undefined) {
-      span.classList.add('cm-wikilink-text');
-      span.dataset.wikiLink = part.wikiLink;
-    }
-  }
+/** On a cell that holds an editor, which shows the text itself. */
+export const EDITING_CLASS = 'is-editing';
+
+const texts = new WeakMap<HTMLElement, string>();
+
+/** Draws the text the note has for a cell. */
+export function drawCell(cell: HTMLElement): void {
+  cell.replaceChildren(
+    ...cellParts(texts.get(cell) ?? '').map((part) => {
+      if (part.text === '\n') return document.createElement('br');
+      const span = document.createElement('span');
+      span.className = part.marks.map((mark) => MARK_CLASS[mark]).join(' ');
+      span.textContent = part.text;
+      if (part.wikiLink !== undefined) {
+        span.classList.add('cm-wikilink-text');
+        span.dataset.wikiLink = part.wikiLink;
+      }
+      return span;
+    })
+  );
 }
 
 export class TableWidget extends WidgetType {
@@ -42,34 +48,47 @@ export class TableWidget extends WidgetType {
     return (this.source.split('\n').length - 1) * ROW_HEIGHT;
   }
 
-  toDOM(view: EditorView): HTMLElement {
+  toDOM(): HTMLElement {
     const box = document.createElement('div');
     box.className = 'cm-table';
-    const [found] = findTables(this.source);
-    const table = box.appendChild(document.createElement('div')).appendChild(document.createElement('table'));
-    found.rows.forEach((row, i) => {
-      const line = table.insertRow();
-      row.forEach(({ from, to }, column) => {
-        const cell = line.appendChild(document.createElement(i === 0 ? 'th' : 'td'));
-        const align = found.align[column];
-        if (align) cell.style.textAlign = align;
-        fillCell(cell, this.source.slice(from, to));
-        cell.dataset.end = String(to);
-      });
-    });
-
-    box.addEventListener('mousedown', (e) => {
-      const cell = e.target instanceof Element ? e.target.closest<HTMLElement>('th, td') : null;
-      if (!cell || e.button !== 0 || e.ctrlKey || e.metaKey || !view.state.facet(EditorView.editable)) return;
-      e.preventDefault();
-      view.focus();
-      view.dispatch({ selection: { anchor: view.posAtDOM(box) + Number(cell.dataset.end) } });
-    });
+    box.appendChild(document.createElement('div')).appendChild(document.createElement('table'));
+    this.fill(box);
     return box;
   }
 
-  // Ctrl+click on a link is handled by the editor
+  // Only the cells that differ, so the one being typed in keeps its editor
+  updateDOM(box: HTMLElement): boolean {
+    this.fill(box);
+    return true;
+  }
+
+  private fill(box: HTMLElement): void {
+    const [found] = findTables(this.source);
+    const table = box.querySelector('table');
+    if (!table) return;
+    found.rows.forEach((row, i) => {
+      const line = table.rows[i] ?? table.insertRow();
+      row.forEach(({ from, to }, column) => {
+        const cell = line.cells[column] ?? line.appendChild(document.createElement(i === 0 ? 'th' : 'td'));
+        cell.style.textAlign = found.align[column] ?? '';
+        const text = this.source.slice(from, to);
+        if (texts.get(cell) === text) return;
+        texts.set(cell, text);
+        if (!cell.classList.contains(EDITING_CLASS)) drawCell(cell);
+      });
+      while (line.cells.length > row.length) line.deleteCell(-1);
+    });
+    while (table.rows.length > found.rows.length) table.deleteRow(-1);
+  }
+
+  // Ctrl+click on a link is handled by the note
   ignoreEvent(event: Event): boolean {
     return !(event instanceof MouseEvent && (event.ctrlKey || event.metaKey));
   }
 }
+
+/** The drawn table that starts at a place in the note. */
+export const drawnTable = (view: EditorView, from: number): HTMLTableElement | null => {
+  const box = [...view.contentDOM.querySelectorAll<HTMLElement>('.cm-table')].find((el) => view.posAtDOM(el) === from);
+  return box?.querySelector('table') ?? null;
+};
