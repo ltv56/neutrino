@@ -51,20 +51,27 @@ class DraftStorageService {
    */
   addDraft(content: string, title: string): void {
     const drafts = this.getDrafts();
-    const newDraft: Draft = {
-      id: `draft-${Date.now()}`,
-      content,
-      title,
-      timestamp: Date.now(),
-    };
+    this.putFirst({ id: `draft-${Date.now()}`, content, title, timestamp: Date.now() }, drafts);
+  }
 
-    // Add to beginning of array
-    drafts.unshift(newDraft);
-
+  private putFirst(draft: Draft, others: Draft[]): void {
     // Keep only last 10 drafts
-    const limited = drafts.slice(0, 10);
+    localStorage.setItem(DRAFTS_KEY, JSON.stringify([draft, ...others].slice(0, 10)));
+  }
 
-    localStorage.setItem(DRAFTS_KEY, JSON.stringify(limited));
+  /**
+   * Store what is in the editor: under its own id for a saved draft, else as the draft in progress
+   */
+  keep(content: string, draftId: string | null, title: string): void {
+    const isEmpty = !content.trim();
+    if (!draftId) {
+      if (isEmpty) this.clearDraft();
+      else this.saveDraft(content);
+      return;
+    }
+    const drafts = this.getDrafts();
+    if (isEmpty || drafts.some((d) => d.id === draftId && d.content === content)) return;
+    this.putFirst({ id: draftId, content, title, timestamp: Date.now() }, drafts.filter((d) => d.id !== draftId));
   }
 
   /**
