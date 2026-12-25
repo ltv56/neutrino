@@ -33,10 +33,10 @@ const previews = new Map<string, Promise<Preview>>();
 export function loadDocument(documentId: string): Promise<pdfjsLib.PDFDocumentProxy> {
   let doc = docs.get(documentId);
   if (!doc) {
-    doc = pdfService.getServerPort().then(
-      (port) =>
+    doc = pdfService.getFileUrl(documentId).then(
+      (url) =>
         pdfjsLib.getDocument({
-          url: `http://localhost:${port}/documents/${documentId}`,
+          url,
           disableAutoFetch: true,
           isEvalSupported: false,
         }).promise

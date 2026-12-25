@@ -31,7 +31,7 @@ vi.mock('pdfjs-dist', () => ({
 
 vi.mock('./pdf', () => ({
   pdfService: {
-    getServerPort: vi.fn(),
+    getFileUrl: vi.fn(),
   },
 }));
 

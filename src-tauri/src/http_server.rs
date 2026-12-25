@@ -1,21 +1,29 @@
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU16, Ordering};
+use std::sync::OnceLock;
 use tauri::{AppHandle, Manager};
 use tiny_http::{Response, Server, Header, StatusCode};
 
 pub const SERVER_PORT: u16 = 43572;
 
-static ACTIVE_PORT: AtomicU16 = AtomicU16::new(0);
+static ADDRESS: OnceLock<String> = OnceLock::new();
 
-// The port this instance really bound. The frontend asks for it instead of probing,
+// Where this instance really serves. The frontend asks for it instead of probing,
 // so a second running app cannot be mistaken for this one.
-pub fn active_port() -> Option<u16> {
-    match ACTIVE_PORT.load(Ordering::SeqCst) {
-        0 => None,
-        p => Some(p),
-    }
+pub fn address() -> Option<&'static str> {
+    ADDRESS.get().map(String::as_str)
+}
+
+// A new secret each run. Without it any program on the machine could read the PDFs:
+// only browsers send an Origin.
+fn new_token() -> String {
+    format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple())
+}
+
+/// The document of a "/<token>/documents/<id>" request, None without the right token.
+fn requested_document<'a>(url_path: &'a str, token: &str) -> Option<&'a str> {
+    url_path.strip_prefix('/')?.strip_prefix(token)?.strip_prefix("/documents/")
 }
 
 pub fn bind_in_range(base: u16, count: u16) -> Option<(Server, u16)> {
@@ -39,20 +47,22 @@ pub fn start_http_server(app: AppHandle) {
             return;
         }
     };
-    ACTIVE_PORT.store(actual_port, Ordering::SeqCst);
+    let token = new_token();
+    if ADDRESS.set(format!("http://localhost:{actual_port}/{token}")).is_err() {
+        log::error!("[HTTP Server] Already running");
+        return;
+    }
 
     std::thread::spawn(move || {
         let addr = format!("127.0.0.1:{}", actual_port);
         log::info!("[HTTP Server] Started on http://{}", addr);
-        log::info!("[HTTP Server] Security: Origin-based (tauri:// + localhost dev)");
+        log::info!("[HTTP Server] Security: token per run + Origin (tauri:// and localhost dev)");
 
         for request in server.incoming_requests() {
             let app_handle = app.clone();
 
             // Parse the request path
             let url_path = request.url().to_string();
-            log::debug!("[HTTP Server] Request: {} {}", request.method(), url_path);
-
             // Security: Check Origin header (accept tauri:// and localhost dev server)
             let origin = request.headers().iter()
                 .find(|h| h.field.equiv("Origin"))
@@ -87,15 +97,12 @@ pub fn start_http_server(app: AppHandle) {
                 continue;
             }
 
-            // Extract document ID from path like /documents/{document_id}
-            if !url_path.starts_with("/documents/") {
+            let Some(document_id) = requested_document(&url_path, &token) else {
                 let response = Response::from_string("Not Found")
                     .with_status_code(StatusCode(404));
                 let _ = request.respond(response);
                 continue;
-            }
-
-            let document_id = &url_path[11..]; // Remove "/documents/"
+            };
 
             // Get the document file path from database
             let file_path = match get_document_path(&app_handle, document_id) {
@@ -267,7 +274,18 @@ fn get_document_path(app: &AppHandle, document_id: &str) -> Result<Option<PathBu
 
 #[cfg(test)]
 mod tests {
-    use super::{bind_in_range, parse_range};
+    use super::{bind_in_range, new_token, parse_range, requested_document};
+
+    #[test]
+    fn serves_only_paths_with_the_token() {
+        let token = new_token();
+        assert_eq!(token.len(), 64);
+        assert_ne!(token, new_token());
+        assert_eq!(requested_document(&format!("/{token}/documents/a-1"), &token), Some("a-1"));
+        for path in ["/documents/a-1".to_string(), format!("/{}/documents/a-1", new_token()), format!("/{token}"), "//documents/a-1".into(), String::new()] {
+            assert_eq!(requested_document(&path, &token), None, "{path}");
+        }
+    }
 
     #[test]
     fn bind_skips_a_busy_port_and_reports_the_one_it_took() {

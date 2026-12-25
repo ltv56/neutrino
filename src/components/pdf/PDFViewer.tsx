@@ -501,16 +501,6 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     }
   }, [releaseSplit]);
 
-  // The backend knows which port it bound; probing could reach another running instance
-  const getServerPort = useCallback(async (): Promise<number | null> => {
-    try {
-      return await pdfService.getServerPort();
-    } catch (err) {
-      console.error('[PDF] PDF server is not running:', err);
-      return null;
-    }
-  }, []);
-
   const showView = useCallback((view: PdfView): void => {
     focusRestoreRef.current = null;
     zoomAnchorRef.current = null;
@@ -588,18 +578,19 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
         return;
       }
 
-      // 3. Auto-detect HTTP server port
-      const serverPort = await getServerPort();
+      // 3. Ask where this instance serves; probing could reach another running one
+      const pdfUrl = await pdfService.getFileUrl(documentId).catch((err: unknown) => {
+        console.error('[PDF] PDF server is not running:', err);
+        return null;
+      });
       if (gen !== loadGenRef.current) return;
-      if (!serverPort) {
+      if (!pdfUrl) {
         setError('PDF server not available. Please ensure the app is running.');
         setLoading(false);
         return;
       }
 
-      // 4. Use HTTP server for true streaming with Range support
-      const pdfUrl = `http://localhost:${serverPort}/documents/${documentId}`;
-
+      // 4. Stream with Range support
       // Auto-adjust chunk size based on available memory
       // Default (5 PDFs): Use 64KB chunks for faster first page
       // High memory (10 PDFs): Use 64KB chunks for optimal speed
@@ -625,10 +616,11 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     } catch (err) {
       if (gen !== loadGenRef.current) return;
       console.error('Failed to load PDF:', err);
-      setError(err instanceof Error ? err.message : 'Failed to load PDF');
+      // The address in the message holds the server's secret
+      setError(err instanceof Error ? err.message.replace(/ while retrieving PDF ".*"/, '') : 'Failed to load PDF');
       setLoading(false);
     }
-  }, [documentId, getCachedDocument, cacheDocument, getServerPort, tabId, pane, showView, openAt, requestRender]);
+  }, [documentId, getCachedDocument, cacheDocument, tabId, pane, showView, openAt, requestRender]);
 
   useEffect(() => {
     const genRef = loadGenRef;

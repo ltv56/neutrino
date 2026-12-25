@@ -28,10 +28,10 @@ export const pdfService = {
   },
 
   /**
-   * Port of this instance's local PDF server
+   * Where this instance serves the file of a document. Holds a secret: do not log it.
    */
-  async getServerPort(): Promise<number> {
-    return await invoke<number>('get_http_server_port');
+  async getFileUrl(documentId: string): Promise<string> {
+    return `${await invoke<string>('get_pdf_server_address')}/documents/${documentId}`;
   },
 
   /**
