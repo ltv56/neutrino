@@ -44,6 +44,14 @@ export const toggleColor = ({ hiddenColors }: HighlightFilter, color: string): P
   hiddenColors: toggled(hiddenColors, color),
 });
 
+export const isOnlyColor = ({ hiddenColors }: HighlightFilter, color: string, colors: string[]): boolean =>
+  colors.every((c) => hiddenColors.has(c) === (c !== color));
+
+/** One color alone, or all of them again when it already is. */
+export const onlyColor = (filter: HighlightFilter, color: string, colors: string[]): Pick<HighlightFilter, 'hiddenColors'> => ({
+  hiddenColors: new Set(isOnlyColor(filter, color, colors) ? [] : colors.filter((c) => c !== color)),
+});
+
 /** Picking a session while all are hidden shows that one alone. */
 export const toggleSession = (
   { others, hiddenSessions }: HighlightFilter,
