@@ -18,6 +18,7 @@ import {
 import { formatKeymap } from '../config/formatKeymap';
 import { highlightingExtension, markdownTheme } from '../theme/editorTheme';
 import { EDITING_CLASS, drawCell, drawnTable, tableButton } from '../widgets/TableWidget';
+import { isOnEdge } from './isOnEdge';
 import { livePreviewPlugin } from './livePreviewPlugin';
 import { selectionBubble } from './selectionBubble';
 import TableMenu, { type TableChoice, type TableMenuProps } from './TableMenu';
@@ -78,12 +79,6 @@ function leave(note: EditorView, { from, to }: NoteTable, dir: 1 | -1, mayInsert
   note.focus();
   return true;
 }
-
-const isOnEdge = (view: EditorView, edge: number): boolean => {
-  const at = view.coordsAtPos(view.state.selection.main.head);
-  const end = view.coordsAtPos(edge);
-  return !at || !end || Math.abs(at.top - end.top) < 4;
-};
 
 function cellKeys(note: EditorView): KeyBinding[] {
   const step = (dir: 1 | -1, addsRow: boolean): boolean => {

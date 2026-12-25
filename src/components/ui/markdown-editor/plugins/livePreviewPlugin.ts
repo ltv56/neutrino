@@ -8,6 +8,7 @@ import { ImageWidget } from '../widgets/ImageWidget';
 import { parseQuoteLine } from '../../../../lib/quoteToNote';
 import { QuoteEmbedWidget } from '../widgets/QuoteEmbedWidget';
 import { parseQuoteEmbed, wikiLinkLabel } from '../../../../lib/wikilink';
+import { mathField } from './math';
 
 class WikiLinkDisplayWidget extends WidgetType {
   label: string;
@@ -426,8 +427,14 @@ export const livePreviewPlugin = ViewPlugin.fromClass(
         }
       });
 
+      const math = view.state.field(mathField, false)?.math ?? [];
       // A card replaces its whole line, so drop whatever the syntax pass decorated inside it
-      const kept = decorations.filter((d) => !cards.some((c) => d.from >= c.from && d.from <= c.to));
+      const kept = decorations.filter(
+        (d) =>
+          !cards.some((c) => d.from >= c.from && d.from <= c.to) &&
+          // "- b" or [[1]] in a formula is part of the formula
+          !math.some((m) => d.from >= m.from && d.to <= m.to && d.to > m.from)
+      );
       for (const card of cards) {
         const quoteLine = parseQuoteLine(doc.sliceString(card.from, card.to));
         if (!quoteLine) continue;

@@ -766,6 +766,50 @@
 }
 
 /* Padding, not margin: the editor measures the box */
+.cm-math {
+  cursor: text;
+}
+
+.cm-math-block {
+  /* Or a wide formula would widen the whole note */
+  contain: inline-size;
+  padding: 10px 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  color: var(--fg-primary);
+  text-align: center;
+}
+
+.cm-math .katex-display {
+  margin: 0;
+}
+
+.cm-math.is-wrong,
+.cm-math-source {
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 0.9em;
+}
+
+.cm-math.is-wrong {
+  text-align: left;
+  white-space: pre-wrap;
+  text-decoration: underline wavy var(--danger) 1px;
+  text-underline-offset: 4px;
+}
+
+.cm-math-source {
+  padding: 0.1em 0.3em;
+  border-radius: 3px;
+  background: var(--code-block-bg);
+}
+
+.cm-editor .cm-math-line {
+  padding-inline: 12px;
+  background: var(--code-block-bg);
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 0.9em;
+}
+
 .cm-table {
   /* Or a wide table would widen the whole note */
   contain: inline-size;

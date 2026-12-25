@@ -5,6 +5,7 @@ import type { ViewUpdate } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { keepHistory, restoreState } from '@/lib/editorHistory';
+import { mathSyntax } from '@/lib/markdownMath';
 import { getLanguageSupport } from './markdown-editor/config/languageSupport';
 import { listKeymap } from './markdown-editor/config/listKeymap';
 import { blockKeymap } from './markdown-editor/config/blockKeymap';
@@ -12,6 +13,7 @@ import { formatKeymap } from './markdown-editor/config/formatKeymap';
 import { markdownTheme, highlightingExtension } from './markdown-editor/theme/editorTheme';
 import { livePreviewPlugin } from './markdown-editor/plugins/livePreviewPlugin';
 import { tableCells } from './markdown-editor/plugins/cellEditor';
+import { noteMath } from './markdown-editor/plugins/math';
 import { selectionBubble } from './markdown-editor/plugins/selectionBubble';
 import { wikiLinkClickHandler } from './markdown-editor/plugins/wikiLinkClickHandler';
 import { wikiLinkAutocomplete, setWikiLinkSession, setCurrentNote } from './markdown-editor/plugins/wikiLinkAutocomplete';
@@ -68,7 +70,8 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
     const extensions = [
       markdown({
         base: markdownLanguage,
-        codeLanguages: getLanguageSupport
+        codeLanguages: getLanguageSupport,
+        extensions: mathSyntax,
       }),
       markdownTheme,
       history(),
@@ -76,6 +79,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
       highlightingExtension,
       livePreviewPlugin,
       tableCells,
+      noteMath,
       wikiLinkClickHandler,
       selectionBubble,
       wikiLinkAutocomplete,
