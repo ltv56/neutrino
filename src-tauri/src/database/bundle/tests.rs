@@ -176,7 +176,7 @@ async fn a_note_changed_here_is_only_touched_when_asked() {
         run(&to, &format!("UPDATE notes SET content = 'mine' WHERE id = '{}'", id(LINKED))).await;
         for round in 0..2 {
             let report = import(&to, &bundle, &pdfs(), on).await;
-            assert_eq!(report.different_notes, usize::from(round == 0 || on == OnDifferent::Keep), "{on:?} {round}");
+            assert_eq!(report.different_notes.len(), usize::from(round == 0 || on == OnDifferent::Keep), "{on:?} {round}");
             let mut found = text(&to, sql).await;
             found.sort_by_key(String::len);
             assert_eq!(found, expected, "{on:?} {round}");
@@ -195,7 +195,8 @@ async fn a_comment_changed_here_is_only_touched_when_asked() {
         let to = library().await;
         run(&to, &format!("UPDATE reading_events SET note = 'mine' WHERE id = '{}'", id(MARK))).await;
         for _ in 0..2 {
-            import(&to, &bundle, &pdfs(), on).await;
+            let report = import(&to, &bundle, &pdfs(), on).await;
+            assert!(report.different_highlights.iter().all(|title| title == "bert.pdf"));
             let sql = format!("SELECT note FROM reading_events WHERE id = '{}'", id(MARK));
             assert_eq!(text(&to, &sql).await, [expected], "{on:?}");
         }
@@ -208,7 +209,7 @@ async fn a_note_renamed_here_keeps_its_name() {
     let to = library().await;
     run(&to, &format!("UPDATE notes SET title = 'Renamed' WHERE id = '{}'", id(LINKED))).await;
     let report = import(&to, &bundle, &pdfs(), OnDifferent::Replace).await;
-    assert_eq!(report.different_notes, 0);
+    assert!(report.different_notes.is_empty());
     assert_eq!(text(&to, "SELECT title FROM notes ORDER BY title").await, ["Ghi chú", "Renamed"]);
 }
 
@@ -278,8 +279,8 @@ async fn a_damaged_file_is_refused() {
         change(&mut b);
         parse_bundle(&serde_json::to_vec(&b).unwrap()).unwrap_err()
     };
-    assert!(refused(&|b| b.version = 2).contains("newer Neutrino"));
-    assert!(refused(&|b| b.format = "x".into()).contains("not a Neutrino export"));
+    assert!(refused(&|b| b.version = 2).contains("newer version"));
+    assert!(refused(&|b| b.format = "x".into()).contains("isn't a Neutrino export"));
     assert!(refused(&|b| b.notes[0].id = "../x".into()).contains("bad id"));
     assert!(refused(&|b| b.notes[0].created_at = "yesterday".into()).contains("bad date"));
     assert!(refused(&|b| b.highlights[0].position_data = Some("{".into())).contains("cannot be read"));

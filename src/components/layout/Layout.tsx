@@ -10,6 +10,7 @@ import { SEARCH_CONTEXTS } from '@/constants/routes';
 import { useEdgeDetection, useSidebarMode, useSessionsContext, useImportPdf } from '@/hooks';
 import { isSidebarInputFocused } from '@/hooks/useEdgeDetection';
 import { useToast } from '@/contexts/ToastContext';
+import { takeSavedToast } from '@/lib/reloadToast';
 import { documentService } from '@/services';
 import { SessionForm } from '@/components/sessions/SessionForm';
 import { SettingsModal } from '@/components/settings/SettingsModal';
@@ -47,6 +48,13 @@ const Layout: React.FC = () => {
   const dropTargetRef = useRef<DropTarget>('session');
   const draggingExternalRef = useRef(false);
   const libraryZoneRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const saved = takeSavedToast();
+    if (saved) toast.success(saved, 8000);
+    // once, right after a reload
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     // After the start, when the app has nothing else to do

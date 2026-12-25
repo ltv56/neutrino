@@ -152,10 +152,18 @@ cd src-tauri && cargo test selection -- --ignored --test-threads=1   # clipboard
 
 ## Export a session or the library (by hand)
 
-1. Session menu in the title bar, "Export Session…" (also `⋯` on a row of the Sessions page). Library page, "Export library…" for everything.
-2. "Folder of Markdown files": a new folder with `Notes/` and `Highlights/`, one file each, and `neutrino.json`, the data an import reads. With "PDF files" ticked, `PDFs/` holds a copy of each PDF.
-3. "One Markdown file": asks for a file name. With "PDF files" ticked it makes a folder instead: the `.md` and `PDFs/`.
+1. Session menu in the title bar, "Export Session…" (also `⋯` on a row of the Sessions page). Library page, `⋯` > "Export library…" for everything.
+2. "Separate Markdown files": a new folder with `Notes/` and `Highlights/`, one file each, and `neutrino.json`, the data an import reads. With "PDF files" ticked, `PDFs/` holds a copy of each PDF.
+3. "Single Markdown file": asks for a file name. With "PDF files" ticked it makes a folder instead: the `.md` and `PDFs/`.
 4. Export twice into the same place: the second folder is "Name (2)", the first is untouched.
 5. Cancel the system dialog: the export dialog stays open, nothing is written.
 6. "Open folder" in the toast shows what was written.
 7. Rename a stored PDF on disk, export with "PDF files": the rest is written and the toast says one PDF could not be found.
+
+## Import an exported folder (by hand)
+
+1. Library page, `⋯` > "Import exported folder…", or Settings > Data > "Select folder…". Pick a folder written by "Separate Markdown files".
+2. The dialog says what will be added before anything is written. The same folder twice: "Everything in this folder is already in your library."
+3. Change an exported note, import again: it is listed under "different content". "Skip" keeps yours, "Keep both" adds a copy, "Replace" takes the exported text.
+4. Pick any other folder: "This folder isn't a Neutrino export.", nothing is written.
+5. After an import the window reloads and a toast says what came in. `backups/` has a new `preimport-` file.

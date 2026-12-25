@@ -10,6 +10,7 @@ import { setCitationPreferences } from '@/lib/citations/preferences';
 import { withThemeTransition } from '@/lib/themeTransition';
 import { windowService, type GlobalShortcutsConfig } from '@/services';
 import { BackupSettings } from './BackupSettings';
+import { ImportSettings } from './ImportSettings';
 import { CaptureSettings } from './CaptureSettings';
 import { HighlightColorSettings } from './HighlightColorSettings';
 import { SettingChoiceRow } from './SettingChoiceRow';
@@ -295,6 +296,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
             ) : category === 'data' ? (
               <>
                 <BackupSettings />
+                <ImportSettings />
                 <TrashSettings />
               </>
             ) : (
