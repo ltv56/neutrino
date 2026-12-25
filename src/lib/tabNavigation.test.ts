@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cycleTab, nextTabIndex, tabAfterClose } from './tabNavigation';
+import { cycleTab, nextTabIndex, tabAfterClose, shownTabId } from './tabNavigation';
 
 describe('nextTabIndex', () => {
   it('moves right and wraps to the first tab', () => {
@@ -61,5 +61,21 @@ describe('cycleTab', () => {
   it('starts from the first tab when none is shown', () => {
     expect(cycleTab(tabs, 'gone', 1)).toBe('a');
     expect(cycleTab([], 'gone', 1)).toBeUndefined();
+  });
+});
+
+describe('shownTabId', () => {
+  const tabs = [{ id: 'a' }, { id: 'b' }];
+
+  it('is the chosen tab while it is there', () => {
+    expect(shownTabId(tabs, 'b')).toBe('b');
+  });
+
+  it('falls back to the first tab once the chosen one is gone', () => {
+    expect(shownTabId(tabs, 'gone')).toBe('a');
+  });
+
+  it('is empty for a pane without tabs', () => {
+    expect(shownTabId([], 'gone')).toBe('');
   });
 });

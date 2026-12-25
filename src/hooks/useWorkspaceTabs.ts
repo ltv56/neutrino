@@ -3,7 +3,7 @@ import type { Tab } from '@/components/layout/TabBar';
 import { createDocumentTab, createEmptyTab, createNoteTab, requestPage } from '@/constants/tabs';
 import { navHistory } from '@/lib/navHistory';
 import type { Pane } from '@/lib/pdfViews';
-import { cycleTab, tabAfterClose } from '@/lib/tabNavigation';
+import { cycleTab, shownTabId, tabAfterClose } from '@/lib/tabNavigation';
 import { tabPositionTracker } from '@/services/tabPositionTracker';
 import { restoreTabs } from '@/services/tabRestore';
 import { tabStateService } from '@/services/tabState';
@@ -27,10 +27,12 @@ const insertOrReplaceWelcomeTab = (prevTabs: Tab[], currentActiveId: string, new
 export function useWorkspaceTabs(splitViewOpen: boolean, onSplitViewChange: (isOpen: boolean) => void) {
   const [initialTab] = useState(() => createEmptyTab());
   const [tabs, setTabs] = useState<Tab[]>([initialTab]);
-  const [activeTabId, setActiveTabId] = useState(initialTab.id);
+  const [chosenTabId, setActiveTabId] = useState(initialTab.id);
 
   const [secondaryTabs, setSecondaryTabs] = useState<Tab[]>([]);
-  const [activeSecondaryTabId, setActiveSecondaryTabId] = useState<string>('');
+  const [chosenSecondaryTabId, setActiveSecondaryTabId] = useState('');
+  const activeTabId = shownTabId(tabs, chosenTabId);
+  const activeSecondaryTabId = shownTabId(secondaryTabs, chosenSecondaryTabId);
   const [focusedPanel, setFocusedPanel] = useState<'primary' | 'secondary'>('primary');
 
   const handlePrimaryFocus = useCallback(() => {
@@ -97,89 +99,32 @@ export function useWorkspaceTabs(splitViewOpen: boolean, onSplitViewChange: (isO
     return () => window.removeEventListener('note-title-changed', handleNoteTitleChange as EventListener);
   }, []);
 
-  // Listen for note deletion
+  // A deleted note or document leaves both panes. Several can go at once, before the next render.
   useEffect(() => {
-    const handleNoteDeleted = (e: CustomEvent) => {
+    const drop = (isGone: (tab: Tab) => boolean): void => {
+      const empty = createEmptyTab();
+      const without = (prev: Tab[]): Tab[] => (prev.some(isGone) ? prev.filter((tab) => !isGone(tab)) : prev);
+      setTabs((prev) => (prev.every(isGone) ? [empty] : without(prev)));
+      setSecondaryTabs(without);
+    };
+    const handleNoteDeleted = (e: CustomEvent): void => {
       const { noteId } = e.detail;
       navHistory.forget(`note-${noteId}`);
-
-      setTabs(prevTabs => {
-        const tabToClose = prevTabs.find(tab => tab.noteId === noteId);
-        if (!tabToClose) return prevTabs;
-
-        if (prevTabs.length === 1) {
-          const empty = createEmptyTab();
-          setActiveTabId(empty.id);
-          return [empty];
-        }
-
-        const newTabs = prevTabs.filter(tab => tab.id !== tabToClose.id);
-        setActiveTabId(prevActiveId =>
-          prevActiveId === tabToClose.id ? newTabs[0].id : prevActiveId
-        );
-        return newTabs;
-      });
-
-      setSecondaryTabs(prevTabs => {
-        const tabToClose = prevTabs.find(tab => tab.noteId === noteId);
-        if (!tabToClose) return prevTabs;
-
-        const newTabs = prevTabs.filter(tab => tab.id !== tabToClose.id);
-
-        if (newTabs.length === 0) {
-          setActiveSecondaryTabId('');
-        } else {
-          setActiveSecondaryTabId(prevActiveId =>
-            prevActiveId === tabToClose.id ? newTabs[0].id : prevActiveId
-          );
-        }
-
-        return newTabs;
-      });
+      drop((tab) => tab.noteId === noteId);
+    };
+    const handleDocumentDeleted = (e: CustomEvent): void => {
+      const { documentId } = e.detail;
+      navHistory.forget(`doc-${documentId}`);
+      drop((tab) => tab.documentId === documentId);
     };
 
     window.addEventListener('note-deleted', handleNoteDeleted as EventListener);
-    return () => window.removeEventListener('note-deleted', handleNoteDeleted as EventListener);
-  }, []);
-
-  // Listen for document deletion
-  useEffect(() => {
-    const handleDocumentDeleted = (e: CustomEvent) => {
-      const { documentId } = e.detail;
-      navHistory.forget(`doc-${documentId}`);
-
-      setTabs(prevTabs => {
-        const tabToClose = prevTabs.find(tab => tab.documentId === documentId);
-        if (!tabToClose) return prevTabs;
-
-        if (prevTabs.length === 1) {
-          const empty = createEmptyTab();
-          setActiveTabId(empty.id);
-          return [empty];
-        }
-
-        const newTabs = prevTabs.filter(tab => tab.id !== tabToClose.id);
-        setActiveTabId(prevActiveId =>
-          prevActiveId === tabToClose.id ? newTabs[0].id : prevActiveId
-        );
-        return newTabs;
-      });
-
-      setSecondaryTabs(prevTabs => {
-        const tabToClose = prevTabs.find(tab => tab.documentId === documentId);
-        if (!tabToClose) return prevTabs;
-
-        const newTabs = prevTabs.filter(tab => tab.id !== tabToClose.id);
-        if (activeSecondaryTabId === tabToClose.id && newTabs.length > 0) {
-          setActiveSecondaryTabId(newTabs[0].id);
-        }
-        return newTabs;
-      });
-    };
-
     window.addEventListener('document-deleted', handleDocumentDeleted as EventListener);
-    return () => window.removeEventListener('document-deleted', handleDocumentDeleted as EventListener);
-  }, [activeSecondaryTabId]);
+    return () => {
+      window.removeEventListener('note-deleted', handleNoteDeleted as EventListener);
+      window.removeEventListener('document-deleted', handleDocumentDeleted as EventListener);
+    };
+  }, []);
 
   // Nothing but the new list may happen in the updaters: React can run one again much later
   const showTab = useCallback((tab: Tab, pane: Pane) => {
@@ -231,9 +176,9 @@ export function useWorkspaceTabs(splitViewOpen: boolean, onSplitViewChange: (isO
   }, [onSplitViewChange]);
 
   const showNextTab = useCallback((pane: Pane, direction: 1 | -1) => {
-    if (pane === 'secondary') setActiveSecondaryTabId((id) => cycleTab(secondaryTabs, id, direction) ?? id);
-    else setActiveTabId((id) => cycleTab(tabs, id, direction) ?? id);
-  }, [tabs, secondaryTabs]);
+    if (pane === 'secondary') setActiveSecondaryTabId(cycleTab(secondaryTabs, activeSecondaryTabId, direction) ?? '');
+    else setActiveTabId(cycleTab(tabs, activeTabId, direction) ?? '');
+  }, [tabs, activeTabId, secondaryTabs, activeSecondaryTabId]);
 
   const openSingletonTab = useCallback(
     (type: keyof typeof SINGLETON_TITLES) => {
