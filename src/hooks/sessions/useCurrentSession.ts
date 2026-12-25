@@ -43,10 +43,8 @@ export const useCurrentSession = (sessions: ResearchSession[], loading: boolean 
     } else if (sessions.length > 0) {
       setCurrentSession(sessions[0]);
       localStorage.setItem(CURRENT_SESSION_KEY, sessions[0].id);
-    } else {
-      setCurrentSession(null);
-      localStorage.removeItem(CURRENT_SESSION_KEY);
     }
+    // No session and an empty list: not read yet, or it failed. The stored id is still needed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessions, loading]);
 
