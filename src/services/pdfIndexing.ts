@@ -25,9 +25,8 @@ function ensurePdfWorker(): void {
 
 async function withPdf(documentId: string, run: (pdf: IndexedPdf) => Promise<void>): Promise<void> {
   ensurePdfWorker();
-  const serverPort = await pdfService.getServerPort();
   const pdf = await pdfjsLib.getDocument({
-    url: `http://localhost:${serverPort}/documents/${documentId}`,
+    url: await pdfService.getFileUrl(documentId),
     rangeChunkSize: 65536,
     disableAutoFetch: true,
     disableStream: false,

@@ -28,7 +28,7 @@ SQLite file in the app data dir, WAL mode. Migrations in `src-tauri/migrations/`
 
 ## Runtime flows
 
-- **Open a PDF**: UI asks for a document id, the loopback HTTP server (`127.0.0.1:43572-43581`, `GET /documents/{id}`, Range supported, Origin check) streams the file from its stored path into pdf.js.
+- **Open a PDF**: UI asks for a document id, the loopback HTTP server (`127.0.0.1:43572-43581`, `GET /{token}/documents/{id}`, Range supported; the token is new each run, an Origin is checked when sent) streams the file from its stored path into pdf.js.
 - **Notes and links**: `[[Title]]`, `[[doc:Title#5]]`, `[[note:Title]]`; page suffix `#N` or `#page=N` (`src/lib/wikilink.ts`). Links are stored in `note_links`.
 - **Clipboard capture**: a Win32 listener (`clipboard-master`) emits the `clipboard-changed` event with text, detected content type and the foreground window. Off by default (`capture.json`, Settings > Reader & Editor); nothing reads the clipboard until it is turned on. Start/stop lifecycle is `core::listener_state`.
 - **Save selected text**: `services/selection` reads the selection through UI Automation, else by a simulated copy that puts the clipboard back. `commands/capture.rs` saves the note (one per passage, or one per source with `one_note_per_source` in `capture.json`; that note keeps its source in `notes.capture_source`) and shows the `capture-card` window (`capture-card.html`, a second Vite entry). `services/overlay.rs` moves and shows that window through Win32, because Tauri's `show()` takes the focus, and says when another window comes to the front, so the card can close.

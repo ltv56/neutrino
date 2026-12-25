@@ -429,7 +429,7 @@ pub fn run() {
             commands::set_paper_title,
             commands::save_paper_references,
             commands::find_citing_papers,
-            commands::get_http_server_port,
+            commands::get_pdf_server_address,
             commands::save_document_pages,
             commands::get_document_page,
             commands::search_document_pages,
