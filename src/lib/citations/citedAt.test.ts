@@ -15,7 +15,7 @@ const texts = (found: PageCitation[]): string[] => found.map((c) => c.reference.
 
 describe('citedAt', () => {
   it('finds all of a range, papers in the library first, each once', () => {
-    const paper = { id: 'a', paper_title: 'A', doi: null, arxiv_id: null, page1: '', page_count: 3 };
+    const paper = { id: 'a', paper_title: 'A', doi: null, arxiv_id: null, page1: '', page_count: 3, reference_count: null };
     const all = [cite(4, [range]), cite(5, [range]), cite(6, [range], { paper }), cite(5, [range]), cite(9, [[200, 698, 205, 708]])];
     expect(texts(citedAt(all, [100, 696, 105, 710]))).toEqual(['[6]', '[4]', '[5]']);
   });

@@ -13,6 +13,7 @@ mod session_document;
 mod note_link;
 mod folder;
 mod document_page;
+mod paper_reference;
 
 pub use session::SessionRepository;
 pub use document::{DocumentRepository, DocumentScope, Paper};
@@ -28,6 +29,7 @@ pub use session_document::SessionDocumentRepository;
 pub use note_link::NoteLinkRepository;
 pub use folder::FolderRepository;
 pub use document_page::{DocumentPageRepository, PageHit, PageText};
+pub use paper_reference::{CitingPaper, PaperReference, PaperReferenceRepository};
 
 // Re-export common types
 pub(crate) use super::errors::DatabaseError;
