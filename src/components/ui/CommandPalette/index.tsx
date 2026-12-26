@@ -52,6 +52,11 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   useKeyboardNavigation(isOpen, selectedIndex, setSelectedIndex, filteredCommands, inputRef);
 
+  // after each render that may have moved the selected row
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('peek:selection', { detail: { isListOpen: isOpen } }));
+  }, [isOpen, selectedIndex, filteredCommands]);
+
   useEffect(() => {
     if (showFilters && filterButtonRef.current) {
       const rect = filterButtonRef.current.getBoundingClientRect();
@@ -121,13 +126,14 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
   if (!isOpen) return null;
 
   const displayValue = getDisplayValue(query);
+  const canPeek = ['document', 'page', 'note'].includes(filteredCommands[selectedIndex]?.category);
 
   return (
     <>
       <div ref={backdropExitRef} className="motion-modal-backdrop fixed inset-0 z-50"
            style={{ backgroundColor: 'rgba(0, 0, 0, 0.55)', backdropFilter: 'blur(2px)' }}
            onClick={onClose} />
-      <div ref={panelExitRef} className="command-palette-content motion-palette-panel fixed top-24 left-1/2 z-50 w-full max-w-2xl rounded-xl shadow-2xl overflow-hidden"
+      <div ref={panelExitRef} data-peek-panel="true" className="command-palette-content motion-palette-panel fixed top-24 left-1/2 z-50 w-full max-w-2xl rounded-xl shadow-2xl overflow-hidden"
            style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)' }}>
         <div className="flex items-center gap-2 px-4 py-3 relative" style={{ borderBottom: '1px solid var(--border)' }}>
           <Search size={20} style={{ color: isSearching ? 'var(--fg-primary)' : 'var(--fg-secondary)' }}
@@ -179,7 +185,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
             isSearching={isSearching}
           />
         </div>
-        <div className="flex items-center justify-between px-4 py-2 text-xs"
+        <div className="@container flex items-center justify-between px-4 py-2 text-xs"
              style={{ borderTop: '1px solid var(--border)', backgroundColor: 'var(--bg-card)', color: 'var(--fg-secondary)' }}>
           <div className="flex items-center gap-4">
             {[['↑↓', 'Navigate'], ['↵', 'Select'], ['ESC', 'Close']].map(([key, label]) => (
@@ -191,8 +197,23 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                 <span>{label}</span>
               </div>
             ))}
+            {/* a button too: some input methods keep Ctrl+Space for themselves */}
+            <button
+              type="button"
+              data-peek-toggle="true"
+              tabIndex={-1}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => window.dispatchEvent(new Event('peek:toggle'))}
+              className={`flex items-center gap-1.5 whitespace-nowrap rounded transition-colors hover:text-[var(--fg-primary)] ${canPeek ? '' : 'invisible'}`}
+            >
+              <kbd className="px-1.5 py-0.5 rounded text-xs font-medium"
+                   style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)', color: 'var(--fg-secondary)' }}>
+                Ctrl+Space
+              </kbd>
+              <span>Peek</span>
+            </button>
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 @max-lg:hidden">
             {['Ctrl', 'K'].map((key) => (
               <kbd key={key} className="px-1.5 py-0.5 rounded text-xs font-medium"
                    style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)', color: 'var(--fg-secondary)' }}>

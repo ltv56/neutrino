@@ -669,6 +669,8 @@
 .motion-palette-panel {
   transform: translateX(-50%);
   animation: palettePanelIn 140ms ease-out both;
+  /* moves aside for the quick preview */
+  transition: translate 160ms ease-out;
 }
 
 .motion-popover {
@@ -1527,5 +1529,9 @@
   .motion-row-in,
   .panel-slide-in {
     animation: none;
+  }
+
+  .motion-palette-panel {
+    transition: none;
   }
 }

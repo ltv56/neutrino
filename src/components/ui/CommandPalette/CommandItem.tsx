@@ -8,6 +8,8 @@ interface CommandItemProps {
   highlightQuery?: string;
   isSelected: boolean;
   onClick: () => void;
+  // What the quick preview shows, see PeekHost
+  peek?: string;
 }
 
 const renderHighlighted = (text: string, query?: string): React.ReactNode => {
@@ -31,10 +33,13 @@ export const CommandItem: React.FC<CommandItemProps> = ({
   highlightQuery,
   isSelected,
   onClick,
+  peek,
 }) => {
   return (
     <div
       onClick={onClick}
+      data-peek={peek}
+      data-peek-selected={(peek && isSelected) || undefined}
       className="flex items-center gap-3 px-4 cursor-pointer transition-colors"
       style={{
         backgroundColor: isSelected ? 'var(--bg-active)' : 'transparent',

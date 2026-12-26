@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { peekKey, peekPage, peekSize, placePeek } from './peek';
+import { peekKey, peekPage, peekSize, placeBesidePanel, placePeek } from './peek';
 
 const key = (k: string, more = {}) => ({
   key: k,
@@ -35,6 +35,22 @@ describe('peekKey', () => {
   });
 });
 
+describe('peekKey in a text field', () => {
+  it('leaves Space to the text and takes Ctrl+Space', () => {
+    expect(peekKey(key(' '), false, true)).toBeNull();
+    expect(peekKey(key(' '), true, true)).toBeNull();
+    expect(peekKey(key(' ', { ctrlKey: true }), false, true)).toBe('open');
+    expect(peekKey(key(' ', { ctrlKey: true }), true, true)).toBe('close');
+    expect(peekKey(key(' ', { ctrlKey: true, repeat: true }), true, true)).toBe('ignore');
+  });
+
+  it('closes with Esc, and leaves Ctrl+Shift+Space and AltGr alone', () => {
+    expect(peekKey(key('Escape'), true, true)).toBe('close');
+    expect(peekKey(key(' ', { ctrlKey: true, shiftKey: true }), false, true)).toBeNull();
+    expect(peekKey(key(' ', { ctrlKey: true, altKey: true }), false, true)).toBeNull();
+  });
+});
+
 describe('peekPage', () => {
   it('shows the page being read, or the first one', () => {
     expect(peekPage(12, 30)).toBe(12);
@@ -58,6 +74,30 @@ describe('peekSize', () => {
   it('is smaller in a small window', () => {
     expect(peekSize('medium', 600)).toEqual({ width: 353, height: 318 });
     expect(peekSize('medium', 400)).toEqual({ width: 353, height: 318 });
+  });
+});
+
+describe('placeBesidePanel', () => {
+  const panel = { width: 672, top: 96 };
+
+  it('centers the panel and the card together', () => {
+    expect(placeBesidePanel(panel, { width: 430, height: 430 }, { width: 1200, height: 800 })).toEqual({
+      panel: { left: 44, width: 672 },
+      card: { left: 726, top: 96, width: 430, height: 430 },
+    });
+  });
+
+  it('narrows the panel when both do not fit', () => {
+    expect(placeBesidePanel(panel, { width: 353, height: 318 }, { width: 860, height: 600 })).toEqual({
+      panel: { left: 8, width: 481 },
+      card: { left: 499, top: 96, width: 353, height: 318 },
+    });
+  });
+
+  it('keeps the panel usable next to a large card in the smallest window', () => {
+    const { panel: narrow, card } = placeBesidePanel(panel, { width: 540, height: 560 }, { width: 800, height: 600 });
+    expect(narrow.width).toBe(360);
+    expect(card).toEqual({ left: 378, top: 96, width: 414, height: 496 });
   });
 });
 

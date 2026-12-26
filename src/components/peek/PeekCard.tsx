@@ -5,7 +5,7 @@ import { peekNote } from './peekNote';
 import { PeekMessage, type PeekContent, type PeekItem } from './peekItem';
 
 interface PeekCardProps {
-  /** "document:<id>" or "note:<id>" */
+  /** "document:<id>", "document:<id>#<page>" or "note:<id>" */
   target: string;
   onOpen: () => void;
   /** How tall the content is, or null when it can fill any card. */

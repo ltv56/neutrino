@@ -7,11 +7,11 @@ interface Key {
   metaKey: boolean;
 }
 
-/** Null leaves the key to whatever else listens; `ignore` eats it. */
-export function peekKey(e: Key, isOpen: boolean): 'open' | 'close' | 'ignore' | null {
-  if (e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return null;
-  if (e.key === 'Escape') return isOpen ? 'close' : null;
-  if (e.key !== ' ') return null;
+/** Space, or Ctrl+Space where Space is text. Null leaves the key to whatever else listens; `ignore` eats it. */
+export function peekKey(e: Key, isOpen: boolean, isTyping = false): 'open' | 'close' | 'ignore' | null {
+  if (e.altKey || e.shiftKey || e.metaKey) return null;
+  if (e.key === 'Escape' && !e.ctrlKey) return isOpen ? 'close' : null;
+  if (e.key !== ' ' || e.ctrlKey !== isTyping) return null;
   if (e.repeat) return 'ignore';
   return isOpen ? 'close' : 'open';
 }
@@ -46,6 +46,29 @@ interface Edges {
   top: number;
   right: number;
   bottom: number;
+}
+
+const MIN_PANEL = 360;
+
+/** Moves a centered panel to the left, and narrows it if needed, so the card fits on its right. */
+export function placeBesidePanel(
+  panel: { width: number; top: number },
+  size: { width: number; height: number },
+  view: { width: number; height: number }
+): { panel: { left: number; width: number }; card: { left: number; top: number; width: number; height: number } } {
+  const free = view.width - 2 * MARGIN - GAP;
+  const width = Math.min(size.width, free - MIN_PANEL);
+  const panelWidth = Math.min(panel.width, free - width);
+  const left = Math.round((view.width - panelWidth - GAP - width) / 2);
+  return {
+    panel: { left, width: panelWidth },
+    card: {
+      left: left + panelWidth + GAP,
+      top: panel.top,
+      width,
+      height: Math.min(size.height, view.height - panel.top - MARGIN),
+    },
+  };
 }
 
 /** To the right of the row it belongs to, or over its end when that leaves no room. `view.top` is the height of the title bar. */
