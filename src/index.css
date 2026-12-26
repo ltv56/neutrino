@@ -26,6 +26,20 @@
   --bg-popup-hover: #484848;
   --shadow-popup: 0 8px 24px rgba(0, 0, 0, 0.5);
 
+  /* diagrams in notes; plain colours, as Mermaid works out shades from them */
+  --diagram-fill: #2b2b2b;
+  --diagram-fill-alt: #333333;
+  --diagram-border: #555555;
+  --diagram-line: #8c8c8c;
+  --diagram-1: #34465c;
+  --diagram-2: #5a4531;
+  --diagram-3: #35523c;
+  --diagram-4: #50395a;
+  --diagram-5: #5c3838;
+  --diagram-6: #2f5252;
+  --diagram-7: #544e2b;
+  --diagram-8: #45454f;
+
   --border: #2c2c2c;
   --border-light: #252525;
 
@@ -106,6 +120,19 @@
   --bg-card-hover: #ececec;
   --bg-popup-hover: #ececec;
   --shadow-popup: 0 8px 24px rgba(0, 0, 0, 0.16);
+
+  --diagram-fill: #f4f4f4;
+  --diagram-fill-alt: #ebebeb;
+  --diagram-border: #bdbdbd;
+  --diagram-line: #8a8a8a;
+  --diagram-1: #bfd3e9;
+  --diagram-2: #ecd2b8;
+  --diagram-3: #bfdec7;
+  --diagram-4: #dcc5e5;
+  --diagram-5: #eac5c5;
+  --diagram-6: #b8dada;
+  --diagram-7: #e2d9a6;
+  --diagram-8: #cfcfda;
 
   --border: #d4d4d4;
   --border-light: #dbdbdb;
@@ -859,6 +886,148 @@
 
 .cm-editor .cm-math-first.cm-math-last {
   border-radius: 6px;
+}
+
+.cm-diagram,
+.cm-diagram-panel {
+  /* Or a wide diagram would widen the whole note */
+  contain: inline-size;
+  position: relative;
+  padding: 12px;
+  color: var(--fg-primary);
+}
+
+.cm-diagram {
+  /* Room to click when the drawing is tiny */
+  min-height: 48px;
+  cursor: pointer;
+}
+
+/* On the top edge, clear of the drawing; they come with the pointer or the Tab key */
+.cm-diagram-tools {
+  position: absolute;
+  z-index: 1;
+  top: -20px;
+  right: 6px;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--pane-focus);
+  border-radius: 8px;
+  background: var(--bg-popup);
+  opacity: 0;
+  /* Or the hidden buttons take clicks meant for the line above */
+  pointer-events: none;
+  transition: opacity 120ms;
+}
+
+.cm-diagram:hover > .cm-diagram-tools,
+.cm-diagram-tools:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.reading-mode .cm-diagram-tools [aria-label='Edit'] {
+  display: none;
+}
+
+.cm-diagram-tools button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--fg-secondary);
+}
+
+.cm-diagram-tools button:hover {
+  background: var(--bg-popup-hover);
+  color: var(--fg-primary);
+}
+
+.cm-diagram-tools button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+}
+
+.cm-diagram-tools button:disabled {
+  opacity: 0.35;
+}
+
+.cm-diagram-drawing {
+  position: relative;
+}
+
+.cm-diagram-drawing svg {
+  display: block;
+  margin: 0 auto;
+}
+
+/* Mermaid draws these branches up to 8 px wide, for a colour each */
+.mermaid-mindmap .edge {
+  stroke-width: 1.5px;
+}
+
+.mermaid-mindmap .section-root .node-bkg {
+  stroke: var(--diagram-border);
+}
+
+.cm-diagram-drawing.is-stale svg {
+  opacity: 0.45;
+}
+
+.diagram-stage,
+.cm-diagram-drawing.is-zoomed {
+  overflow: hidden;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.diagram-stage.is-dragging,
+.cm-diagram-drawing.is-dragging {
+  cursor: grabbing;
+}
+
+.diagram-stage {
+  position: relative;
+}
+
+.diagram-stage svg,
+.cm-diagram-drawing.is-zoomed svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0;
+}
+
+.cm-diagram-code {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--code-block-bg);
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 0.875em;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cm-diagram-reason {
+  overflow: hidden;
+  color: var(--fg-secondary);
+  font-size: 12px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Kept free, so a mistake does not push the text below up and down */
+.cm-diagram-panel > .cm-diagram-reason {
+  min-height: 20px;
+}
+
+.cm-diagram-preview {
+  position: relative;
 }
 
 /* Padding, not margin: the editor measures the box */

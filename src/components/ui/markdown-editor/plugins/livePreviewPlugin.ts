@@ -8,6 +8,7 @@ import { ImageWidget } from '../widgets/ImageWidget';
 import { parseQuoteLine } from '../../../../lib/quoteToNote';
 import { QuoteEmbedWidget } from '../widgets/QuoteEmbedWidget';
 import { parseQuoteEmbed, wikiLinkLabel } from '../../../../lib/wikilink';
+import { diagramField } from './diagrams';
 import { mathField } from './math';
 
 class WikiLinkDisplayWidget extends WidgetType {
@@ -43,7 +44,8 @@ export const livePreviewPlugin = ViewPlugin.fromClass(
     }
 
     update(update: ViewUpdate) {
-      if (update.docChanged || update.viewportChanged || update.selectionSet || update.focusChanged) {
+      const isRedrawn = update.startState.field(diagramField, false) !== update.state.field(diagramField, false);
+      if (update.docChanged || update.viewportChanged || update.selectionSet || update.focusChanged || isRedrawn) {
         this.decorations = this.buildDecorations(update.view);
       }
     }
@@ -428,10 +430,13 @@ export const livePreviewPlugin = ViewPlugin.fromClass(
       });
 
       const math = view.state.field(mathField, false)?.math ?? [];
+      const { diagrams = [], open = -1 } = view.state.field(diagramField, false) ?? {};
+      const drawn = diagrams.filter((_, i) => i !== open);
       // A card replaces its whole line, so drop whatever the syntax pass decorated inside it
       const kept = decorations.filter(
         (d) =>
           !cards.some((c) => d.from >= c.from && d.from <= c.to) &&
+          !drawn.some((one) => d.from >= one.from && d.to <= one.to) &&
           // "- b" or [[1]] in a formula is part of the formula
           !math.some((m) => d.from >= m.from && d.to <= m.to && d.to > m.from)
       );
