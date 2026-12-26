@@ -1390,6 +1390,21 @@
   height: 0;
 }
 
+/* smaller than the note itself, and as tall as its text */
+.peek-note {
+  overflow-y: auto;
+}
+
+.peek-note .cm-editor {
+  height: auto;
+  font-size: 13px;
+}
+
+.peek-note .cm-content {
+  min-height: 0;
+  padding: 2px 8px 10px;
+}
+
 /* the last page stays, faded, until the next one is drawn */
 .peek-frame {
   transition: opacity 120ms ease-out;

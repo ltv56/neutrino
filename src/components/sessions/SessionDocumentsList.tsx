@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useDeferredValue } from 'react';
-import { BookOpen, Ellipsis, Eye, Plus, X } from 'lucide-react';
+import { BookOpen, Ellipsis, Plus, X } from 'lucide-react';
 import { documentService, pdfService, alreadyInLibraryMessage } from '@/services';
 import { useToast } from '@/contexts/ToastContext';
 import { useSessionsContext, useSidebarGroupCollapsed, useNewIds } from '@/hooks';
@@ -9,6 +9,7 @@ import SidebarGroupHeader, { HeaderAction } from '@/components/layout/sidebar/Si
 import SidebarRow, { SidebarRowAction } from '@/components/layout/sidebar/SidebarRow';
 import GroupMessage from '@/components/layout/sidebar/GroupMessage';
 import AnchoredMenu from '@/components/layout/sidebar/AnchoredMenu';
+import PeekMenuItem from '@/components/peek/PeekMenuItem';
 import type { Document } from '@/types';
 
 interface SessionDocumentsListProps {
@@ -190,21 +191,7 @@ const SessionDocumentsList: React.FC<SessionDocumentsListProps> = ({
               <BookOpen size={12} strokeWidth={1.75} />
               <span>Open</span>
             </button>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                const from = openMenu.anchor;
-                setOpenMenu(null);
-                window.dispatchEvent(new CustomEvent('peek:open', { detail: { from } }));
-              }}
-              className={`w-full px-3 py-1.5 text-left text-xs flex items-center gap-2 whitespace-nowrap ${FOCUS_RING_CLASS}`}
-              style={{ color: 'var(--fg-primary)' }}
-            >
-              <Eye size={12} strokeWidth={1.75} />
-              <span>Peek</span>
-              <span className="ml-auto text-[11px] text-[var(--fg-tertiary)]">Space</span>
-            </button>
+            <PeekMenuItem from={openMenu.anchor} onPick={() => setOpenMenu(null)} />
             <button
               type="button"
               role="menuitem"

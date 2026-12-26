@@ -252,7 +252,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                 />
                 <SettingChoiceRow
                   title="Quick preview size"
-                  description="The card that Space opens on a paper in the sidebar."
+                  description="The card that Space opens on a paper or note in the sidebar."
                   options={[
                     { value: 'small', label: 'Small' },
                     { value: 'medium', label: 'Medium' },

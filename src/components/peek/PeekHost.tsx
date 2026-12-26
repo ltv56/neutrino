@@ -5,11 +5,10 @@ import { peekKey, peekSize, placePeek } from '@/lib/peek';
 import { chosenPeekSize } from '@/lib/peekPreferences';
 import { isEditableEventTarget, OVERLAYS } from '@/lib/pdfShortcuts';
 import { useExitFade } from '@/lib/useExitFade';
-import PeekDocument from './PeekDocument';
+import PeekCard from './PeekCard';
 
-// A row opts in with data-peek="document:<id>"; clicking it must open that document.
+// A row opts in with data-peek="document:<id>" or "note:<id>"; clicking it must open the same thing.
 const ROW = '[data-peek]';
-const MESSAGE_HEIGHT = 130;
 const MODIFIERS = new Set(['Control', 'Shift', 'Alt', 'Meta', 'AltGraph']);
 
 const rowOf = (target: EventTarget | null): HTMLElement | null =>
@@ -18,7 +17,7 @@ const rowOf = (target: EventTarget | null): HTMLElement | null =>
 /** The one quick preview of the app. It belongs to a row, and the focus stays there. */
 const PeekHost: React.FC = () => {
   const [row, setRow] = useState<HTMLElement | null>(null);
-  const [isMessage, setIsMessage] = useState(false);
+  const [contentHeight, setContentHeight] = useState<number | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const exitFadeRef = useExitFade(boxRef);
   const rowRef = useRef<HTMLElement | null>(null);
@@ -47,7 +46,7 @@ const PeekHost: React.FC = () => {
       next.focus({ preventScroll: true });
       returnToRef.current = before instanceof HTMLElement && before !== next && before !== document.body ? before : null;
       isOnRef.current = true;
-      setIsMessage(false);
+      setContentHeight(null);
       show(next);
     },
     [show]
@@ -140,9 +139,11 @@ const PeekHost: React.FC = () => {
       const box = boxRef.current;
       if (!box) return;
       const size = peekSize(chosenPeekSize(), window.innerHeight);
+      const around = box.offsetHeight - box.querySelector<HTMLElement>('.peek-body')!.offsetHeight;
+      const wanted = contentHeight === null ? size.height : contentHeight + around;
       const { left, top, width, height } = placePeek(
         row.getBoundingClientRect(),
-        { width: size.width, height: isMessage ? MESSAGE_HEIGHT : size.height },
+        { width: size.width, height: Math.min(size.height, wanted) },
         { width: window.innerWidth, height: window.innerHeight, top: LAYOUT.TITLEBAR_HEIGHT }
       );
       Object.assign(box.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
@@ -156,10 +157,10 @@ const PeekHost: React.FC = () => {
       delete row.dataset.peeking;
       window.removeEventListener('scroll', onScroll, true);
     };
-  }, [row, isMessage]);
+  }, [row, contentHeight]);
 
-  const documentId = row?.dataset.peek?.replace(/^document:/, '');
-  if (!row || !documentId) return null;
+  const target = row?.dataset.peek;
+  if (!row || !target) return null;
   return createPortal(
     <div
       ref={exitFadeRef}
@@ -169,13 +170,13 @@ const PeekHost: React.FC = () => {
       // a click in the preview must not take the focus off the row
       onMouseDown={(e) => e.preventDefault()}
     >
-      <PeekDocument
-        documentId={documentId}
+      <PeekCard
+        target={target}
         onOpen={() => {
           close(false);
           row.click();
         }}
-        onSettled={setIsMessage}
+        onHeight={setContentHeight}
       />
     </div>,
     document.body
