@@ -78,6 +78,10 @@ e2e/                WebDriver tests on the real app
 
 Windows only for now; macOS is not supported yet. In progress: notes anchored to exact PDF passages and text search across every PDF page. Neither is in this release.
 
+## Contributing
+
+Bug reports and pull requests are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems in private, see [SECURITY.md](SECURITY.md).
+
 ## License
 
 [AGPL-3.0-or-later](LICENSE). Copyright (C) 2025-2026 leviathan (github.com/ltv56).
