@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Minus, Plus, MessageSquare, SquareDashedMousePointer } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Minus, Plus, MessageSquare, PanelRight, SquareDashedMousePointer } from 'lucide-react';
 import Tooltip from '@/components/common/Tooltip';
 import { MIN_ZOOM, MAX_ZOOM, ZOOM_LEVELS } from '@/constants/pdfZoom';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
@@ -18,9 +18,8 @@ interface PDFToolbarProps {
   onSetZoomLevel: (level: number) => void;
   isPickingArea: boolean;
   onTogglePickArea: () => void;
-  isBacklinksOpen: boolean;
-  linkCount: number;
-  onToggleBacklinks: () => void;
+  isPanelOpen: boolean;
+  onTogglePanel: () => void;
   /** The button that picks which highlights are shown. */
   highlightFilter: React.ReactNode;
   commentsOpen: boolean;
@@ -47,9 +46,8 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
   onSetZoomLevel,
   isPickingArea,
   onTogglePickArea,
-  isBacklinksOpen,
-  linkCount,
-  onToggleBacklinks,
+  isPanelOpen,
+  onTogglePanel,
   highlightFilter,
   commentsOpen,
   commentCount,
@@ -291,15 +289,18 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
           </button>
         </Tooltip>
 
-        <button
-          type="button"
-          aria-pressed={isBacklinksOpen}
-          onClick={onToggleBacklinks}
-          className={`${stripButton} whitespace-nowrap ${isBacklinksOpen ? 'bg-[var(--bg-active)]' : ''}`}
-          style={{ color: isBacklinksOpen ? 'var(--fg-primary)' : 'var(--fg-secondary)' }}
-        >
-          Links {linkCount}
-        </button>
+        <Tooltip content={isPanelOpen ? 'Hide side panel' : 'Highlights and links'} placement="top">
+          <button
+            type="button"
+            aria-label={isPanelOpen ? 'Hide side panel' : 'Highlights and links'}
+            aria-pressed={isPanelOpen}
+            onClick={onTogglePanel}
+            className={`${stripButton} inline-flex items-center ${isPanelOpen ? 'bg-[var(--bg-active)]' : ''}`}
+            style={{ color: isPanelOpen ? 'var(--fg-primary)' : 'var(--fg-secondary)' }}
+          >
+            <PanelRight size={14} strokeWidth={1.75} />
+          </button>
+        </Tooltip>
       </div>
     </div>
     </div>

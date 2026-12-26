@@ -48,6 +48,7 @@ export interface HighlightFilterControls extends FilteredHighlights {
   toggleColor: (color: string) => void;
   /** Of the colors listed. */
   onlyColor: (color: string, colors: string[]) => void;
+  showAll: () => void;
   /** Shows one highlight until the filter is changed. */
   reveal: (id: string) => void;
 }
@@ -106,6 +107,10 @@ export function useHighlightFilter(
     toggleSession: (id) => update(() => toggleSession(filter, id, allSessions.map((s) => s.id))),
     toggleColor: (color) => update(() => toggleColor(filter, color)),
     onlyColor: (color, colors) => update(() => onlyColor(filter, color, colors)),
+    showAll: () => {
+      if (filter.others === 'hide') setOthers('show');
+      update(() => ({ hiddenSessions: new Set(), hiddenColors: new Set() }));
+    },
     reveal,
   };
 }

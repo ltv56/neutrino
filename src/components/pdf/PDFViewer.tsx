@@ -5,14 +5,14 @@ import { documentPositionTracker } from '@/services';
 import { tabPositionTracker } from '@/services/tabPositionTracker';
 import type { Document, Highlight } from '@/types';
 import HighlightOverlay from './HighlightOverlay';
-import HighlightRuler, { RULER_HEIGHT } from './HighlightRuler';
+import HighlightList from './HighlightList';
+import HighlightRuler from './HighlightRuler';
 import PDFToolbar from './PDFToolbar';
 import { useDocumentHighlights } from '@/hooks/useDocumentHighlights';
 import { useHighlights } from '@/hooks/useHighlights';
 import { useLinkCount } from '@/hooks/useLinkCount';
 import { useTextSelection } from '@/hooks/useTextSelection';
 import { nameOf, useQuoteToNote } from '@/hooks/useQuoteToNote';
-import { PDF_TOOLBAR_HEIGHT } from '@/constants/pdfZoom';
 import { COMMENT_COLUMN_WIDTH, COMMENT_COLUMN_MIN_CONTAINER } from '@/constants/comments';
 import { columnWidth, isPageCentred } from '@/lib/commentLayout';
 import CitedHere, { type LitPaper } from './CitedHere';
@@ -23,13 +23,15 @@ import { countComments, hasComment } from '@/lib/comments';
 import { filterHighlights, otherSessionOf } from '@/lib/highlightFilter';
 import { figuresGoToNote } from '@/lib/figureCapture';
 import { anchorRects, scaleRects, type Rect } from '@/lib/highlightGeometry';
-import BacklinksSlidePanel from '@/components/links/BacklinksSlidePanel';
+import { listNotice } from '@/lib/highlightList';
+import { panelPlace } from '@/lib/sidePanel';
 import { useExitFade, type ExitOptions } from '@/lib/useExitFade';
 import HighlightFilterMenu from './HighlightFilterMenu';
 import SelectionToolbar from './SelectionToolbar';
 import AreaSelectLayer from './AreaSelectLayer';
 import AreaActions from './AreaActions';
 import PageSkeleton from './PageSkeleton';
+import PdfSidePanel from './PdfSidePanel';
 import FindBar from '@/components/common/FindBar';
 import FindMarks from './FindMarks';
 import LinkLayer from './LinkLayer';
@@ -41,6 +43,7 @@ import { usePdfZoom, type Point } from '@/hooks/usePdfZoom';
 import { usePdfReadingProgress } from '@/hooks/usePdfReadingProgress';
 import { usePdfJumpEvents } from '@/hooks/usePdfJumpEvents';
 import { useHighlightFilter } from '@/hooks/useHighlightFilter';
+import { useSidePanel } from '@/hooks/useSidePanel';
 import { useSessionsContext } from '@/hooks/sessions/useSessionsContext';
 import { useCitationPreferences } from '@/hooks/useCitationPreferences';
 import { usePaperCitations } from '@/hooks/usePaperCitations';
@@ -65,10 +68,6 @@ const COMMENTS_OPEN_KEY = 'neutrino.commentsOpen';
 const COLUMN_EXIT: ExitOptions = { overlay: true };
 // Picking a comment in the dock zooms in to this scale (unless already past it) and puts the highlight in the middle.
 const FOCUS_ZOOM = 1.5;
-// The Links panel floats over the viewer and is as wide as a comment, so at most it covers the comments.
-const LINKS_PANEL_MAX_WIDTH = 320;
-// With less than this left for the page the panel lies over it instead
-const PAGE_MIN_WIDTH = 360;
 // A link lands this far down the viewer, so what comes before it is seen too
 const LINK_TOP = 0.25;
 const LINK_MARK_HEIGHT = 14;
@@ -176,7 +175,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   }, [documentId, tabId, pane, showView, openAt, requestRender]);
   const { document, totalPages, loading, error, getPdf, getLoad } = usePdfDocument(documentId, openPdf);
 
-  const [isBacklinksPanelOpen, setIsBacklinksPanelOpen] = useState(false);
+  const panel = useSidePanel();
   const columnExitRef = useExitFade<HTMLDivElement>(undefined, COLUMN_EXIT);
   const overlayExitRef = useExitFade<HTMLDivElement>();
   const { showAt, isUnderlined } = useCitationPreferences();
@@ -191,12 +190,13 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     }
   });
   const [containerWidth, setContainerWidth] = useState(0);
-  // with the Links panel, which takes its room from the container when docked
+  // with the side panel, which takes its room from the container
   const [paneWidth, setPaneWidth] = useState(0);
   const paneRef = useRef<HTMLDivElement>(null);
-  // a narrow pane gives the Links panel its own room, as it would hide a third of the page
-  const isLinksDocked = paneWidth < COMMENT_COLUMN_MIN_CONTAINER && paneWidth - COMMENT_COLUMN_WIDTH >= PAGE_MIN_WIDTH;
-  const isLinksOver = isBacklinksPanelOpen && !isLinksDocked;
+  const place = panelPlace(paneWidth);
+  const isLinksTabOpen = panel.isOpen && panel.tab === 'links';
+  // the list has the same comments, and there is room for one dock under the page
+  const commentsGiveWay = panel.isOpen && (panel.tab === 'highlights' || place === 'dock');
   const [containerHeight, setContainerHeight] = useState(0);
   const linkCount = useLinkCount(documentId, 'document');
 
@@ -240,6 +240,12 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     };
   }, [loading, zoomMode, requestRender, followSplit]);
 
+  // Before the paint: with the width from before the panel the comments would flash in the wrong place
+  useLayoutEffect(() => {
+    setPaneWidth(paneRef.current?.clientWidth ?? 0);
+    setContainerWidth(containerRef.current?.clientWidth ?? 0);
+  }, [loading, place, panel.isOpen, panel.width]);
+
   const { textSelection, clearTextSelection } = useTextSelection({
     textLayerRef,
     currentPage,
@@ -276,7 +282,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   const { sessions, currentSession } = useSessionsContext();
   const highlightFilter = useHighlightFilter(highlights, documentId, editingId);
   const { shown, fadedIds, reveal, filter } = highlightFilter;
-  const allHighlights = useDocumentHighlights(documentId);
+  const { highlights: allHighlights, isLoaded: isListLoaded, hasFailed: hasListFailed, reload: reloadList } = useDocumentHighlights(documentId);
   const inDocument = useMemo(
     () => filterHighlights(allHighlights, filter, currentSession?.id),
     [allHighlights, filter, currentSession?.id]
@@ -335,20 +341,25 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   const measured = containerWidth > 0;
   const columnRoom = containerWidth + 1 >= canvasDimensions.width + 64 + COMMENT_COLUMN_WIDTH;
   const columnCapable = containerWidth >= COMMENT_COLUMN_MIN_CONTAINER && (zoomMode !== 'manual' || columnRoom);
-  const commentsWantColumn = commentsOpen && hasPageComments;
+  const commentsWantColumn = commentsOpen && hasPageComments && !commentsGiveWay;
   const wantsColumn = (commentsWantColumn || citedBeside !== null) && measured && columnCapable;
   // a fitted page is still shrinking to the column for a moment: nothing shows yet, rather than a dock that flashes
   const showColumn = wantsColumn && columnRoom;
   const isCentred = isPageCentred(containerWidth, canvasDimensions.width);
   const cardsWidth = columnWidth(containerWidth, canvasDimensions.width);
   // the dock stays on a page without comments too, at the same height, so turning the page does not move the PDF
-  const showDock = commentsOpen && measured && !columnCapable;
+  const showDock = commentsOpen && measured && !columnCapable && !commentsGiveWay;
 
   // Comments opened in the dock do not jump into the column when the pane or zoom gives it room: they close.
   // Ones that a zoom or a narrower pane took out of the column go back to it.
   const lastPlacementRef = useRef<{ at: 'column' | 'dock'; wasColumn: boolean } | null>(null);
   const placement = wantsColumn && commentsWantColumn ? 'column' : showDock ? 'dock' : null;
   useEffect(() => {
+    if (commentsGiveWay) {
+      // the panel took their room, so the column is theirs again when it closes
+      lastPlacementRef.current ??= { at: 'dock', wasColumn: true };
+      return;
+    }
     if (!placement) {
       lastPlacementRef.current = null;
       return;
@@ -356,7 +367,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     const last = lastPlacementRef.current;
     if (last?.at === 'dock' && placement === 'column' && !last.wasColumn) persistCommentsOpen(false, false);
     lastPlacementRef.current = { at: placement, wasColumn: placement === 'column' || (last?.wasColumn ?? false) };
-  }, [placement, persistCommentsOpen]);
+  }, [placement, commentsGiveWay, persistCommentsOpen]);
 
   // Figma-style: full height, the nav bar overlays. Reads the container as it is now.
   scaleForRef.current = (page) => {
@@ -590,10 +601,10 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     setLit({ id: cited.paper.id, place });
     void openLink({ dest: [page - 1, { name: 'XYZ' }, boxes[0][0], boxes[0][3]] });
   };
-  useEffect(() => setLit(null), [documentId, isBacklinksPanelOpen]);
+  useEffect(() => setLit(null), [documentId, isLinksTabOpen]);
   const isCitedBeside = citedBeside !== null;
   // a fitted page makes room for the column, and takes it back
-  useEffect(() => requestRender(), [isCitedBeside, requestRender]);
+  useEffect(() => requestRender(), [isCitedBeside, commentsGiveWay, requestRender]);
   useEffect(() => {
     const clear = (): void => setClickedCitation(null);
     clear();
@@ -614,9 +625,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   };
   const find = usePdfFind({ getPdf, currentPage, goToPage: (page, leaving) => (leaving ? jumpToPage(page) : goToPage(page)) });
 
-  // an open comment closes before the find bar, but only one that is on screen to be closed
-  const commentTakesEsc =
-    !editingId && shown.some((h) => h.id === activeId) && (showColumn || showDock || !isLinksOver);
+  // an open comment closes before the find bar
+  const commentTakesEsc = !editingId && shown.some((h) => h.id === activeId);
 
   usePdfKeyboardShortcuts({
     isFocused,
@@ -720,13 +730,51 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   const toggleComments = () => {
     if (editingId) return;
     if (commentsVisible) {
-      persistCommentsOpen(false);
+      // with the list open only the card of one comment shows, and closing it is not turning comments off
+      if (!commentsGiveWay) persistCommentsOpen(false);
       activateFromCard(null);
     } else {
       if (showCitedDock) setClickedCitation(null);
+      if (commentsGiveWay) panel.update({ isOpen: false });
       persistCommentsOpen(true);
     }
   };
+
+  // the cited paper takes the dock from the panel, as it does from the comments
+  const isPanelShown = panel.isOpen && !(place === 'dock' && showCitedDock);
+  const togglePanel = () => {
+    if (panel.isOpen && !isPanelShown) setClickedCitation(null);
+    else panel.update({ isOpen: !panel.isOpen });
+  };
+  const sidePanel = place && (
+    <PdfSidePanel
+      documentId={documentId}
+      panel={panel}
+      isOpen={isPanelShown}
+      place={place}
+      counts={{ highlights: inDocument.shown.length, links: linkCount + citedPapers.length }}
+      highlightList={
+        <HighlightList
+          key={documentId}
+          highlights={inDocument.shown}
+          fadedIds={inDocument.fadedIds}
+          currentPage={currentPage}
+          selectedId={shown.find((h) => h.id === (activeId ?? anchorPulse.id))?.id}
+          isLoaded={isListLoaded}
+          hasFailed={hasListFailed}
+          onRetry={reloadList}
+          notice={listNotice(allHighlights, filter, currentSession?.id)}
+          onNotice={(action) => (action === 'show' ? highlightFilter.showAll() : highlightFilter.setOthers('hide'))}
+          sourceOf={sourceOf}
+          onPick={(h) => {
+            activateFromCard(null);
+            openHighlight(h);
+          }}
+        />
+      }
+      citedHere={<CitedHere papers={citedPapers} lit={lit} onPick={showCitedPlace} />}
+    />
+  );
 
   const citedCard = citedBeside && {
     cited: citedBeside.cited,
@@ -887,8 +935,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
                     onClose={() => setPickedArea(null)}
                   />
                 )}
-                {/* A floating Links panel sits under the cards (z 1000), so they step aside while it is open */}
-                {!showColumn && !showDock && !isLinksOver && (
+                {!showColumn && !showDock && (
                   <div
                     ref={overlayExitRef}
                     style={{
@@ -938,7 +985,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
             onQuery={find.setQuery}
             onStep={find.step}
             onClose={find.close}
-            side={isLinksOver ? 'left' : 'right'}
+            side="right"
           />
         )}
 
@@ -977,6 +1024,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
           />
         )}
 
+        {place === 'dock' && sidePanel}
+
         {showRuler && (
           <HighlightRuler
             highlights={inDocument.shown}
@@ -985,7 +1034,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
             currentPage={currentPage}
             pageHeight={canvasDimensions.height / currentScale}
             viewerWidth={containerWidth}
-            isOverlay={zoomMode === 'fit-page' && !showDock && !showCitedDock}
+            isOverlay={zoomMode === 'fit-page' && !showDock && !showCitedDock && !(place === 'dock' && isPanelShown)}
             onPick={openHighlight}
             hits={find.perPage}
             onPickHit={find.goTo}
@@ -1016,9 +1065,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
             setPickedArea(null);
             setIsPickingArea(!isPickingArea);
           }}
-          isBacklinksOpen={isBacklinksPanelOpen}
-          linkCount={linkCount + citedPapers.length}
-          onToggleBacklinks={() => setIsBacklinksPanelOpen(!isBacklinksPanelOpen)}
+          isPanelOpen={isPanelShown}
+          onTogglePanel={togglePanel}
           highlightFilter={<HighlightFilterMenu controls={highlightFilter} sessionName={sessionName} />}
           commentsOpen={commentsVisible}
           commentCount={countComments(shown)}
@@ -1031,28 +1079,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
         />
       </div>
 
-      {/* Backlinks Slide Panel */}
-      <BacklinksSlidePanel
-        isOpen={isBacklinksPanelOpen}
-        docked={isLinksDocked}
-        defaultWidth={COMMENT_COLUMN_WIDTH}
-        maxWidth={LINKS_PANEL_MAX_WIDTH}
-        bottomInset={PDF_TOOLBAR_HEIGHT + (showRuler ? RULER_HEIGHT : 0)}
-        onClose={() => setIsBacklinksPanelOpen(false)}
-        documentId={documentId}
-        onNoteSelect={(noteId, title) => {
-          window.dispatchEvent(new CustomEvent('open-note-split-view', {
-            detail: { noteId, title }
-          }));
-        }}
-        onDocumentSelect={(docId, title) => {
-          window.dispatchEvent(new CustomEvent('open-document-split-view', {
-            detail: { documentId: docId, title }
-          }));
-        }}
-      >
-        <CitedHere papers={citedPapers} lit={lit} onPick={showCitedPlace} />
-      </BacklinksSlidePanel>
+      {place === 'side' && sidePanel}
       {pendingQuote && (
         <QuoteTargetDialog
           anchor={pendingQuote.anchor}

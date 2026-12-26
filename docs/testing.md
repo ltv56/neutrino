@@ -135,6 +135,14 @@ cd src-tauri && cargo test selection -- --ignored --test-threads=1   # clipboard
 - A PDF with an outline shows `Contents` at the left end of the bar under the page (an icon in a narrow pane); one without an outline shows nothing.
 - The list opens on the section being read. Arrow keys, `Home` and `End` move, `Enter` or a click goes there and closes it, `Esc` or a click elsewhere closes it. `Alt+Left` returns.
 
+## Highlights of a paper (by hand)
+
+- The panel button at the right end of the bar under the page opens `Highlights` and `Links`. It stands beside the page, or under it in a narrow pane, and the next PDF opens with it as it was left. Its left edge can be dragged.
+- `Highlights` lists every highlight and comment by page, in reading order; figures come last on their page. A click goes to the passage, which flashes, and `Alt+Left` returns. `Tab` into the list, then the arrow keys, `Home`, `End` and `Enter`.
+- Turning the page moves the list along, unless the pointer is over it. Adding, recoloring, deleting and `Undo` show at once, in both panes of a split.
+- The list follows the highlight filter: a line at the top says how many are hidden and why, with `Show`.
+- While the list is open the comments beside the page step aside; the margin markers still open a card. The comments button closes the list and brings them back.
+
 ## Find and replace in a note (by hand)
 
 - `Ctrl+F` in a note opens the same bar as in a PDF; selected text becomes the search. Case and accents are ignored. A match inside a quote outlines its card. `Esc` closes and returns to the text.
