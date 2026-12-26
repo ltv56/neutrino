@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { EditorState } from '@codemirror/state';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { CompletionContext } from '@codemirror/autocomplete';
+import type { EditorView } from '@codemirror/view';
 import { findMath } from '@/lib/markdownMath';
+import { findDiagrams } from '@/lib/markdownDiagram';
 import { findTables } from '@/lib/markdownTable';
-import { SLASH_COMMANDS, slashChange, slashCompletions } from './slashCommands';
+import mermaid from 'mermaid';
+import { DIAGRAM_COMMANDS, SLASH_COMMANDS, slashChange, slashCompletions } from './slashCommands';
 
 const ctx = (doc: string, pos = doc.length): CompletionContext =>
   new CompletionContext(
@@ -47,6 +50,42 @@ describe('slashCompletions', () => {
   it('filters by what follows the slash, ignoring case', () => {
     expect(slashCompletions(ctx('/QUO'))?.options.map((o) => o.label)).toEqual(['Quote']);
     expect(slashCompletions(ctx('/zzz'))).toBeNull();
+  });
+});
+
+describe('diagram commands', () => {
+  const labels = (doc: string): string[] | undefined => slashCompletions(ctx(doc))?.options.map((o) => o.label);
+  const all = DIAGRAM_COMMANDS.map((c) => c.label);
+
+  it('shows the kinds once something is typed, by either name', () => {
+    expect(labels('/')).toContain('Diagram');
+    expect(labels('/dia')).toEqual(all);
+    expect(labels('/seq')).toEqual(['Diagram: Sequence']);
+  });
+
+  it('inserts an example that can be drawn, with the cursor in it', async () => {
+    for (const command of DIAGRAM_COMMANDS) {
+      const { changes, selection } = slashChange(command, 0, 1);
+      const [one, ...rest] = findDiagrams(changes.insert);
+      expect(rest).toEqual([]);
+      expect(selection.anchor).toBeGreaterThan(changes.insert.indexOf('\n'));
+      expect(selection.anchor).toBeLessThan(one.to - 3);
+      await expect(mermaid.render('test', one.source)).resolves.toMatchObject({ warnings: [] });
+    }
+  });
+
+  it('starts at the beginning of the line, where a block can be drawn', () => {
+    const doc = 'Text\n  /dia';
+    let changed = '';
+    const option = slashCompletions(ctx(doc))?.options[0];
+    const view = {
+      state: EditorState.create({ doc }),
+      dispatch: (spec: Parameters<EditorState['update']>[0]) => {
+        changed = view.state.update(spec).state.doc.toString();
+      },
+    };
+    if (typeof option?.apply === 'function') option.apply(view as unknown as EditorView, option, 7, doc.length);
+    expect(changed).toMatch(/^Text\n```mermaid\n/);
   });
 });
 
