@@ -39,6 +39,26 @@ export function splitAlias(inner: string): { target: string; alias: string | nul
   return { target: inner.slice(0, inner[pipe - 1] === '\\' ? pipe - 1 : pipe), alias: inner.slice(pipe + 1) };
 }
 
+export interface WikiLink extends PageSplit {
+  /** Named as a document; any other name may be a note or a document. */
+  isDocument: boolean;
+}
+
+export function readWikiLink(inner: string): WikiLink {
+  const { target } = splitAlias(inner);
+  const split = splitPageSuffix(target.replace(/^(?:doc|note):/, ''));
+  const isDocument = target.startsWith('doc:') || /\.(?:pdf|docx|txt)$/.test(split.title);
+  return { ...split, title: isDocument ? split.title : split.title.replace(/\.md$/, ''), isDocument };
+}
+
+/** The inside of the [[link]] at a place in a line. */
+export function wikiLinkAt(line: string, offset: number): string | null {
+  for (const match of line.matchAll(/\[\[([^\]]+)\]\]/g)) {
+    if (offset >= match.index && offset < match.index + match[0].length) return match[1];
+  }
+  return null;
+}
+
 /** How a note shows [[...]] when it is not being edited. */
 export function wikiLinkLabel(rawInner: string): string {
   const { alias } = splitAlias(rawInner);
