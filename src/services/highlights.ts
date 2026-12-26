@@ -30,6 +30,15 @@ export interface HighlightAnchorResolution {
 /** 'trashed' only for a highlight with a comment or a note link. */
 export type Removal = 'trashed' | 'deleted' | 'missing';
 
+/** A highlight was made, changed or deleted, in whichever pane. */
+export const HIGHLIGHTS_SAVED = 'highlights-saved';
+
+async function announce<T>(write: Promise<T>): Promise<T> {
+  const result = await write;
+  window.dispatchEvent(new Event(HIGHLIGHTS_SAVED));
+  return result;
+}
+
 export const highlightService = {
   /**
    * Create a new highlight
@@ -45,15 +54,17 @@ export const highlightService = {
   ): Promise<Highlight> {
     const positionJson = JSON.stringify(position);
 
-    const result = await invoke<Highlight>('create_highlight', {
-      documentId,
-      pageNumber,
-      positionData: positionJson,
-      content,
-      color,
-      kind,
-      sessionId: sessionId ?? null,
-    });
+    const result = await announce(
+      invoke<Highlight>('create_highlight', {
+        documentId,
+        pageNumber,
+        positionData: positionJson,
+        content,
+        color,
+        kind,
+        sessionId: sessionId ?? null,
+      })
+    );
 
     // Parse JSON fields
     if (result.position_data) {
@@ -103,18 +114,18 @@ export const highlightService = {
    * Update the note on a highlight
    */
   async updateNote(id: string, note: string): Promise<void> {
-    await invoke('update_highlight_note', { id, note });
+    await announce(invoke('update_highlight_note', { id, note }));
   },
 
   async updateColor(id: string, color: string): Promise<void> {
-    await invoke('update_highlight_color', { id, color });
+    await announce(invoke('update_highlight_color', { id, color }));
   },
 
   /**
    * Delete a highlight
    */
   async delete(id: string, keepInTrash = false): Promise<Removal> {
-    return await invoke<Removal>('delete_highlight', { id, keepInTrash });
+    return await announce(invoke<Removal>('delete_highlight', { id, keepInTrash }));
   },
 
   /**
@@ -138,14 +149,14 @@ export const highlightService = {
    * Link a highlight to a note
    */
   async linkToNote(highlightId: string, noteId: string): Promise<void> {
-    await invoke('link_highlight_to_note', { highlightId, noteId });
+    await announce(invoke('link_highlight_to_note', { highlightId, noteId }));
   },
 
   /**
    * Unlink a highlight from a note
    */
   async unlinkFromNote(highlightId: string): Promise<void> {
-    await invoke('unlink_highlight_from_note', { highlightId });
+    await announce(invoke('unlink_highlight_from_note', { highlightId }));
   },
 
   /**

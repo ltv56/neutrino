@@ -1,11 +1,13 @@
-import React, { useContext, useId, useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
+import React, { useContext, useId, useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { flushSync } from 'react-dom';
 import type * as pdfjsLib from 'pdfjs-dist';
 import { documentPositionTracker } from '@/services';
 import { tabPositionTracker } from '@/services/tabPositionTracker';
 import type { Document, Highlight } from '@/types';
 import HighlightOverlay from './HighlightOverlay';
+import HighlightRuler, { RULER_HEIGHT } from './HighlightRuler';
 import PDFToolbar from './PDFToolbar';
+import { useDocumentHighlights } from '@/hooks/useDocumentHighlights';
 import { useHighlights } from '@/hooks/useHighlights';
 import { useLinkCount } from '@/hooks/useLinkCount';
 import { useTextSelection } from '@/hooks/useTextSelection';
@@ -18,7 +20,7 @@ import { CitedPaperDock } from './CitedPaper';
 import CommentColumn from './CommentColumn';
 import CommentDock from './CommentDock';
 import { countComments, hasComment } from '@/lib/comments';
-import { otherSessionOf } from '@/lib/highlightFilter';
+import { filterHighlights, otherSessionOf } from '@/lib/highlightFilter';
 import { figuresGoToNote } from '@/lib/figureCapture';
 import { anchorRects, scaleRects, type Rect } from '@/lib/highlightGeometry';
 import BacklinksSlidePanel from '@/components/links/BacklinksSlidePanel';
@@ -272,7 +274,12 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
 
   const { sessions, currentSession } = useSessionsContext();
   const highlightFilter = useHighlightFilter(highlights, documentId, editingId);
-  const { shown, fadedIds, reveal } = highlightFilter;
+  const { shown, fadedIds, reveal, filter } = highlightFilter;
+  const allHighlights = useDocumentHighlights(documentId);
+  const inDocument = useMemo(
+    () => filterHighlights(allHighlights, filter, currentSession?.id),
+    [allHighlights, filter, currentSession?.id]
+  );
   const sessionName = (id: string): string => sessions.find((s) => s.id === id)?.title ?? 'Another session';
   const sourceOf = (h: Highlight): string | undefined => {
     const from = otherSessionOf(h, currentSession?.id);
@@ -438,6 +445,16 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     restoringRef.current = placeOnPage(page.getViewport({ scale: 1 }), spot);
     goToPage(spot.page);
   }, [goToPage, pane, getPdf, getLoad, forgetSpot]);
+
+  const openHighlight = (highlight: Highlight): void => {
+    const { id, page_number: page, position_data: position } = highlight;
+    const spot = anchorRects(position)[0];
+    navHistory.jump(pane);
+    forgetSpot();
+    restoringRef.current = spot ? { page, x: spot.x, y: spot.y, mark: null } : null;
+    goToPage(page);
+    pulseHighlight(id);
+  };
 
   const captureView = (): PdfView | undefined => {
     const canvas = canvasRef.current;
@@ -682,6 +699,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   // the comment being read or written comes first, then the cited paper
   const showCitedDock = citedBeside !== null && measured && !columnCapable && !activeCardVisible;
   const commentsVisible = (showColumn && commentsWantColumn) || (showDock && !showCitedDock) || activeCardVisible;
+  const showRuler = inDocument.shown.length > 0 && canvasDimensions.width > 0;
 
   // A row of the dock was picked. The page zooms to the highlight, and the same comment picked again lets it go.
   const focusHighlight = (id: string) => {
@@ -956,6 +974,19 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
           />
         )}
 
+        {showRuler && (
+          <HighlightRuler
+            highlights={inDocument.shown}
+            fadedIds={inDocument.fadedIds}
+            pages={totalPages}
+            currentPage={currentPage}
+            pageHeight={canvasDimensions.height / currentScale}
+            viewerWidth={containerWidth}
+            isOverlay={zoomMode === 'fit-page' && !showDock && !showCitedDock}
+            onPick={openHighlight}
+          />
+        )}
+
         <PDFToolbar
           start={
             outline.entries.length > 0 && (
@@ -1001,7 +1032,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
         docked={isLinksDocked}
         defaultWidth={COMMENT_COLUMN_WIDTH}
         maxWidth={LINKS_PANEL_MAX_WIDTH}
-        bottomInset={PDF_TOOLBAR_HEIGHT}
+        bottomInset={PDF_TOOLBAR_HEIGHT + (showRuler ? RULER_HEIGHT : 0)}
         onClose={() => setIsBacklinksPanelOpen(false)}
         documentId={documentId}
         onNoteSelect={(noteId, title) => {
