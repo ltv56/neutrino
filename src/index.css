@@ -1030,6 +1030,30 @@
   position: relative;
 }
 
+:root[data-diagram-editing="beside"] .cm-scroller.is-wide .cm-diagram-line {
+  box-sizing: border-box;
+  width: calc(50% - 4px);
+}
+
+:root[data-diagram-editing="beside"] .cm-scroller.is-wide .cm-diagram-panel {
+  position: absolute;
+  right: 0;
+  width: calc(50% - 4px);
+}
+
+/* Boxes only: lines stay grey, and the parts that need several colours keep them */
+:root[data-diagram-colour="green"] {
+  --diagram-fill: #29302b;
+  --diagram-fill-alt: #313a34;
+  --diagram-border: #4a7a58;
+}
+
+:root[data-theme="light"][data-diagram-colour="green"] {
+  --diagram-fill: #eff5f0;
+  --diagram-fill-alt: #e4eee6;
+  --diagram-border: #83ad8d;
+}
+
 /* Padding, not margin: the editor measures the box */
 .cm-table {
   /* Or a wide table would widen the whole note */
