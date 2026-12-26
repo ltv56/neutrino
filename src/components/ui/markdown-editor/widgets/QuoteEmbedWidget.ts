@@ -1,4 +1,5 @@
 import { WidgetType, type EditorView } from '@codemirror/view';
+import { warmDocument } from '@/components/pdf/pagePreview';
 import { highlightService } from '@/services';
 import { isPageVisible, subscribePage } from '@/lib/visiblePages';
 import { anchorRects, type Rect } from '@/lib/highlightGeometry';
@@ -6,7 +7,7 @@ import type { Highlight } from '@/types';
 import type { QuoteEmbed } from '../../../../lib/wikilink';
 import { openDocumentByTitle } from '../openDocumentByTitle';
 import { figureImage } from './figureImage';
-import { hidePreview, renderPreview, showPreview, warmDocument, whenSeen } from './quotePreview';
+import { hidePreview, renderPreview, showPreview, whenSeen } from './quotePreview';
 
 const HOVER_DELAY_MS = 400;
 // Stored positions carry no page size; A4/Letter height is close enough for a 24px map

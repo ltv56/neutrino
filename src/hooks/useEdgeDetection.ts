@@ -34,10 +34,10 @@ export const isSidebarInputFocused = (): boolean => {
   );
 };
 
-// The user is typing in the sidebar, has one of its menus open, or a dialog is up.
+// The user is typing in the sidebar, has one of its menus or previews open, or a dialog is up.
 const isSidebarBusy = (): boolean =>
   isSidebarInputFocused() ||
-  document.querySelector('[data-sidebar-menu], [aria-modal="true"]') !== null;
+  document.querySelector('[data-sidebar-menu], [data-sidebar] [data-peeking], [aria-modal="true"]') !== null;
 
 // Floating sidebar sits 6px from the edge; a small margin past its right edge keeps it open.
 const SIDEBAR_KEEP_OPEN_RIGHT = 6 + LAYOUT.SIDEBAR_WIDTH + 24;

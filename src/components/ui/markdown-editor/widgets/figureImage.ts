@@ -1,5 +1,5 @@
+import { loadDocument } from '@/components/pdf/pagePreview';
 import type { Rect } from '@/lib/highlightGeometry';
-import { loadDocument } from './quotePreview';
 
 export interface FigureTarget {
   highlightId: string;

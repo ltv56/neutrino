@@ -1,0 +1,184 @@
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { LAYOUT } from '@/constants/layout';
+import { peekKey, peekSize, placePeek } from '@/lib/peek';
+import { isEditableEventTarget, OVERLAYS } from '@/lib/pdfShortcuts';
+import { useExitFade } from '@/lib/useExitFade';
+import PeekDocument from './PeekDocument';
+
+// A row opts in with data-peek="document:<id>"; clicking it must open that document.
+const ROW = '[data-peek]';
+const MESSAGE_HEIGHT = 130;
+const MODIFIERS = new Set(['Control', 'Shift', 'Alt', 'Meta', 'AltGraph']);
+
+const rowOf = (target: EventTarget | null): HTMLElement | null =>
+  target instanceof Element ? target.closest<HTMLElement>(ROW) : null;
+
+/** The one quick preview of the app. It belongs to a row, and the focus stays there. */
+const PeekHost: React.FC = () => {
+  const [row, setRow] = useState<HTMLElement | null>(null);
+  const [isMessage, setIsMessage] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const exitFadeRef = useExitFade(boxRef);
+  const rowRef = useRef<HTMLElement | null>(null);
+  // Stays on while the arrows pass a row with nothing to preview, such as a folder
+  const isOnRef = useRef(false);
+  const returnToRef = useRef<HTMLElement | null>(null);
+
+  const show = useCallback((next: HTMLElement | null): void => {
+    rowRef.current = next;
+    setRow(next);
+  }, []);
+
+  const close = useCallback(
+    (returnFocus: boolean): void => {
+      isOnRef.current = false;
+      show(null);
+      if (returnFocus && returnToRef.current?.isConnected) returnToRef.current.focus({ preventScroll: true });
+      returnToRef.current = null;
+    },
+    [show]
+  );
+
+  const open = useCallback(
+    (next: HTMLElement): void => {
+      const before = document.activeElement;
+      next.focus({ preventScroll: true });
+      returnToRef.current = before instanceof HTMLElement && before !== next && before !== document.body ? before : null;
+      isOnRef.current = true;
+      setIsMessage(false);
+      show(next);
+    },
+    [show]
+  );
+
+  useEffect(() => {
+    // Whichever moved last, the pointer or the keyboard, says which row is meant
+    let isPointerLast = false;
+    let pointer = { x: -1, y: -1 };
+    const onPointerMove = (e: PointerEvent): void => {
+      // a list scrolling under a still pointer also sends moves
+      if (e.clientX === pointer.x && e.clientY === pointer.y) return;
+      pointer = { x: e.clientX, y: e.clientY };
+      isPointerLast = true;
+    };
+    const onWheel = (): void => {
+      isPointerLast = true;
+    };
+
+    const rowMeant = (target: EventTarget | null): HTMLElement | null => {
+      if (isEditableEventTarget(target as HTMLElement | null) || document.querySelector(OVERLAYS)) return null;
+      const hovered = isPointerLast ? document.querySelector<HTMLElement>(`${ROW}:hover`) : null;
+      if (hovered) return hovered;
+      // not a button inside the row: Space presses that
+      return target instanceof HTMLElement && target.matches(ROW) ? target : null;
+    };
+
+    const onKeyDown = (e: KeyboardEvent): void => {
+      const current = rowRef.current;
+      const action = peekKey(e, current !== null);
+      if (e.key !== ' ' && !MODIFIERS.has(e.key)) isPointerLast = false;
+      if (e.key === 'Escape' && !current) isOnRef.current = false;
+      if (action === null) {
+        if (!isOnRef.current || MODIFIERS.has(e.key)) return;
+        // Enter opens the row by itself; a shortcut may change what is under the preview
+        if ((e.key === 'Enter' && current) || e.ctrlKey || e.metaKey) close(false);
+        return;
+      }
+      if (current) {
+        if (e.key === ' ' && boxRef.current?.contains(e.target as Node)) return;
+        if (action === 'close') close(true);
+      } else {
+        const next = rowMeant(e.target);
+        if (!next) return;
+        if (action === 'open') open(next);
+      }
+      // captured, so a floating sidebar or the row does not take the key as well
+      e.preventDefault();
+      e.stopPropagation();
+    };
+
+    const onFocusIn = (e: FocusEvent): void => {
+      if (!isOnRef.current || boxRef.current?.contains(e.target as Node)) return;
+      const next = rowOf(e.target);
+      if (!next && !(e.target as Element).closest('[data-sidebar-row]')) return close(false);
+      if (next !== rowRef.current) returnToRef.current = null;
+      show(next);
+    };
+    const onPointerDown = (e: PointerEvent): void => {
+      if (isOnRef.current && !boxRef.current?.contains(e.target as Node)) close(false);
+    };
+    const onResize = (): void => close(false);
+    const onOpenRequest = (e: Event): void => {
+      const next = rowOf((e as CustomEvent<{ from: Element }>).detail.from);
+      if (next) open(next);
+    };
+
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('wheel', onWheel, { passive: true });
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('focusin', onFocusIn);
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('resize', onResize);
+    window.addEventListener('peek:open', onOpenRequest);
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('focusin', onFocusIn);
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('peek:open', onOpenRequest);
+    };
+  }, [open, close, show]);
+
+  useLayoutEffect(() => {
+    if (!row) return;
+    row.dataset.peeking = 'true';
+    const place = (): void => {
+      const box = boxRef.current;
+      if (!box) return;
+      const size = peekSize('medium', window.innerHeight);
+      const { left, top, width, height } = placePeek(
+        row.getBoundingClientRect(),
+        { width: size.width, height: isMessage ? MESSAGE_HEIGHT : size.height },
+        { width: window.innerWidth, height: window.innerHeight, top: LAYOUT.TITLEBAR_HEIGHT }
+      );
+      Object.assign(box.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
+    };
+    place();
+    const onScroll = (e: Event): void => {
+      if ((e.target as Node).contains(row)) place();
+    };
+    window.addEventListener('scroll', onScroll, true);
+    return () => {
+      delete row.dataset.peeking;
+      window.removeEventListener('scroll', onScroll, true);
+    };
+  }, [row, isMessage]);
+
+  const documentId = row?.dataset.peek?.replace(/^document:/, '');
+  if (!row || !documentId) return null;
+  return createPortal(
+    <div
+      ref={exitFadeRef}
+      role="region"
+      aria-label="Quick preview"
+      className="quote-peek peek motion-popover"
+      // a click in the preview must not take the focus off the row
+      onMouseDown={(e) => e.preventDefault()}
+    >
+      <PeekDocument
+        documentId={documentId}
+        onOpen={() => {
+          close(false);
+          row.click();
+        }}
+        onSettled={setIsMessage}
+      />
+    </div>,
+    document.body
+  );
+};
+
+export default PeekHost;

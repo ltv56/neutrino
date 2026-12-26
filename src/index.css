@@ -1360,6 +1360,55 @@
   }
 }
 
+/* the quick preview of a row: the look of the quote popup, with a height of its own */
+.peek {
+  display: flex;
+  flex-direction: column;
+  /* above comment cards and hover toolbars, below toasts */
+  z-index: 1100;
+}
+
+.peek-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.peek-frame,
+.peek-page {
+  height: 100%;
+}
+
+.peek-page {
+  margin-top: 0;
+  /* room for the bar is kept, so the text is fitted to what is left */
+  overflow-y: scroll;
+}
+
+/* the text fits the width; only the empty page margins are out of sight */
+.peek-page::-webkit-scrollbar:horizontal {
+  height: 0;
+}
+
+/* the last page stays, faded, until the next one is drawn */
+.peek-frame {
+  transition: opacity 120ms ease-out;
+}
+
+.peek-body[data-stale] .peek-frame {
+  opacity: 0.35;
+  transition-delay: 100ms;
+}
+
+.peek-message {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  text-align: center;
+}
+
 .pdf-page-shown {
   animation: fadeIn 180ms ease-out both;
 }

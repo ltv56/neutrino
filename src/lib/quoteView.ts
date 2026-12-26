@@ -4,6 +4,7 @@ const CONTEXT = 42; // rows next to the quote that tell which column it is in
 const BLIND_WIDTH = 300; // no text to measure, so a short highlight still gets surroundings
 const MIN_WIDTH = 200; // narrower than a paper column, so the next column stays out
 const PAD = 12;
+const MIN_CONTENT = 0.6; // of the page width, so a title page is not blown up
 const LEAD = 24; // space kept above a quote that is taller than the popup
 const MIN_ZOOM = 0.8;
 const MAX_ZOOM = 2.2;
@@ -33,6 +34,17 @@ export function quoteFocus(rects: Rect[], textRects: Rect[], page: { width: numb
   const width = Math.min(page.width, Math.max(lines.length ? MIN_WIDTH : BLIND_WIDTH, shown.width + 2 * PAD));
   const x = clamp(shown.x + shown.width / 2 - width / 2, 0, page.width - width);
   return { x, y: quote.y, width, height: quote.height };
+}
+
+// The text of the page without its margins, in PDF units at scale 1
+export function contentFocus(textRects: Rect[], page: { width: number; height: number }): Rect {
+  if (!textRects.length) return { x: 0, y: 0, ...page };
+
+  const text = bounds(textRects);
+  const width = Math.min(page.width, Math.max(MIN_CONTENT * page.width, text.width + 2 * PAD));
+  const x = clamp(text.x + text.width / 2 - width / 2, 0, page.width - width);
+  const y = Math.max(0, text.y - PAD);
+  return { x, y, width, height: Math.min(page.height, text.y + text.height + PAD) - y };
 }
 
 export interface PopupSize {

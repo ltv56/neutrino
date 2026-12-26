@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import { peekKey, peekPage, peekSize, placePeek } from './peek';
+
+const key = (k: string, more = {}) => ({
+  key: k,
+  repeat: false,
+  ctrlKey: false,
+  altKey: false,
+  shiftKey: false,
+  metaKey: false,
+  ...more,
+});
+
+describe('peekKey', () => {
+  it('opens and closes with Space', () => {
+    expect(peekKey(key(' '), false)).toBe('open');
+    expect(peekKey(key(' '), true)).toBe('close');
+  });
+
+  it('does not flicker while Space is held', () => {
+    expect(peekKey(key(' ', { repeat: true }), false)).toBe('ignore');
+    expect(peekKey(key(' ', { repeat: true }), true)).toBe('ignore');
+  });
+
+  it('closes with Esc only when open', () => {
+    expect(peekKey(key('Escape'), true)).toBe('close');
+    expect(peekKey(key('Escape'), false)).toBeNull();
+  });
+
+  it('leaves Space with a modifier and other keys alone', () => {
+    expect(peekKey(key(' ', { ctrlKey: true }), false)).toBeNull();
+    expect(peekKey(key(' ', { shiftKey: true }), true)).toBeNull();
+    expect(peekKey(key('ArrowDown'), true)).toBeNull();
+    expect(peekKey(key('a'), false)).toBeNull();
+  });
+});
+
+describe('peekPage', () => {
+  it('shows the page being read, or the first one', () => {
+    expect(peekPage(12, 30)).toBe(12);
+    expect(peekPage(0, 30)).toBe(1);
+  });
+
+  it('falls back to the first page when the file has fewer pages now', () => {
+    expect(peekPage(31, 30)).toBe(1);
+    expect(peekPage(-2, 30)).toBe(1);
+    expect(peekPage(Number.NaN, 30)).toBe(1);
+  });
+});
+
+describe('peekSize', () => {
+  it('uses the chosen size in a normal window', () => {
+    expect(peekSize('medium', 720)).toEqual({ width: 430, height: 430 });
+    expect(peekSize('small', 1000)).toEqual({ width: 340, height: 280 });
+    expect(peekSize('large', 1000)).toEqual({ width: 540, height: 560 });
+  });
+
+  it('is smaller in a small window', () => {
+    expect(peekSize('medium', 600)).toEqual({ width: 353, height: 318 });
+    expect(peekSize('medium', 400)).toEqual({ width: 353, height: 318 });
+  });
+});
+
+describe('placePeek', () => {
+  const view = { width: 1180, height: 720, top: 36 };
+  const row = { left: 14, top: 200, right: 280, bottom: 228 };
+  const size = { width: 430, height: 430 };
+
+  it('sits beside the row, its header level with it', () => {
+    expect(placePeek(row, size, view)).toEqual({ left: 290, top: 194, width: 430, height: 430 });
+  });
+
+  it('stays inside the window for the last and the first rows', () => {
+    expect(placePeek({ ...row, top: 680, bottom: 708 }, size, view).top).toBe(720 - 430 - 8);
+    expect(placePeek({ ...row, top: 20, bottom: 48 }, size, view).top).toBe(44);
+  });
+
+  it('gets narrower rather than cover the row', () => {
+    expect(placePeek(row, size, { ...view, width: 640 })).toMatchObject({ left: 290, width: 342 });
+  });
+
+  it('is never too narrow to read, even if it covers the row then', () => {
+    expect(placePeek(row, size, { ...view, width: 480 })).toMatchObject({ left: 212, width: 260 });
+  });
+
+  it('is never taller than the window', () => {
+    expect(placePeek(row, size, { ...view, height: 300 })).toMatchObject({ top: 44, height: 248 });
+  });
+});

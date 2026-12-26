@@ -26,6 +26,7 @@ function hide(): void {
 function show(target: HTMLElement, instant: boolean): void {
   const text = target.dataset.tooltip;
   if (!text || !target.isConnected) return;
+  if (target.closest('[data-peeking]')) return; // the preview is already there, with the title
   if ('tooltipTruncated' in target.dataset && target.scrollWidth <= target.clientWidth) return;
 
   const tip = document.createElement('div');
@@ -83,7 +84,7 @@ export function installTooltips(): void {
   });
   // pressing or scrolling closes it until the pointer reaches another element
   document.addEventListener('pointerdown', hide, true);
-  document.addEventListener('keydown', (e) => e.key === 'Escape' && hide(), true);
+  document.addEventListener('keydown', (e) => (e.key === 'Escape' || e.key === ' ') && hide(), true);
   // only a scroll that moves the tooltip; a pending one is placed when it shows
   document.addEventListener('scroll', (e) => {
     if (shown && (e.target as Node).contains(anchor)) hide();
