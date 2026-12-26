@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Highlight, HighlightPosition } from '@/types';
-import { nextInTick, rulerTicks, tickLabel } from './highlightRuler';
+import { hitLabel, hitTicks, nextHitPage, nextInTick, rulerTicks, tickLabel } from './highlightRuler';
 
 const at = (y: number): HighlightPosition => ({ rects: [{ x: 50, y, width: 100, height: 0 }] });
 const make = (id: string, page: number, position: HighlightPosition, over: Partial<Highlight> = {}): Highlight =>
@@ -98,5 +98,40 @@ describe('nextInTick', () => {
     expect(nextInTick(tick, 'a').id).toBe('b');
     expect(nextInTick(tick, 'b').id).toBe('a');
     expect(nextInTick(tick, 'elsewhere').id).toBe('a');
+  });
+});
+
+describe('hitTicks', () => {
+  const size = { pages: 10, length: 1000 };
+
+  it('puts one tick in the middle of every page with matches', () => {
+    expect(hitTicks([0, 3, 0, 1], size)).toEqual([
+      { at: 0.15, pages: [2], count: 3 },
+      { at: 0.35, pages: [4], count: 1 },
+    ]);
+  });
+
+  it('joins pages that are too close, and adds up their matches', () => {
+    expect(hitTicks([2, 1, 0, 4], { pages: 100, length: 200 })).toEqual([{ at: 0.005, pages: [1, 2, 4], count: 7 }]);
+    expect(hitTicks(Array(500).fill(1), { pages: 500, length: 1000 }).length).toBeLessThanOrEqual(100);
+  });
+
+  it('is empty without matches or room', () => {
+    expect(hitTicks([], size)).toEqual([]);
+    expect(hitTicks([0, 0], size)).toEqual([]);
+    expect(hitTicks([1], { pages: 0, length: 1000 })).toEqual([]);
+    expect(hitTicks([1], { pages: 1, length: -4 })).toEqual([]);
+  });
+
+  it('says where and how many', () => {
+    expect(hitLabel({ at: 0, pages: [2], count: 1 })).toBe('p. 2 · 1 match');
+    expect(hitLabel({ at: 0, pages: [2, 3, 5], count: 7 })).toBe('p. 2–5 · 7 matches');
+  });
+
+  it('goes to the first page, then on through the ones it joins', () => {
+    const tick = { at: 0, pages: [2, 3, 5], count: 7 };
+    expect(nextHitPage(tick, 9)).toBe(2);
+    expect(nextHitPage(tick, 2)).toBe(3);
+    expect(nextHitPage(tick, 5)).toBe(2);
   });
 });

@@ -699,7 +699,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   // the comment being read or written comes first, then the cited paper
   const showCitedDock = citedBeside !== null && measured && !columnCapable && !activeCardVisible;
   const commentsVisible = (showColumn && commentsWantColumn) || (showDock && !showCitedDock) || activeCardVisible;
-  const showRuler = inDocument.shown.length > 0 && canvasDimensions.width > 0;
+  const showRuler = (inDocument.shown.length > 0 || find.total > 0) && canvasDimensions.width > 0;
 
   // A row of the dock was picked. The page zooms to the highlight, and the same comment picked again lets it go.
   const focusHighlight = (id: string) => {
@@ -984,6 +984,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
             viewerWidth={containerWidth}
             isOverlay={zoomMode === 'fit-page' && !showDock && !showCitedDock}
             onPick={openHighlight}
+            hits={find.perPage}
+            onPickHit={find.goTo}
           />
         )}
 

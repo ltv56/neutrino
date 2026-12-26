@@ -51,6 +51,35 @@ export function tickLabel({ highlights }: RulerTick): string {
   return `p. ${pages} · ${text.length > LABEL_LENGTH ? `${text.slice(0, LABEL_LENGTH - 1).trimEnd()}…` : text}`;
 }
 
+/** Pages with matches of a search. Where on the page is not known until it is drawn, so the tick is in its middle. */
+export interface HitTick {
+  at: number;
+  pages: number[];
+  count: number;
+}
+
+/** `counts`: the matches of each page, from page 1. */
+export function hitTicks(counts: readonly number[], { pages, length }: Pick<RulerSize, 'pages' | 'length'>): HitTick[] {
+  if (pages <= 0 || length <= 0) return [];
+  const ticks: HitTick[] = [];
+  counts.slice(0, pages).forEach((count, i) => {
+    if (count === 0) return;
+    const at = (i + 0.5) / pages;
+    const last = ticks.at(-1);
+    if (last && (at - last.at) * length < TICK_SPACE) {
+      last.pages.push(i + 1);
+      last.count += count;
+    } else ticks.push({ at, pages: [i + 1], count });
+  });
+  return ticks;
+}
+
+export const hitLabel = ({ pages, count }: HitTick): string =>
+  `p. ${pages.length > 1 ? `${pages[0]}–${pages[pages.length - 1]}` : pages[0]} · ${count} ${count === 1 ? 'match' : 'matches'}`;
+
+export const nextHitPage = ({ pages }: HitTick, currentPage: number): number =>
+  pages[(pages.indexOf(currentPage) + 1) % pages.length];
+
 /** Pressing a shared tick again goes to the next highlight in it. */
 export const nextInTick = ({ highlights }: RulerTick, lastId: string | null): Highlight =>
   highlights[(highlights.findIndex((h) => h.id === lastId) + 1) % highlights.length];
