@@ -8,6 +8,7 @@ import type { SidePanel } from '@/hooks/useSidePanel';
 import { moveMenuFocus } from '@/lib/menuKeys';
 import { PANEL_MAX_WIDTH, PANEL_MIN_WIDTH, PANEL_TABS, type PanelTab } from '@/lib/sidePanel';
 import { DockShell } from './DockFrame';
+import { openNoteBeside } from './openNote';
 
 interface PdfSidePanelProps {
   documentId: string;
@@ -25,9 +26,6 @@ const TAB_NAMES: Record<PanelTab, string> = { highlights: 'Highlights', links: '
 // The sections in it paint their headers with the color of the panel, and a dock is a card
 const DOCK_SURFACE = { '--bg-panel': 'var(--bg-card)' } as React.CSSProperties;
 
-const openNoteBeside = (noteId: string, title: string): void => {
-  window.dispatchEvent(new CustomEvent('open-note-split-view', { detail: { noteId, title } }));
-};
 const openDocumentBeside = (documentId: string, title: string): void => {
   window.dispatchEvent(new CustomEvent('open-document-split-view', { detail: { documentId, title } }));
 };

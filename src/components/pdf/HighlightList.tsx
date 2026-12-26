@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link2 } from 'lucide-react';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 import { useNoteTitles } from '@/hooks/useNoteTitles';
@@ -6,6 +6,7 @@ import { highlightAccent } from '@/lib/highlightAccent';
 import { groupByPage, nearestGroup, quoteOf, type ListNotice } from '@/lib/highlightList';
 import { moveMenuFocus } from '@/lib/menuKeys';
 import type { Highlight } from '@/types';
+import { openNoteBeside } from './openNote';
 
 interface HighlightListProps {
   /** Of the whole document, already filtered, in reading order. */
@@ -44,37 +45,51 @@ interface RowProps {
 // The viewer renders on every step of a zoom, and a paper can have hundreds of rows
 const Row = memo<RowProps>(function Row({ highlight, isSelected, isFaded, isTabStop, noteTitle, source, onPick }) {
   const comment = highlight.note?.trim();
+  const noteId = highlight.linked_note_id;
+  const tabIndex = isTabStop ? 0 : -1;
   return (
-    <button
-      type="button"
-      data-row-id={highlight.id}
-      aria-current={isSelected || undefined}
-      tabIndex={isTabStop ? 0 : -1}
-      // a click must not take the arrow keys away from the page
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={() => onPick(highlight)}
-      className={`mx-1.5 flex w-[calc(100%-0.75rem)] gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors duration-[120ms] hover:bg-[var(--bg-active)] ${isSelected ? 'bg-[var(--bg-active)]' : ''} ${FOCUS_RING_CLASS}`}
+    <div
+      className={`mx-1.5 rounded-md transition-colors duration-[120ms] hover:bg-[var(--bg-active)] ${isSelected ? 'bg-[var(--bg-active)]' : ''}`}
       style={{ opacity: isFaded ? 0.55 : undefined }}
     >
-      <span aria-hidden className="mt-[5px] h-[7px] w-[7px] shrink-0 rounded-full" style={{ backgroundColor: highlightAccent(highlight) }} />
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5 break-words text-[13px] leading-snug" style={{ color: 'var(--fg-primary)' }}>
-        <span className={comment ? 'truncate text-[11px]' : 'line-clamp-2'} style={comment ? { color: 'var(--fg-tertiary)' } : undefined}>
-          {quoteOf(highlight)}
+      <button
+        type="button"
+        data-row-id={highlight.id}
+        aria-current={isSelected || undefined}
+        tabIndex={tabIndex}
+        // a click must not take the arrow keys away from the page
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => onPick(highlight)}
+        className={`flex w-full gap-2.5 rounded-md px-2 py-1.5 text-left ${FOCUS_RING_CLASS}`}
+      >
+        <span aria-hidden className="mt-[5px] h-[7px] w-[7px] shrink-0 rounded-full" style={{ backgroundColor: highlightAccent(highlight) }} />
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5 break-words text-[13px] leading-snug" style={{ color: 'var(--fg-primary)' }}>
+          <span className={comment ? 'truncate text-[11px]' : 'line-clamp-2'} style={comment ? { color: 'var(--fg-tertiary)' } : undefined}>
+            {quoteOf(highlight)}
+          </span>
+          {comment && <span className="line-clamp-4 whitespace-pre-line">{comment}</span>}
+          {source && (
+            <span className="truncate text-[11px]" style={{ color: 'var(--fg-tertiary)' }}>
+              {source}
+            </span>
+          )}
         </span>
-        {comment && <span className="line-clamp-4 whitespace-pre-line">{comment}</span>}
-        {noteTitle && (
-          <span className="flex items-center gap-1 text-[11px]" style={{ color: 'var(--info-text)' }}>
-            <Link2 size={11} className="shrink-0" aria-label="Linked note" />
-            <span className="truncate">{noteTitle}</span>
-          </span>
-        )}
-        {source && (
-          <span className="truncate text-[11px]" style={{ color: 'var(--fg-tertiary)' }}>
-            {source}
-          </span>
-        )}
-      </span>
-    </button>
+      </button>
+      {noteId && noteTitle && (
+        <button
+          type="button"
+          tabIndex={tabIndex}
+          data-tooltip="Open note beside"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => openNoteBeside(noteId, noteTitle)}
+          className={`-mt-1 mb-1 ml-[21px] flex max-w-[calc(100%-1.75rem)] items-center gap-1 rounded px-1 py-0.5 text-[11px] hover:underline ${FOCUS_RING_CLASS}`}
+          style={{ color: 'var(--info-text)' }}
+        >
+          <Link2 size={11} className="shrink-0" />
+          <span className="truncate">{noteTitle}</span>
+        </button>
+      )}
+    </div>
   );
 });
 
@@ -103,7 +118,9 @@ const HighlightList: React.FC<HighlightListProps> = ({
   const titles = useNoteTitles(highlights.flatMap((h) => h.linked_note_id ?? []));
   const nearest = nearestGroup(groups, currentPage);
   const nearestPage = nearest?.page;
-  const tabStop = selectedId ?? nearest?.highlights[0]?.id;
+  // Tab goes from the row the arrow keys are on to its note
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const tabStop = [focusedId, selectedId].find((id) => highlights.some((h) => h.id === id)) ?? nearest?.highlights[0]?.id;
 
   useEffect(() => {
     const list = listRef.current;
@@ -127,6 +144,13 @@ const HighlightList: React.FC<HighlightListProps> = ({
       ref={listRef}
       className="relative min-h-0 flex-1 overflow-y-auto pb-2"
       onKeyDown={(e) => moveMenuFocus(e, '[data-row-id]')}
+      onFocus={(e) => {
+        const { rowId } = e.target.dataset;
+        if (rowId) setFocusedId(rowId);
+      }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setFocusedId(null);
+      }}
     >
       {hasFailed && (
         <div role="alert" className="flex items-baseline justify-between gap-2 px-3.5 pt-2.5 text-xs" style={{ color: 'var(--fg-primary)' }}>

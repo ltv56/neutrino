@@ -142,6 +142,7 @@ cd src-tauri && cargo test selection -- --ignored --test-threads=1   # clipboard
 - Turning the page moves the list along, unless the pointer is over it. Adding, recoloring, deleting and `Undo` show at once, in both panes of a split.
 - The list follows the highlight filter: a line at the top says how many are hidden and why, with `Show`.
 - While the list is open the comments beside the page step aside; the margin markers still open a card. The comments button closes the list and brings them back.
+- A highlight linked to a note names it, in the list and on its card; a click opens the note in the other pane.
 
 ## Find and replace in a note (by hand)
 

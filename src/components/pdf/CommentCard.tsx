@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link2, Ellipsis, Pencil, Trash } from 'lucide-react';
 import type { Highlight } from '@/types';
 import type { CommentDraft } from '@/hooks/useHighlights';
+import { useNoteTitles } from '@/hooks/useNoteTitles';
+import { openNoteBeside } from './openNote';
 import { useToast } from '@/contexts/ToastContext';
 import { highlightAccent } from '@/lib/highlightAccent';
 import { isFigure } from '@/lib/comments';
@@ -229,15 +231,28 @@ const CommentCard: React.FC<CommentCardProps> = ({
           ) : (
             <div style={{ color: 'var(--fg-tertiary)' }}>No comment</div>
           )}
-          {highlight.linked_note_id && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 6, fontSize: 11, color: 'var(--fg-secondary)' }}>
-              <Link2 size={11} style={{ color: 'var(--info)' }} /> Linked note
-            </div>
-          )}
+          {highlight.linked_note_id && <LinkedNote id={highlight.linked_note_id} />}
         </>
       )}
     </div>
   );
+};
+
+/** Nothing until the title is known, or when the note is gone. */
+const LinkedNote: React.FC<{ id: string }> = ({ id }) => {
+  const title = useNoteTitles([id]).get(id);
+  return title ? (
+    <button
+      type="button"
+      onClick={() => openNoteBeside(id, title)}
+      data-tooltip="Open note beside"
+      className={`mt-1.5 flex max-w-full items-center gap-1 rounded text-[11px] hover:underline ${FOCUS_RING_CLASS}`}
+      style={{ color: 'var(--info-text)' }}
+    >
+      <Link2 size={11} className="shrink-0" />
+      <span className="truncate">{title}</span>
+    </button>
+  ) : null;
 };
 
 interface CardButtonProps {
