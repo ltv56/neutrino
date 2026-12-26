@@ -71,6 +71,27 @@ export function placeBesidePanel(
   };
 }
 
+const LINK_GAP = 6;
+
+/** Under the link, or above it when `size` does not fit there. A shorter `height` stays on the same side. */
+export function placeAtLink(
+  link: Edges,
+  size: { width: number; height: number },
+  view: { width: number; height: number; top: number },
+  height = size.height
+): { left: number; top: number; width: number; height: number } {
+  const below = view.height - MARGIN - (link.bottom + LINK_GAP);
+  const above = link.top - LINK_GAP - (view.top + MARGIN);
+  const isBelow = below >= size.height || below >= above;
+  const shown = Math.min(height, isBelow ? below : above);
+  return {
+    left: Math.max(MARGIN, Math.min(link.left, view.width - size.width - MARGIN)),
+    top: isBelow ? link.bottom + LINK_GAP : link.top - LINK_GAP - shown,
+    width: size.width,
+    height: shown,
+  };
+}
+
 /** To the right of the row it belongs to, or over its end when that leaves no room. `view.top` is the height of the title bar. */
 export function placePeek(
   row: Edges,

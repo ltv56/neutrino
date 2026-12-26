@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { peekKey, peekPage, peekSize, placeBesidePanel, placePeek } from './peek';
+import { peekKey, peekPage, peekSize, placeAtLink, placeBesidePanel, placePeek } from './peek';
 
 const key = (k: string, more = {}) => ({
   key: k,
@@ -98,6 +98,28 @@ describe('placeBesidePanel', () => {
     const { panel: narrow, card } = placeBesidePanel(panel, { width: 540, height: 560 }, { width: 800, height: 600 });
     expect(narrow.width).toBe(360);
     expect(card).toEqual({ left: 378, top: 96, width: 414, height: 496 });
+  });
+});
+
+describe('placeAtLink', () => {
+  const view = { width: 1180, height: 720, top: 36 };
+  const size = { width: 430, height: 430 };
+  const link = { left: 400, top: 120, right: 480, bottom: 140 };
+
+  it('opens under the link', () => {
+    expect(placeAtLink(link, size, view)).toEqual({ left: 400, top: 146, width: 430, height: 430 });
+  });
+
+  it('opens above when there is more room there', () => {
+    expect(placeAtLink({ ...link, top: 600, bottom: 620 }, size, view)).toMatchObject({ top: 164, height: 430 });
+  });
+
+  it('gets shorter rather than cover the link', () => {
+    expect(placeAtLink({ ...link, top: 360, bottom: 380 }, size, view)).toMatchObject({ top: 386, height: 326 });
+  });
+
+  it('stays inside the window for a link at the right edge', () => {
+    expect(placeAtLink({ ...link, left: 1100, right: 1170 }, size, view).left).toBe(1180 - 430 - 8);
   });
 });
 

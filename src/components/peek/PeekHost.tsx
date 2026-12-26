@@ -1,11 +1,10 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { LAYOUT } from '@/constants/layout';
-import { peekKey, peekSize, placeBesidePanel, placePeek } from '@/lib/peek';
-import { chosenPeekSize } from '@/lib/peekPreferences';
+import { peekKey, placeBesidePanel, placePeek } from '@/lib/peek';
 import { isEditableEventTarget, OVERLAYS } from '@/lib/pdfShortcuts';
-import { useExitFade } from '@/lib/useExitFade';
+import PeekBox from './PeekBox';
 import PeekCard from './PeekCard';
+import { cardSize } from './cardSize';
 
 // A row opts in with data-peek="document:<id>" or "note:<id>"; clicking it must open the same thing.
 const ROW = '[data-peek]';
@@ -36,7 +35,6 @@ const PeekHost: React.FC = () => {
   const [row, setRow] = useState<HTMLElement | null>(null);
   const [contentHeight, setContentHeight] = useState<number | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
-  const exitFadeRef = useExitFade(boxRef);
   const rowRef = useRef<HTMLElement | null>(null);
   // Stays on while the arrows pass a row with nothing to preview, such as a folder
   const isOnRef = useRef(false);
@@ -176,10 +174,8 @@ const PeekHost: React.FC = () => {
     const place = (): void => {
       const box = boxRef.current;
       if (!box) return;
-      const size = peekSize(chosenPeekSize(), window.innerHeight);
-      const around = box.offsetHeight - box.querySelector<HTMLElement>('.peek-body')!.offsetHeight;
-      const wanted = contentHeight === null ? size.height : contentHeight + around;
-      const fitted = { width: size.width, height: Math.min(size.height, wanted) };
+      const { full, height: wanted } = cardSize(box, contentHeight);
+      const fitted = { width: full.width, height: wanted };
       const view = { width: window.innerWidth, height: window.innerHeight, top: LAYOUT.TITLEBAR_HEIGHT };
       const panel = row.closest<HTMLElement>(PANEL);
       if (panel) panelRef.current = panel;
@@ -201,25 +197,18 @@ const PeekHost: React.FC = () => {
 
   const target = row?.dataset.peek;
   if (!row || !target) return null;
-  return createPortal(
-    <div
-      ref={exitFadeRef}
-      role="region"
-      aria-label="Quick preview"
-      className="quote-peek peek motion-popover"
-      // a click in the preview must not take the focus off the row
-      onMouseDown={(e) => e.preventDefault()}
-    >
+  return (
+    <PeekBox boxRef={boxRef}>
       <PeekCard
         target={target}
+        openKey="Enter"
         onOpen={() => {
           close(false);
           row.click();
         }}
         onHeight={setContentHeight}
       />
-    </div>,
-    document.body
+    </PeekBox>
   );
 };
 

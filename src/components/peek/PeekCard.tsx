@@ -5,9 +5,10 @@ import { peekNote } from './peekNote';
 import { PeekMessage, type PeekContent, type PeekItem } from './peekItem';
 
 interface PeekCardProps {
-  /** "document:<id>", "document:<id>#<page>" or "note:<id>" */
+  /** "document:<id>", "document:<id>#<page>", "document:<id>#<page>@<highlight>", "note:<id>" or "missing:<name>" */
   target: string;
-  onOpen: () => void;
+  onOpen?: () => void;
+  openKey: string;
   /** How tall the content is, or null when it can fill any card. */
   onHeight: (height: number | null) => void;
 }
@@ -17,11 +18,20 @@ const FOLLOW_MS = 120;
 const LOADING_TEXT_MS = 400;
 const MESSAGE_HEIGHT = 84;
 
-const LOADERS: Record<string, (id: string) => Promise<PeekItem>> = { document: peekDocument, note: peekNote };
+const peekMissing = async (title: string): Promise<PeekItem> => ({
+  title,
+  draw: () => Promise.reject(new PeekMessage('No note or document has this name yet.')),
+});
+
+const LOADERS: Record<string, (id: string) => Promise<PeekItem>> = {
+  document: peekDocument,
+  note: peekNote,
+  missing: peekMissing,
+};
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => window.setTimeout(resolve, ms));
 
-const PeekCard: React.FC<PeekCardProps> = ({ target, onOpen, onHeight }) => {
+const PeekCard: React.FC<PeekCardProps> = ({ target, onOpen, openKey, onHeight }) => {
   const frameRef = useRef<HTMLDivElement>(null);
   const isFirstRef = useRef(true);
   const contentRef = useRef<PeekContent | null>(null);
@@ -94,7 +104,7 @@ const PeekCard: React.FC<PeekCardProps> = ({ target, onOpen, onHeight }) => {
   const text = status === 'slow' ? 'Loading…' : message;
   return (
     <>
-      <PeekHeader title={title} detail={detail} onOpen={onOpen} />
+      <PeekHeader title={title} detail={detail} onOpen={onOpen} openKey={openKey} />
       <div className="peek-body" data-stale={status !== 'ready' || undefined}>
         <div ref={frameRef} className="peek-frame" />
         {text && <div className="peek-message">{text}</div>}
