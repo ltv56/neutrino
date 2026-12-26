@@ -81,8 +81,29 @@ pub fn make_anchor_from_quote(page: u32, page_text: &str, quote: &str) -> Option
         return make_anchor(page, page_text, start, end);
     }
 
-    let (start, end) = resolve_normalized(page_text, trimmed, "", "", 0)?;
+    let (start, end) =
+        resolve_normalized(page_text, trimmed, "", "", 0).or_else(|| find_without_spaces(page_text, trimmed))?;
     make_anchor(page, page_text, start, end)
+}
+
+// The text of a PDF can have spaces where the selection has none: "BERT ,", "B idirectional".
+// Without them words run together, so only a single match counts.
+fn find_without_spaces(page_text: &str, quote: &str) -> Option<(usize, usize)> {
+    let dense = |text: &str| -> (Vec<char>, Vec<usize>) {
+        let (chars, map) = normalize_with_map(text);
+        chars.into_iter().zip(map).filter(|(c, _)| *c != ' ').unzip()
+    };
+    let (chars, map) = dense(page_text);
+    let (exact, _) = dense(quote);
+    if exact.is_empty() {
+        return None;
+    }
+    let mut found = chars.windows(exact.len()).enumerate().filter(|(_, part)| *part == exact);
+    let (i, _) = found.next()?;
+    match found.next() {
+        Some(_) => None,
+        None => Some((map[i], map[i + exact.len() - 1] + 1)),
+    }
 }
 
 pub fn resolve_across_pages(pages: &[(u32, &str)], anchor: &Anchor) -> ResolvedAnchor {
@@ -419,6 +440,20 @@ mod tests {
         let shifted = format!("Lời mở đầu. {text}");
         let (ns, ne) = resolve(&shifted, &a).unwrap();
         assert_eq!(shifted.chars().skip(ns).take(ne - ns).collect::<String>(), "cơ chế chú ý");
+    }
+
+    #[test]
+    fn a_quote_matches_text_with_other_spaces() {
+        let page_text = "Abstract\nWe call it BERT , which stands for\nB idirectional E ncoder [ 13 ] and more";
+        let anchor = make_anchor_from_quote(1, page_text, "BERT, which stands for\nBidirectional Encoder [13]").unwrap();
+        assert_eq!(anchor.exact, "BERT , which stands for\nB idirectional E ncoder [ 13 ]");
+        assert_eq!(anchor.start, 20);
+    }
+
+    #[test]
+    fn a_quote_that_fits_two_places_without_spaces_has_no_anchor() {
+        assert_eq!(make_anchor_from_quote(1, "B ERT here and B ERT there", "BERT"), None);
+        assert_eq!(make_anchor_from_quote(1, "some text", "\u{00AD} \u{00AD}"), None);
     }
 
     #[test]
