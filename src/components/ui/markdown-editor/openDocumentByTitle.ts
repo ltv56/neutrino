@@ -1,25 +1,14 @@
-import { documentService } from '@/services';
+import { findDocument, openLinkTarget } from '@/services/linkTarget';
 
-/** Opens the document a wiki link names in the split pane; false when no title matches. */
+/** Opens a document in the split pane; false when no title matches. */
 export async function openDocumentByTitle(
-  targetTitle: string,
-  page: number | undefined,
+  title: string,
+  page: number,
   highlightId: string | null,
-  documentId?: string // preferred: a title can be shared or have had characters stripped
+  documentId?: string
 ): Promise<boolean> {
-  const documents = await documentService.getAll();
-  const wanted = targetTitle.toLowerCase();
-  const withoutExt = wanted.replace(/\.(pdf|docx|txt)$/, '');
-  const match =
-    documents.find((d) => d.id === documentId) ??
-    documents.find((d) => d.title.toLowerCase() === wanted) ??
-    documents.find((d) => d.title.toLowerCase() === withoutExt) ??
-    documents.find((d) => d.title.toLowerCase() === `${wanted}.pdf`);
-  if (!match) return false;
-  window.dispatchEvent(
-    new CustomEvent('open-document-split-view', {
-      detail: { documentId: match.id, title: match.title, page, highlightId },
-    })
-  );
+  const document = await findDocument(title, documentId);
+  if (!document) return false;
+  openLinkTarget({ kind: 'document', id: document.id, title: document.title, page, highlightId });
   return true;
 }

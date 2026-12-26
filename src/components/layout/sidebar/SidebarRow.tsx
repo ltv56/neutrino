@@ -16,6 +16,8 @@ interface SidebarRowProps {
   onClick: () => void;
   onMouseDown?: (e: React.MouseEvent) => void;
   style?: React.CSSProperties;
+  // What Space previews, e.g. "document:<id>". Without it Space opens the row, like Enter.
+  peek?: string;
   // The row was just added: it drops in.
   enter?: boolean;
 }
@@ -61,12 +63,14 @@ const SidebarRow: React.FC<SidebarRowProps> = ({
   onClick,
   onMouseDown,
   style,
+  peek,
   enter = false,
 }) => (
   <div
     role="button"
     tabIndex={0}
     data-sidebar-row="true"
+    data-peek={peek}
     aria-current={selected ? 'true' : undefined}
     aria-expanded={expanded}
     onClick={onClick}
@@ -74,7 +78,7 @@ const SidebarRow: React.FC<SidebarRowProps> = ({
     onKeyDown={(e) => {
       // Keys from the nested action buttons must not open the row.
       if (e.target !== e.currentTarget) return;
-      if (e.key === 'Enter' || e.key === ' ') {
+      if (e.key === 'Enter' || (e.key === ' ' && !peek)) {
         e.preventDefault();
         onClick();
       }
@@ -82,7 +86,7 @@ const SidebarRow: React.FC<SidebarRowProps> = ({
     className={`group mx-1.5 flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] transition-colors ${
       selected
         ? 'bg-[var(--bg-active)] text-[var(--fg-primary)] font-medium'
-        : 'text-[var(--fg-secondary)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--fg-primary)]'
+        : 'text-[var(--fg-secondary)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--fg-primary)] data-peeking:bg-[var(--bg-active)] data-peeking:text-[var(--fg-primary)]'
     } ${enter ? 'motion-row-in' : ''} ${FOCUS_RING_CLASS}`}
     style={{ paddingLeft: 8 + depth * 16, ...style }}
   >

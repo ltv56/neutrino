@@ -6,6 +6,8 @@ import TitleBar from './TitleBar';
 import Sidebar from './Sidebar';
 import CommandPalette from '@/components/ui/CommandPalette';
 import DebugOverlay from '@/components/debug/DebugOverlay';
+import LinkPeek from '@/components/peek/LinkPeek';
+import PeekHost from '@/components/peek/PeekHost';
 import { SEARCH_CONTEXTS } from '@/constants/routes';
 import { useEdgeDetection, useSidebarMode, useSessionsContext, useImportPdf } from '@/hooks';
 import { isSidebarInputFocused } from '@/hooks/useEdgeDetection';
@@ -415,6 +417,8 @@ const Layout: React.FC = () => {
           />
         </div>
       </div>
+      <PeekHost />
+      <LinkPeek />
       <TrashedImportDialog />
       <CommandPalette
         isOpen={commandPaletteOpen}

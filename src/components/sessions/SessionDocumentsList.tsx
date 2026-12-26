@@ -9,6 +9,7 @@ import SidebarGroupHeader, { HeaderAction } from '@/components/layout/sidebar/Si
 import SidebarRow, { SidebarRowAction } from '@/components/layout/sidebar/SidebarRow';
 import GroupMessage from '@/components/layout/sidebar/GroupMessage';
 import AnchoredMenu from '@/components/layout/sidebar/AnchoredMenu';
+import PeekMenuItem from '@/components/peek/PeekMenuItem';
 import type { Document } from '@/types';
 
 interface SessionDocumentsListProps {
@@ -154,6 +155,7 @@ const SessionDocumentsList: React.FC<SessionDocumentsListProps> = ({
           <SidebarRow
             key={doc.id}
             title={doc.title}
+            peek={`document:${doc.id}`}
             enter={freshDocs.has(doc.id)}
             selected={activeDocumentId === doc.id}
             onClick={() => handleDocumentClick(doc)}
@@ -189,6 +191,7 @@ const SessionDocumentsList: React.FC<SessionDocumentsListProps> = ({
               <BookOpen size={12} strokeWidth={1.75} />
               <span>Open</span>
             </button>
+            <PeekMenuItem from={openMenu.anchor} onPick={() => setOpenMenu(null)} />
             <button
               type="button"
               role="menuitem"

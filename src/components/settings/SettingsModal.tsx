@@ -6,6 +6,7 @@ import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 import { Dialog } from '@/components/ui/Dialog';
 import { figuresGoToNote, setFiguresGoToNote } from '@/lib/figureCapture';
 import { diagramStyle, setDiagramStyle } from '@/lib/diagramStyle';
+import { chosenPeekSize, linkPeekTrigger, setChosenPeekSize, setLinkPeekTrigger } from '@/lib/peekPreferences';
 import { setTableStyle, tableStyle } from '@/lib/tableStyle';
 import { setCitationPreferences } from '@/lib/citations/preferences';
 import { withThemeTransition } from '@/lib/themeTransition';
@@ -74,6 +75,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
   const [figuresToNote, setFiguresToNote] = useState(figuresGoToNote);
   const [noteTables, setNoteTables] = useState(tableStyle);
   const [diagrams, setDiagrams] = useState(diagramStyle);
+  const [peekSize, setPeekSize] = useState(chosenPeekSize);
+  const [peekLinks, setPeekLinks] = useState(linkPeekTrigger);
   const citations = useCitationPreferences();
   const { showToolbar, toggleToolbar } = useToolbarPreference();
   const [shortcuts, setShortcuts] = useState<GlobalShortcutsConfig>(DEFAULT_SHORTCUTS);
@@ -247,6 +250,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                   description="Keep the margin comment column open on wide PDF panes."
                   checked={commentsDefault}
                   onToggle={toggleCommentsDefault}
+                />
+                <SettingChoiceRow
+                  title="Quick preview size"
+                  description="The card that Space opens on a paper or note."
+                  options={[
+                    { value: 'small', label: 'Small' },
+                    { value: 'medium', label: 'Medium' },
+                    { value: 'large', label: 'Large' },
+                  ]}
+                  value={peekSize}
+                  onChange={(next) => {
+                    setChosenPeekSize(next);
+                    setPeekSize(next);
+                  }}
+                />
+                <SettingChoiceRow
+                  title="Preview links in notes"
+                  description="What shows the page or note behind a [[link]]."
+                  options={[
+                    { value: 'hover', label: 'Hover' },
+                    { value: 'ctrl', label: 'Ctrl + hover' },
+                  ]}
+                  value={peekLinks}
+                  onChange={(next) => {
+                    setLinkPeekTrigger(next);
+                    setPeekLinks(next);
+                  }}
                 />
                 <HighlightColorSettings />
                 <SettingToggleRow

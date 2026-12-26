@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { noteLinkService } from '@/services/noteLink';
-import { parseQuoteEmbed, splitPageSuffix, splitAlias } from './wikilink';
+import { parseQuoteEmbed, readWikiLink, splitPageSuffix, splitAlias, wikiLinkAt } from './wikilink';
 
 describe('splitPageSuffix', () => {
   it('splits #N, #pN, and #page=N suffixes', () => {
@@ -38,6 +38,33 @@ describe('splitPageSuffix', () => {
 
   it('does not treat a bare #N as an empty title', () => {
     expect(splitPageSuffix('#5')).toEqual({ title: '#5', page: null, highlightId: null });
+  });
+});
+
+describe('readWikiLink', () => {
+  it('takes any name as a note first', () => {
+    expect(readWikiLink('Ideas')).toEqual({ isDocument: false, title: 'Ideas', page: null, highlightId: null });
+    expect(readWikiLink('note:Ideas.md')).toEqual({ isDocument: false, title: 'Ideas', page: null, highlightId: null });
+  });
+
+  it('knows a document by its prefix or extension', () => {
+    expect(readWikiLink('doc:Paper#p3@hl-1|the claim')).toEqual({ isDocument: true, title: 'Paper', page: 3, highlightId: 'hl-1' });
+    expect(readWikiLink('paper.pdf')).toEqual({ isDocument: true, title: 'paper.pdf', page: null, highlightId: null });
+  });
+});
+
+describe('wikiLinkAt', () => {
+  const line = 'see [[one]][[two|2]] end';
+
+  it('finds the link a place is in, also between two that touch', () => {
+    expect(wikiLinkAt(line, 4)).toBe('one');
+    expect(wikiLinkAt(line, 10)).toBe('one');
+    expect(wikiLinkAt(line, 11)).toBe('two|2');
+  });
+
+  it('is null outside of a link', () => {
+    expect(wikiLinkAt(line, 2)).toBeNull();
+    expect(wikiLinkAt(line, 20)).toBeNull();
   });
 });
 

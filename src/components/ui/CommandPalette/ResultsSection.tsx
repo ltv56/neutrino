@@ -77,6 +77,7 @@ export const ResultsSection: React.FC<ResultsSectionProps> = ({
                   title={item.title}
                   subtitle={item.subtitle}
                   isSelected={globalIndex === selectedIndex}
+                  peek={`${item.kind}:${item.id}`}
                   onClick={() =>
                     item.kind === 'document'
                       ? onDocumentClick(item.id, item.title)
@@ -131,6 +132,7 @@ export const ResultsSection: React.FC<ResultsSectionProps> = ({
                   subtitle={doc.content_type.toUpperCase()}
                   highlightQuery={searchText}
                   isSelected={globalIndex === selectedIndex}
+                  peek={`document:${doc.id}`}
                   onClick={() => onDocumentClick(doc.id, doc.title)}
                 />
               </div>
@@ -156,6 +158,7 @@ export const ResultsSection: React.FC<ResultsSectionProps> = ({
                   subtitle={`${doc.content_type.toUpperCase()} • Library`}
                   highlightQuery={searchText}
                   isSelected={globalIndex === selectedIndex}
+                  peek={`document:${doc.id}`}
                   onClick={() => onDocumentClick(doc.id, doc.title)}
                 />
               </div>
@@ -172,6 +175,7 @@ export const ResultsSection: React.FC<ResultsSectionProps> = ({
                   subtitle={`${doc.content_type.toUpperCase()} • ${sessionName}`}
                   highlightQuery={searchText}
                   isSelected={globalIndex === selectedIndex}
+                  peek={`document:${doc.id}`}
                   onClick={() => onDocumentClick(doc.id, doc.title)}
                 />
               </div>
@@ -198,6 +202,7 @@ export const ResultsSection: React.FC<ResultsSectionProps> = ({
                   subtitle={hit.snippet}
                   highlightQuery={searchText}
                   isSelected={globalIndex === selectedIndex}
+                  peek={`document:${hit.document_id}#${hit.page_number}`}
                   onClick={() => onDocumentClick(hit.document_id, hit.document_title, hit.page_number)}
                 />
               </div>
@@ -224,6 +229,7 @@ export const ResultsSection: React.FC<ResultsSectionProps> = ({
                   subtitle={subtitle}
                   highlightQuery={searchText}
                   isSelected={globalIndex === selectedIndex}
+                  peek={`note:${note.id}`}
                   onClick={() => onNoteClick(note.id, note.title)}
                 />
               </div>

@@ -12,6 +12,7 @@ import SidebarGroupHeader, { HeaderAction } from '@/components/layout/sidebar/Si
 import SidebarRow, { SidebarRowAction } from '@/components/layout/sidebar/SidebarRow';
 import GroupMessage from '@/components/layout/sidebar/GroupMessage';
 import AnchoredMenu from '@/components/layout/sidebar/AnchoredMenu';
+import PeekMenuItem from '@/components/peek/PeekMenuItem';
 import MoveToSessionMenu from './MoveToSessionMenu';
 
 const INLINE_INPUT_ROW_CLASS = 'mx-1.5 flex h-7 items-center gap-2 rounded-md px-2';
@@ -307,6 +308,7 @@ export const NotesList: React.FC<NotesListProps> = ({
     <SidebarRow
       key={note.id}
       title={note.title || 'Untitled'}
+      peek={`note:${note.id}`}
       depth={depth}
       enter={freshNotes.has(note.id)}
       selected={activeNoteId === note.id}
@@ -513,6 +515,7 @@ export const NotesList: React.FC<NotesListProps> = ({
             <FilePenLine size={12} strokeWidth={1.75} />
             <span>Open</span>
           </button>
+          <PeekMenuItem from={openNoteMenu.anchor} onPick={() => setOpenNoteMenu(null)} />
           <button
             type="button"
             role="menuitem"

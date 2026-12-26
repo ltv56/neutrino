@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitZoom, popupSize, quoteFocus, renderScale, scrollTo, uprightRect, wheelZoom, zoomedScroll } from './quoteView';
+import { contentFocus, fitZoom, popupSize, quoteFocus, renderScale, scrollTo, uprightRect, wheelZoom, zoomedScroll } from './quoteView';
 
 const r = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
 const page = { width: 600, height: 800 };
@@ -127,5 +127,28 @@ describe('scrollTo', () => {
 
   it('starts at the first quoted line when the quote is taller than the popup', () => {
     expect(scrollTo(r(48, 100, 504, 500), 1, { width: 504, height: 400 }).top).toBe(76);
+  });
+});
+
+describe('contentFocus', () => {
+  it('is the text without the page margins', () => {
+    expect(contentFocus(lines(60, 90, 480, 5), page)).toEqual(r(48, 78, 504, 90));
+  });
+
+  it('keeps both columns', () => {
+    const focus = contentFocus([...lines(50, 100, 240, 5), ...lines(310, 100, 240, 5)], page);
+    expect(focus).toMatchObject({ x: 38, width: 524 });
+  });
+
+  it('does not zoom into a page with a few words', () => {
+    expect(contentFocus([r(280, 400, 40, 10)], page)).toMatchObject({ x: 120, width: 360 });
+  });
+
+  it('stays on the page', () => {
+    expect(contentFocus([r(2, 4, 596, 790)], page)).toEqual(r(0, 0, 600, 800));
+  });
+
+  it('is the whole page when there is no text', () => {
+    expect(contentFocus([], page)).toEqual(r(0, 0, 600, 800));
   });
 });

@@ -8,7 +8,9 @@ import { ExportDialog } from '@/components/export/ExportDialog';
 import { useImportFolder } from '@/hooks/useImportFolder';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import AnchoredMenu from '@/components/layout/sidebar/AnchoredMenu';
+import PeekMenuItem from '@/components/peek/PeekMenuItem';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
+import { nextSidebarIndex } from '@/lib/sidebarNavigation';
 import { trashService } from '@/services/trash';
 import type { Document } from '@/types';
 
@@ -98,6 +100,17 @@ const LibraryTab: React.FC = () => {
         detail: { documentId: doc.id, title: doc.title },
       })
     );
+  };
+
+  const handleRowKeyDown = (e: React.KeyboardEvent<HTMLTableRowElement>, doc: Document): void => {
+    // Keys from the buttons in the row are theirs. Space is the quick preview, see PeekHost.
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Enter') return openDocument(doc);
+    const tableRows = [...e.currentTarget.parentElement!.children] as HTMLElement[];
+    const next = nextSidebarIndex(tableRows.indexOf(e.currentTarget), tableRows.length, e.key);
+    if (next === null) return;
+    e.preventDefault();
+    tableRows[next].focus();
   };
 
   const handleImport = async () => {
@@ -344,8 +357,11 @@ const LibraryTab: React.FC = () => {
                 return (
                   <tr
                     key={doc.id}
+                    tabIndex={0}
+                    data-peek={`document:${doc.id}`}
                     onClick={() => openDocument(doc)}
-                    className="group cursor-pointer transition-colors hover:bg-[var(--bg-secondary)]"
+                    onKeyDown={(e) => handleRowKeyDown(e, doc)}
+                    className={`group cursor-pointer transition-colors hover:bg-[var(--bg-secondary)] data-peeking:bg-[var(--bg-active)] ${FOCUS_RING_CLASS}`}
                     style={{ borderBottom: '1px solid var(--border-light)' }}
                   >
                     <td className="py-2 pl-2 pr-4">
@@ -422,6 +438,7 @@ const LibraryTab: React.FC = () => {
             <BookOpen size={14} strokeWidth={1.65} style={{ color: 'var(--fg-secondary)' }} />
             <span>Open</span>
           </button>
+          <PeekMenuItem isLarge from={menuState.anchor} onPick={() => setMenuState(null)} />
           {currentSession && (
             <button
               type="button"
