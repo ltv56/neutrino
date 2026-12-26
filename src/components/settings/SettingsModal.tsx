@@ -6,6 +6,7 @@ import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 import { Dialog } from '@/components/ui/Dialog';
 import { figuresGoToNote, setFiguresGoToNote } from '@/lib/figureCapture';
 import { diagramStyle, setDiagramStyle } from '@/lib/diagramStyle';
+import { chosenPeekSize, setChosenPeekSize } from '@/lib/peekPreferences';
 import { setTableStyle, tableStyle } from '@/lib/tableStyle';
 import { setCitationPreferences } from '@/lib/citations/preferences';
 import { withThemeTransition } from '@/lib/themeTransition';
@@ -74,6 +75,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
   const [figuresToNote, setFiguresToNote] = useState(figuresGoToNote);
   const [noteTables, setNoteTables] = useState(tableStyle);
   const [diagrams, setDiagrams] = useState(diagramStyle);
+  const [peekSize, setPeekSize] = useState(chosenPeekSize);
   const citations = useCitationPreferences();
   const { showToolbar, toggleToolbar } = useToolbarPreference();
   const [shortcuts, setShortcuts] = useState<GlobalShortcutsConfig>(DEFAULT_SHORTCUTS);
@@ -247,6 +249,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                   description="Keep the margin comment column open on wide PDF panes."
                   checked={commentsDefault}
                   onToggle={toggleCommentsDefault}
+                />
+                <SettingChoiceRow
+                  title="Quick preview size"
+                  description="The card that Space opens on a paper in the sidebar."
+                  options={[
+                    { value: 'small', label: 'Small' },
+                    { value: 'medium', label: 'Medium' },
+                    { value: 'large', label: 'Large' },
+                  ]}
+                  value={peekSize}
+                  onChange={(next) => {
+                    setChosenPeekSize(next);
+                    setPeekSize(next);
+                  }}
                 />
                 <HighlightColorSettings />
                 <SettingToggleRow

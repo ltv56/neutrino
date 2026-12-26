@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { createPortal } from 'react-dom';
 import { LAYOUT } from '@/constants/layout';
 import { peekKey, peekSize, placePeek } from '@/lib/peek';
+import { chosenPeekSize } from '@/lib/peekPreferences';
 import { isEditableEventTarget, OVERLAYS } from '@/lib/pdfShortcuts';
 import { useExitFade } from '@/lib/useExitFade';
 import PeekDocument from './PeekDocument';
@@ -138,7 +139,7 @@ const PeekHost: React.FC = () => {
     const place = (): void => {
       const box = boxRef.current;
       if (!box) return;
-      const size = peekSize('medium', window.innerHeight);
+      const size = peekSize(chosenPeekSize(), window.innerHeight);
       const { left, top, width, height } = placePeek(
         row.getBoundingClientRect(),
         { width: size.width, height: isMessage ? MESSAGE_HEIGHT : size.height },
