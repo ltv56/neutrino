@@ -39,6 +39,7 @@ const GAP = 10;
 const MARGIN = 8;
 const LIFT = 6; // puts the header level with the row
 const MIN_WIDTH = 260;
+const ROW_START = 200; // of a row too wide to sit beside: its title stays in sight
 
 interface Edges {
   left: number;
@@ -47,14 +48,16 @@ interface Edges {
   bottom: number;
 }
 
-/** To the right of the row it belongs to. `view.top` is the height of the title bar. */
+/** To the right of the row it belongs to, or over its end when that leaves no room. `view.top` is the height of the title bar. */
 export function placePeek(
   row: Edges,
   size: { width: number; height: number },
   view: { width: number; height: number; top: number }
 ): { left: number; top: number; width: number; height: number } {
   const beside = row.right + GAP;
-  const width = Math.min(size.width, Math.max(MIN_WIDTH, view.width - beside - MARGIN));
+  const room = view.width - MARGIN - beside;
+  const overRow = view.width - MARGIN - (row.left + ROW_START);
+  const width = Math.min(size.width, room >= MIN_WIDTH ? room : Math.max(MIN_WIDTH, overRow));
   const height = Math.min(size.height, view.height - view.top - 2 * MARGIN);
   return {
     left: Math.max(MARGIN, Math.min(beside, view.width - width - MARGIN)),

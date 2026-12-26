@@ -83,6 +83,12 @@ describe('placePeek', () => {
     expect(placePeek(row, size, { ...view, width: 480 })).toMatchObject({ left: 212, width: 260 });
   });
 
+  it('covers the end of a row that is as wide as the window, never its start', () => {
+    const wide = { left: 320, top: 200, right: 1160, bottom: 236 };
+    expect(placePeek(wide, size, view)).toMatchObject({ left: 742, top: 194, width: 430 });
+    expect(placePeek({ ...wide, left: 640 }, size, view)).toMatchObject({ left: 840, width: 332 });
+  });
+
   it('is never taller than the window', () => {
     expect(placePeek(row, size, { ...view, height: 300 })).toMatchObject({ top: 44, height: 248 });
   });
