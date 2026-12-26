@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Compartment, Transaction } from '@codemirror/state';
 import { EditorView, keymap, placeholder as placeholderExt } from '@codemirror/view';
 import type { ViewUpdate } from '@codemirror/view';
@@ -13,6 +13,8 @@ import { formatKeymap } from './markdown-editor/config/formatKeymap';
 import { markdownTheme, highlightingExtension } from './markdown-editor/theme/editorTheme';
 import { livePreviewPlugin } from './markdown-editor/plugins/livePreviewPlugin';
 import { tableCells } from './markdown-editor/plugins/cellEditor';
+import { DiagramViewer } from '@/components/notes/DiagramViewer';
+import { EXPAND_DIAGRAM, noteDiagrams, type ExpandedDiagram } from './markdown-editor/plugins/diagrams';
 import { noteMath } from './markdown-editor/plugins/math';
 import { selectionBubble } from './markdown-editor/plugins/selectionBubble';
 import { wikiLinkClickHandler } from './markdown-editor/plugins/wikiLinkClickHandler';
@@ -49,6 +51,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
   const isInternalUpdate = useRef(false);
   const onChangeRef = useRef(onChange);
   const pendingContent = useRef<string | null>(null);
+  const [expanded, setExpanded] = useState<ExpandedDiagram | null>(null);
 
   // Keep onChange ref updated
   useEffect(() => {
@@ -80,6 +83,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
       livePreviewPlugin,
       tableCells,
       noteMath,
+      noteDiagrams,
       wikiLinkClickHandler,
       selectionBubble,
       wikiLinkAutocomplete,
@@ -106,6 +110,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
     });
 
     viewRef.current = view;
+    view.dom.addEventListener(EXPAND_DIAGRAM, (e) => setExpanded((e as CustomEvent<ExpandedDiagram>).detail));
 
     if (autoFocus) {
       view.focus();
@@ -173,14 +178,17 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
   }, [readOnly]);
 
   return (
-    <div
-      ref={editorRef}
-      className={readOnly ? 'reading-mode' : ''}
-      style={{
-        height: '100%',
-        overflow: 'auto',
-      }}
-    />
+    <>
+      <div
+        ref={editorRef}
+        className={readOnly ? 'reading-mode' : ''}
+        style={{
+          height: '100%',
+          overflow: 'auto',
+        }}
+      />
+      {expanded && <DiagramViewer source={expanded.source} title={expanded.title} onClose={() => setExpanded(null)} />}
+    </>
   );
 };
 

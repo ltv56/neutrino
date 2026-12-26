@@ -38,4 +38,9 @@ describe('toExportMarkdown', () => {
     const text = 'So $x^*$\n\n$$\n\\frac{a}{b}\n$$';
     expect(toExportMarkdown(text)).toBe(text);
   });
+
+  it('keeps diagrams as they are written', () => {
+    const text = '```mermaid\nflowchart LR\n  A[[x]] --> B["![[doc:Paper#p1]]"]\n```';
+    expect(toExportMarkdown(text)).toBe(text);
+  });
 });

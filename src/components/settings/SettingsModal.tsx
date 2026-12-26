@@ -5,6 +5,7 @@ import { useCitationPreferences } from '@/hooks/useCitationPreferences';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
 import { Dialog } from '@/components/ui/Dialog';
 import { figuresGoToNote, setFiguresGoToNote } from '@/lib/figureCapture';
+import { diagramStyle, setDiagramStyle } from '@/lib/diagramStyle';
 import { setTableStyle, tableStyle } from '@/lib/tableStyle';
 import { setCitationPreferences } from '@/lib/citations/preferences';
 import { withThemeTransition } from '@/lib/themeTransition';
@@ -72,6 +73,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
   });
   const [figuresToNote, setFiguresToNote] = useState(figuresGoToNote);
   const [noteTables, setNoteTables] = useState(tableStyle);
+  const [diagrams, setDiagrams] = useState(diagramStyle);
   const citations = useCitationPreferences();
   const { showToolbar, toggleToolbar } = useToolbarPreference();
   const [shortcuts, setShortcuts] = useState<GlobalShortcutsConfig>(DEFAULT_SHORTCUTS);
@@ -268,6 +270,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                     setTableStyle(next);
                     setNoteTables(next);
                   }}
+                />
+                <SettingChoiceRow
+                  title="Diagrams while editing"
+                  description="Where the drawing is while you change its text."
+                  options={[
+                    { value: 'below', label: 'Below' },
+                    { value: 'beside', label: 'Beside' },
+                  ]}
+                  value={diagrams.editing}
+                  onChange={(editing) => setDiagrams(setDiagramStyle({ editing }))}
+                />
+                <SettingChoiceRow
+                  title="Diagram color"
+                  description="The boxes of diagrams in notes."
+                  options={[
+                    { value: 'green', label: 'Green' },
+                    { value: 'grey', label: 'Gray' },
+                  ]}
+                  value={diagrams.colour}
+                  onChange={(colour) => setDiagrams(setDiagramStyle({ colour }))}
                 />
                 <SettingChoiceRow
                   title="Show cited papers"

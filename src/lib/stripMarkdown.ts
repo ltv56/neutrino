@@ -1,7 +1,12 @@
+import { findDiagrams } from './markdownDiagram';
 import { findMath } from './markdownMath';
 
 // Plain-text preview of markdown for list snippets. Not a parser: it only removes the common markers.
-export function stripMarkdown(markdown: string): string {
+export function stripMarkdown(note: string): string {
+  // The source of a diagram says little in a line; a snippet may cut it short
+  const markdown = findDiagrams(note)
+    .reduceRight((rest, { from, to }) => rest.slice(0, from) + rest.slice(to), note)
+    .replace(/^(?:`{3,}|~{3,})[ \t]*mermaid\b[\s\S]*/im, '');
   // Set aside, or the stars and brackets of a formula would go too
   const math = findMath(markdown);
   const text = math.reduceRight((rest, { from, to }, i) => `${rest.slice(0, from)}\uE000${i}\uE001${rest.slice(to)}`, markdown);

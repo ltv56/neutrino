@@ -49,4 +49,10 @@ describe('stripMarkdown', () => {
     expect(stripMarkdown('Take $x^*$ and $y^*$, **bold $a_1*b$**, for $5')).toBe('Take x^* and y^*, bold a_1*b, for $5');
     expect(stripMarkdown('Loss:\n$$\n- a\n+ [[1]]\n$$\nend')).toBe('Loss: - a + [[1]] end');
   });
+
+  it('leaves diagrams out, also one a snippet cuts short', () => {
+    expect(stripMarkdown('Before\n```mermaid\nflowchart LR\n  A[x] --> B\n```\nafter')).toBe('Before after');
+    expect(stripMarkdown('Before\n```mermaid\nflowchart LR\n  A[x] --...')).toBe('Before');
+    expect(stripMarkdown('```js\nmermaid\n```')).toBe('mermaid');
+  });
 });
