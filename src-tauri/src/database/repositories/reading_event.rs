@@ -185,12 +185,16 @@ impl ReadingEventRepository {
         self.parse_reading_event_rows(rows)
     }
 
+    /// In reading order. What has no place in the text (a figure, a page not read yet) ends its page.
     pub async fn find_by_document(&self, document_id: Uuid) -> DbResult<Vec<ReadingEvent>> {
         let document_id_str = document_id.to_string();
 
         let rows = sqlx::query_as::<_, ReadingEventRow>(
             "SELECT id, document_id, event_type, page_number, position_data, content, note, metadata, linked_note_id, session_id, created_at, updated_at
-             FROM reading_events WHERE document_id = ? ORDER BY page_number ASC, created_at ASC",
+             FROM reading_events WHERE document_id = ?
+             ORDER BY page_number ASC,
+                      CASE WHEN json_valid(anchor_json) THEN json_extract(anchor_json, '$.start') END ASC NULLS LAST,
+                      created_at ASC",
         )
         .bind(document_id_str)
         .fetch_all(&*self.pool)
@@ -529,6 +533,37 @@ mod session_tests {
             .await
             .unwrap();
         assert!(repo.find_highlight(created.id).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn a_document_lists_its_highlights_in_reading_order() {
+        let (pool, repo, doc, _session) = setup().await;
+        let page_text = "left column first, then the right column";
+        let mark = async |quote: &str, page: i32| {
+            let made = repo
+                .create(doc, "highlight".into(), page, None, Some(quote.into()), None, None, None)
+                .await
+                .unwrap();
+            if let Some(anchor) = crate::core::anchor::make_anchor_from_quote(page as u32, page_text, quote) {
+                repo.set_anchor(made.id, &anchor, None).await.unwrap();
+            }
+            made.id
+        };
+        // made out of order, as a reader who comes back to a page does
+        let next_page = mark("left", 2).await;
+        let figure = mark("not in the text", 1).await;
+        let right = mark("right", 1).await;
+        let left = mark("left", 1).await;
+        let broken = mark("first", 1).await;
+        sqlx::query("UPDATE reading_events SET anchor_json = '{' WHERE id = ?")
+            .bind(broken.to_string())
+            .execute(&*pool)
+            .await
+            .unwrap();
+
+        let ids: Vec<Uuid> = repo.find_by_document(doc).await.unwrap().iter().map(|h| h.id).collect();
+        // no place in the text: after the others of the page, oldest first
+        assert_eq!(ids, vec![left, right, figure, broken, next_page]);
     }
 
     #[tokio::test]
