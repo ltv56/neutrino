@@ -289,10 +289,10 @@ const PDFToolbar: React.FC<PDFToolbarProps> = ({
           </button>
         </Tooltip>
 
-        <Tooltip content={isPanelOpen ? 'Hide side panel' : 'Highlights and links'} placement="top">
+        <Tooltip content={isPanelOpen ? 'Hide side panel' : 'Highlights, note and links'} placement="top">
           <button
             type="button"
-            aria-label={isPanelOpen ? 'Hide side panel' : 'Highlights and links'}
+            aria-label={isPanelOpen ? 'Hide side panel' : 'Highlights, note and links'}
             aria-pressed={isPanelOpen}
             onClick={onTogglePanel}
             className={`${stripButton} inline-flex items-center ${isPanelOpen ? 'bg-[var(--bg-active)]' : ''}`}

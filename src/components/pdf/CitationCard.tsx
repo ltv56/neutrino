@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useContext, useEffect } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { highlightAccent } from '@/lib/highlightAccent';
 import type { PageCitation } from '@/lib/citations/citedAt';
@@ -7,12 +7,14 @@ import type { PaperFacts } from '@/lib/citations/library';
 import type { CitingPaper } from '@/lib/citations/sameWork';
 import { count, joinBroken, progressLabel, recall, withoutLabel } from '@/lib/citations/recall';
 import { openInBrowser } from './openInBrowser';
+import { openNoteBeside } from './openNote';
 import { openPaper } from './openPaper';
 import { log } from '@/lib/logger';
 import { useKnownPaper } from '@/hooks/useKnownPaper';
 import { documentService } from '@/services';
 import type { Highlight } from '@/types';
 import { FOCUS_RING_CLASS } from '@/constants/sidebar';
+import { PaneContext } from '@/contexts/PaneContext';
 
 interface CitationCardProps {
   cited: PageCitation[];
@@ -25,10 +27,6 @@ interface CitationCardProps {
   /** In the dock: the buttons go beside the title, as below the highlights they would be out of view. */
   isWide?: boolean;
 }
-
-const openNote = ({ id, title }: { id: string; title: string }): void => {
-  window.dispatchEvent(new CustomEvent('open-note-split-view', { detail: { noteId: id, title } }));
-};
 
 const ROW = `-mx-1.5 block w-[calc(100%+12px)] rounded px-1.5 py-1 text-left hover:bg-[var(--bg-popup-hover)] ${FOCUS_RING_CLASS}`;
 const BUTTON = `h-[26px] rounded-md px-2.5 hover:bg-[var(--bg-popup-hover)] ${FOCUS_RING_CLASS}`;
@@ -134,6 +132,7 @@ interface LibraryPaperProps extends Omit<CitationCardProps, 'cited'> {
 
 const LibraryPaper: React.FC<LibraryPaperProps> = ({ paper, onDone, onReady, onShowReference, isWide }) => {
   const known = useKnownPaper(paper.id);
+  const pane = useContext(PaneContext);
 
   useEffect(() => {
     if (known) onReady();
@@ -177,7 +176,7 @@ const LibraryPaper: React.FC<LibraryPaperProps> = ({ paper, onDone, onReady, onS
         </div>
       )}
       {note && (
-        <button type="button" className={`${ROW} -my-1 truncate`} onClick={act(() => openNote(note))}>
+        <button type="button" className={`${ROW} -my-1 truncate`} onClick={act(() => openNoteBeside(note.id, note.title, pane))}>
           <span style={{ color: 'var(--fg-secondary)' }}>Your note: </span>
           {note.title}
           {otherNotes.length > 0 && <span style={{ color: 'var(--fg-tertiary)' }}> +{otherNotes.length}</span>}

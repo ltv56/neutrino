@@ -24,7 +24,7 @@ import { filterHighlights, otherSessionOf } from '@/lib/highlightFilter';
 import { figuresGoToNote } from '@/lib/figureCapture';
 import { anchorRects, scaleRects, type Rect } from '@/lib/highlightGeometry';
 import { listNotice } from '@/lib/highlightList';
-import { panelPlace } from '@/lib/sidePanel';
+import { panelPlace, shownParts } from '@/lib/sidePanel';
 import { useExitFade, type ExitOptions } from '@/lib/useExitFade';
 import HighlightFilterMenu from './HighlightFilterMenu';
 import SelectionToolbar from './SelectionToolbar';
@@ -32,6 +32,8 @@ import AreaSelectLayer from './AreaSelectLayer';
 import AreaActions from './AreaActions';
 import PageSkeleton from './PageSkeleton';
 import PdfSidePanel from './PdfSidePanel';
+import PaperNotePanel from './PaperNotePanel';
+import { openNoteBeside } from './openNote';
 import FindBar from '@/components/common/FindBar';
 import FindMarks from './FindMarks';
 import LinkLayer from './LinkLayer';
@@ -44,6 +46,8 @@ import { usePdfReadingProgress } from '@/hooks/usePdfReadingProgress';
 import { usePdfJumpEvents } from '@/hooks/usePdfJumpEvents';
 import { useHighlightFilter } from '@/hooks/useHighlightFilter';
 import { useSidePanel } from '@/hooks/useSidePanel';
+import { usePaperNote } from '@/hooks/usePaperNote';
+import { isNoteTabShown } from '@/lib/noteTargets';
 import { useSessionsContext } from '@/hooks/sessions/useSessionsContext';
 import { useCitationPreferences } from '@/hooks/useCitationPreferences';
 import { usePaperCitations } from '@/hooks/usePaperCitations';
@@ -194,9 +198,14 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   const [paneWidth, setPaneWidth] = useState(0);
   const paneRef = useRef<HTMLDivElement>(null);
   const place = panelPlace(paneWidth);
-  const isLinksTabOpen = panel.isOpen && panel.tab === 'links';
+  const panelParts = shownParts(panel, place);
+  const isLinksTabOpen = panel.isOpen && panelParts.links;
+  const paperNote = usePaperNote(documentId);
+  const [isNoteActive, setIsNoteActive] = useState(false);
+  // a note in the side panel has the keys while the reader is in it
+  const hasKeys = isFocused && !(isNoteActive && paperNote.id);
   // the list has the same comments, and there is room for one dock under the page
-  const commentsGiveWay = panel.isOpen && (panel.tab === 'highlights' || place === 'dock');
+  const commentsGiveWay = panel.isOpen && (panelParts.highlights || place === 'dock');
   const [containerHeight, setContainerHeight] = useState(0);
   const linkCount = useLinkCount(documentId, 'document');
 
@@ -629,7 +638,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
   const commentTakesEsc = !editingId && shown.some((h) => h.id === activeId);
 
   usePdfKeyboardShortcuts({
-    isFocused,
+    isFocused: hasKeys,
     containerRef,
     goToPreviousPage,
     goToNextPage,
@@ -648,6 +657,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     createFromSelection,
     createFromArea,
     deleteHighlight,
+    panelId: viewerId,
+    adopt: paperNote.adopt,
   });
 
   const placeFigure = (area: Rect, choose: boolean): void => {
@@ -678,7 +689,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
 
   // Esc lets go of the marked citations, then of the cited paper, once nothing in front of them takes the key
   const isLit = lit !== null;
-  const citedTakesEsc = (isCitedBeside || isLit) && isFocused && !activeCardVisible && !find.isOpen && !isPickingArea && !pickedArea;
+  const citedTakesEsc = (isCitedBeside || isLit) && hasKeys && !activeCardVisible && !find.isOpen && !isPickingArea && !pickedArea;
   useEffect(() => {
     if (!citedTakesEsc) return;
     const onKey = (e: KeyboardEvent): void => {
@@ -746,6 +757,21 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     if (panel.isOpen && !isPanelShown) setClickedCitation(null);
     else panel.update({ isOpen: !panel.isOpen });
   };
+  const openNote = (noteId: string, title: string) => {
+    const isInPanel = isPanelShown && panelParts.note && paperNote.id === noteId;
+    // its tab is on screen in the other pane
+    if (!isInPanel && isNoteTabShown(noteId)) {
+      openNoteBeside(noteId, title, pane);
+      return;
+    }
+    if (place === 'dock') setClickedCitation(null);
+    paperNote.open(noteId);
+    panel.update({ isOpen: true, tab: 'note' });
+  };
+  const moveNoteBeside = (noteId: string, title: string) => {
+    panel.update(panelParts.highlights ? { tab: 'highlights', isStacked: false } : { isOpen: false });
+    openNoteBeside(noteId, title, pane);
+  };
   const sidePanel = place && (
     <PdfSidePanel
       documentId={documentId}
@@ -770,8 +796,22 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
             activateFromCard(null);
             openHighlight(h);
           }}
+          onOpenNote={openNote}
         />
       }
+      note={
+        <PaperNotePanel
+          panelId={viewerId}
+          documentId={documentId}
+          documentTitle={document?.title ?? ''}
+          sessionId={sessionId}
+          note={paperNote}
+          isActive={isFocused && isNoteActive}
+          onActive={setIsNoteActive}
+          onOpenBeside={moveNoteBeside}
+        />
+      }
+      onOpenNote={openNote}
       citedHere={<CitedHere papers={citedPapers} lit={lit} onPick={showCitedPlace} />}
     />
   );
@@ -806,6 +846,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       onDelete={deleteHighlight}
       onColor={recolor}
       sourceOf={sourceOf}
+      onOpenNote={openNote}
     />
   );
 
@@ -904,6 +945,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
                     onHighlight={(color) => void createFromSelection(undefined, color)}
                     onComment={() => void createFromSelection('comment')}
                     onQuoteToNote={(choose) => void addText(textSelection.text, choose)}
+                    panelId={viewerId}
                   />
                 )}
                 <AreaSelectLayer
@@ -1021,6 +1063,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
             onDelete={deleteHighlight}
             onColor={recolor}
             sourceOf={sourceOf}
+            onOpenNote={openNote}
           />
         )}
 

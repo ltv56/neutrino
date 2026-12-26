@@ -151,8 +151,8 @@ export function useWorkspaceTabs(splitViewOpen: boolean, onSplitViewChange: (isO
     }
   }, [focusedPane, showTab, tabs, secondaryTabs]);
 
-  const openNoteTab = useCallback((noteId: string, title?: string) => {
-    showTab(createNoteTab(noteId, title), focusedPane);
+  const openNoteTab = useCallback((noteId: string, title?: string, pane = focusedPane) => {
+    showTab(createNoteTab(noteId, title), pane);
   }, [focusedPane, showTab]);
 
   /** A note made just now opens on the left and leaves the focus where it was. */

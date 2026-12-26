@@ -3,7 +3,6 @@ import { Link2, Ellipsis, Pencil, Trash } from 'lucide-react';
 import type { Highlight } from '@/types';
 import type { CommentDraft } from '@/hooks/useHighlights';
 import { useNoteTitles } from '@/hooks/useNoteTitles';
-import { openNoteBeside } from './openNote';
 import { useToast } from '@/contexts/ToastContext';
 import { highlightAccent } from '@/lib/highlightAccent';
 import { isFigure } from '@/lib/comments';
@@ -29,6 +28,7 @@ interface CommentCardProps {
   onColor: (color: string) => void;
   /** The other session it was made in. */
   source?: string;
+  onOpenNote: (noteId: string, title: string) => void;
   onHeight: (id: string, height: number) => void;
 }
 
@@ -48,6 +48,7 @@ const CommentCard: React.FC<CommentCardProps> = ({
   onDelete,
   onColor,
   source,
+  onOpenNote,
   onHeight,
 }) => {
   const toast = useToast();
@@ -231,7 +232,7 @@ const CommentCard: React.FC<CommentCardProps> = ({
           ) : (
             <div style={{ color: 'var(--fg-tertiary)' }}>No comment</div>
           )}
-          {highlight.linked_note_id && <LinkedNote id={highlight.linked_note_id} />}
+          {highlight.linked_note_id && <LinkedNote id={highlight.linked_note_id} onOpen={onOpenNote} />}
         </>
       )}
     </div>
@@ -239,13 +240,13 @@ const CommentCard: React.FC<CommentCardProps> = ({
 };
 
 /** Nothing until the title is known, or when the note is gone. */
-const LinkedNote: React.FC<{ id: string }> = ({ id }) => {
+const LinkedNote: React.FC<{ id: string; onOpen: (noteId: string, title: string) => void }> = ({ id, onOpen }) => {
   const title = useNoteTitles([id]).get(id);
   return title ? (
     <button
       type="button"
-      onClick={() => openNoteBeside(id, title)}
-      data-tooltip="Open note beside"
+      onClick={() => onOpen(id, title)}
+      data-tooltip="Open note"
       className={`mt-1.5 flex max-w-full items-center gap-1 rounded text-[11px] hover:underline ${FOCUS_RING_CLASS}`}
       style={{ color: 'var(--info-text)' }}
     >

@@ -6,7 +6,6 @@ import { highlightAccent } from '@/lib/highlightAccent';
 import { groupByPage, nearestGroup, quoteOf, type ListNotice } from '@/lib/highlightList';
 import { moveMenuFocus } from '@/lib/menuKeys';
 import type { Highlight } from '@/types';
-import { openNoteBeside } from './openNote';
 
 interface HighlightListProps {
   /** Of the whole document, already filtered, in reading order. */
@@ -22,6 +21,7 @@ interface HighlightListProps {
   onNotice: (action: ListNotice['action']) => void;
   sourceOf: (highlight: Highlight) => string | undefined;
   onPick: (highlight: Highlight) => void;
+  onOpenNote: (noteId: string, title: string) => void;
 }
 
 const HEADER_HEIGHT = 28;
@@ -40,10 +40,11 @@ interface RowProps {
   noteTitle: string | undefined;
   source: string | undefined;
   onPick: (highlight: Highlight) => void;
+  onOpenNote: (noteId: string, title: string) => void;
 }
 
 // The viewer renders on every step of a zoom, and a paper can have hundreds of rows
-const Row = memo<RowProps>(function Row({ highlight, isSelected, isFaded, isTabStop, noteTitle, source, onPick }) {
+const Row = memo<RowProps>(function Row({ highlight, isSelected, isFaded, isTabStop, noteTitle, source, onPick, onOpenNote }) {
   const comment = highlight.note?.trim();
   const noteId = highlight.linked_note_id;
   const tabIndex = isTabStop ? 0 : -1;
@@ -79,9 +80,9 @@ const Row = memo<RowProps>(function Row({ highlight, isSelected, isFaded, isTabS
         <button
           type="button"
           tabIndex={tabIndex}
-          data-tooltip="Open note beside"
+          data-tooltip="Open note"
           onMouseDown={(e) => e.preventDefault()}
-          onClick={() => openNoteBeside(noteId, noteTitle)}
+          onClick={() => onOpenNote(noteId, noteTitle)}
           className={`-mt-1 mb-1 ml-[21px] flex max-w-[calc(100%-1.75rem)] items-center gap-1 rounded px-1 py-0.5 text-[11px] hover:underline ${FOCUS_RING_CLASS}`}
           style={{ color: 'var(--info-text)' }}
         >
@@ -106,13 +107,15 @@ const HighlightList: React.FC<HighlightListProps> = ({
   onNotice,
   sourceOf,
   onPick,
+  onOpenNote,
 }) => {
   const listRef = useRef<HTMLDivElement>(null);
-  const onPickRef = useRef(onPick);
+  const actionsRef = useRef({ onPick, onOpenNote });
   useLayoutEffect(() => {
-    onPickRef.current = onPick;
+    actionsRef.current = { onPick, onOpenNote };
   });
-  const pick = useCallback((highlight: Highlight) => onPickRef.current(highlight), []);
+  const pick = useCallback((highlight: Highlight) => actionsRef.current.onPick(highlight), []);
+  const openNote = useCallback((noteId: string, title: string) => actionsRef.current.onOpenNote(noteId, title), []);
   const hasScrolledRef = useRef(false);
   const groups = useMemo(() => groupByPage(highlights), [highlights]);
   const titles = useNoteTitles(highlights.flatMap((h) => h.linked_note_id ?? []));
@@ -197,6 +200,7 @@ const HighlightList: React.FC<HighlightListProps> = ({
                 noteTitle={h.linked_note_id && titles.get(h.linked_note_id)}
                 source={sourceOf(h)}
                 onPick={pick}
+                onOpenNote={openNote}
               />
             ))}
           </section>

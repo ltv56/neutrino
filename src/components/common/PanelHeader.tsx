@@ -12,7 +12,7 @@ interface PanelHeaderProps {
 
 const PanelHeader: React.FC<PanelHeaderProps> = ({ closeLabel, onClose, isCompact = false, children }) => (
   <div
-    className={`flex flex-shrink-0 items-center justify-between gap-2 px-2 ${isCompact ? 'h-9 pt-1' : 'h-10'}`}
+    className={`@container flex flex-shrink-0 items-center justify-between gap-2 px-2 ${isCompact ? 'h-9 pt-1' : 'h-10'}`}
     style={isCompact ? undefined : { borderBottom: '1px solid var(--border)' }}
   >
     {children}

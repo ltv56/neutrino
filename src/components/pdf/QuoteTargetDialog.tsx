@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Plus } from 'lucide-react';
 import { noteService } from '@/services';
+import { freeTitle } from '@/lib/paperNote';
 import { useExitFade } from '@/lib/useExitFade';
 
 interface NoteOption {
@@ -12,7 +13,8 @@ interface NoteOption {
 interface QuoteTargetDialogProps {
   anchor: { x: number; y: number }; // bottom-left of the quoted text
   from?: { noteId: string; title: string; box: DOMRect }; // moving: grows out of that toast
-  what: 'quote' | 'figure';
+  what: 'quote' | 'figure' | null; // null: nothing to add, the note is only opened
+  currentId?: string; // open already, so not offered
   defaultTitle: string;
   sessionId?: string; // titles are unique per session
   onPick: (note: NoteOption) => void;
@@ -23,8 +25,8 @@ interface QuoteTargetDialogProps {
 const LIMIT = 5;
 const MIN_MOVE_WIDTH = 260; // a short toast is too narrow for a list
 
-/** Asks where a quote goes: when no note is open, or to move it from the "Added to" toast. */
-const QuoteTargetDialog: React.FC<QuoteTargetDialogProps> = ({ anchor, from, what, defaultTitle, sessionId, onPick, onCreate, onClose }) => {
+/** Picks a note, or makes one: for a quote when no note is open, to move it from the "Added to" toast, or to open. */
+const QuoteTargetDialog: React.FC<QuoteTargetDialogProps> = ({ anchor, from, what, currentId, defaultTitle, sessionId, onPick, onCreate, onClose }) => {
   const boxRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({ left: anchor.x, top: anchor.y + 6 });
   const [search, setSearch] = useState('');
@@ -76,10 +78,12 @@ const QuoteTargetDialog: React.FC<QuoteTargetDialogProps> = ({ anchor, from, wha
   }, [anchor, notes]);
 
   const moveWidth = from ? Math.max(from.box.width, MIN_MOVE_WIDTH) : 0;
-  const newTitle = search.trim() || defaultTitle;
+  const inSession = existing.filter((n) => (n.session_id ?? undefined) === sessionId);
+  // a quote joins the note of that name, while a reader who opens one may want a second
+  const newTitle = search.trim() || (what ? defaultTitle : freeTitle(defaultTitle, inSession.map((n) => n.title)));
   // a note that already has the title "Create" would use
-  const same = existing.find((n) => n.title === newTitle && (n.session_id ?? undefined) === sessionId);
-  const others = (notes ?? []).filter((n) => n.id !== from?.noteId);
+  const same = inSession.find((n) => n.title === newTitle);
+  const others = (notes ?? []).filter((n) => n.id !== from?.noteId && n.id !== currentId);
   const found = (from && !search.trim() ? [{ id: from.noteId, title: from.title }, ...others] : others).slice(0, LIMIT);
   // Creating a second note with a taken title would fail, so that row adds to the existing one
   const showLast = !same || !found.some((n) => n.id === same.id);
@@ -129,7 +133,7 @@ const QuoteTargetDialog: React.FC<QuoteTargetDialogProps> = ({ anchor, from, wha
         <div
           ref={boxRef}
           role="dialog"
-          aria-label={`Add ${what} to note`}
+          aria-label={what ? `Add ${what} to note` : 'Open a note'}
           onKeyDown={onKeyDown}
           className={`fixed rounded-lg ${from ? 'toast-expand' : 'w-60 motion-popover'}`}
           style={{
@@ -144,7 +148,7 @@ const QuoteTargetDialog: React.FC<QuoteTargetDialogProps> = ({ anchor, from, wha
             autoFocus
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder={`Add ${what} to…`}
+            placeholder={what ? `Add ${what} to…` : 'Open a note…'}
             className="mb-1 w-full rounded-md px-2 py-1 text-xs"
             style={{ background: 'var(--bg-secondary)', border: '1px solid transparent', color: 'var(--fg-primary)' }}
           />
@@ -155,7 +159,7 @@ const QuoteTargetDialog: React.FC<QuoteTargetDialogProps> = ({ anchor, from, wha
           )}
           <div className="my-1" style={{ borderTop: '1px solid var(--border)' }} />
           {showLast &&
-            row(found.length, <Plus size={13} />, <>{same ? 'Add to' : 'Create'} <strong>{newTitle}</strong></>, 'var(--link-text)')}
+            row(found.length, <Plus size={13} />, <>{same ? (what ? 'Add to' : 'Open') : 'Create'} <strong>{newTitle}</strong></>, 'var(--link-text)')}
           </div>
           {from && (
             <div className="flex min-h-9 items-center gap-2 pl-3.5 pr-1" style={{ borderTop: '1px solid var(--pane-focus)' }}>

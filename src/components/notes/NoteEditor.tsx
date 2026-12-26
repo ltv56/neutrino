@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useContext, useRef } from 'react';
 import { PaneContext } from '@/contexts/PaneContext';
-import { focusTarget, registerTarget, removeBlock, blockRange } from '@/lib/noteTargets';
+import { focusTarget, registerTarget, removeBlock, blockRange, type NoteTarget } from '@/lib/noteTargets';
+import { saveNoteText } from '@/services/noteText';
 import { remoteContent } from '@/lib/remoteContent';
 import { noteService, noteLinkService } from '@/services';
 import { NOTE_MOVED, type NoteMoved } from '@/services/noteMove';
@@ -37,6 +38,9 @@ interface NoteEditorProps {
   documentId?: string;
   onSave?: (noteId: string) => void;
   isFocused?: boolean; // Only the focused split pane answers Ctrl+F
+  autoFocus?: boolean;
+  // In the side panel of a PDF: narrow margins, and `actions` in place of its own Links
+  panel?: { id: string; actions: React.ReactNode };
 }
 
 export const NoteEditor: React.FC<NoteEditorProps> = ({
@@ -45,7 +49,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   documentId,
   onSave,
   isFocused = true,
+  autoFocus = false,
+  panel,
 }) => {
+  const isInPanel = panel !== undefined;
+  const panelId = panel?.id;
   const toast = useToast();
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
@@ -546,20 +554,22 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
   useEffect(() => {
     if (!currentNoteId || isLoading || (noteId && noteId !== currentNoteId)) return;
-    const off = registerTarget({
+    const target: NoteTarget = {
       id: currentNoteId,
+      panelId,
       title: () => quoteRef.current.title,
       insert: (block) => quoteRef.current.insert(block),
       remove: (block) => quoteRef.current.remove(block),
-    });
+    };
+    const off = registerTarget(target);
     const root = rootRef.current;
-    const onFocus = (): void => focusTarget(currentNoteId);
+    const onFocus = (): void => focusTarget(target);
     root?.addEventListener('focusin', onFocus);
     return () => {
       root?.removeEventListener('focusin', onFocus);
       off();
     };
-  }, [currentNoteId, noteId, isLoading]);
+  }, [currentNoteId, noteId, isLoading, panelId]);
 
 
 
@@ -573,7 +583,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       const pending = pendingSaveRef.current;
       if (pending) {
         pendingSaveRef.current = null;
-        void noteService.update(pending.noteId, pending.title, pending.content).catch(() => {});
+        // another editor can have the note open
+        void saveNoteText(pending.noteId, pending.title, pending.content, instanceIdRef.current)
+          .then(() => window.dispatchEvent(new CustomEvent('links-updated', { detail: { noteId: pending.noteId } })))
+          .catch((err) => log.error('Failed to save the last edit of a note:', err));
       }
     };
     window.addEventListener('beforeunload', flushPending);
@@ -646,13 +659,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         showToolbar={showToolbar}
         onToggleToolbar={toggleToolbar}
         onExport={() => void exportMarkdown()}
+        panelActions={panel?.actions}
       />
 
       {/* Content */}
       <div
-        className="relative flex-1 overflow-hidden flex justify-center px-4"
+        className={`relative flex-1 overflow-hidden flex justify-center ${isInPanel ? '' : 'px-4'}`}
         // the title moves down so the bar does not cover it
-        style={{ paddingTop: find.isOpen ? (find.isReplacing ? 64 : 32) : undefined }}
+        style={{ paddingTop: find.isOpen ? (find.isReplacing ? 64 : 32) + (isInPanel ? 14 : 0) : undefined }}
       >
         {find.isOpen && (
           <NoteFindBar find={find} canReplace={!readingMode} side={isBacklinksPanelOpen && !canDockLinks ? 'left' : 'right'} />
@@ -660,7 +674,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         <div className="h-full flex flex-col w-full" style={{ maxWidth: '800px' }}>
           {showToolbar && !readingMode && (
             <div
-              className="mx-8 mt-2 overflow-hidden rounded-md"
+              className={`${isInPanel ? 'mx-3' : 'mx-8'} mt-2 overflow-hidden rounded-md`}
               style={{ backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border)' }}
             >
               <MarkdownToolbar onInsert={handleInsert} editorViewRef={editorViewRef} />
@@ -668,7 +682,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           )}
 
           {/* Title input */}
-          <div className="pr-8 pt-6 pb-2 relative" style={{ paddingLeft: 'calc(2rem + 6px)' }}>
+          <div
+            className={`relative ${isInPanel ? 'pr-4 pt-1.5 pb-1' : 'pr-8 pt-6 pb-2'}`}
+            style={{ paddingLeft: isInPanel ? 'calc(1rem + 6px)' : 'calc(2rem + 6px)' }}
+          >
             <input
               ref={titleInputRef}
               type="text"
@@ -688,7 +705,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               style={{
                 backgroundColor: 'transparent',
                 color: 'var(--fg-primary)',
-                fontSize: '2rem',
+                fontSize: isInPanel ? '1.2rem' : '2rem',
                 lineHeight: '1.2',
                 margin: 0,
                 padding: 0,
@@ -704,7 +721,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           </div>
 
           {/* Editor */}
-          <div className="flex-1 px-8 pb-8 overflow-hidden">
+          <div className={`flex-1 overflow-hidden ${isInPanel ? 'px-4 pb-2' : 'px-8 pb-8'}`}>
             <div
               className="note-body h-full overflow-hidden"
               onFocus={() => {
@@ -715,7 +732,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 content={content}
                 onChange={handleContentChange}
                 placeholder="Start writing..."
-                autoFocus={false}
+                autoFocus={autoFocus}
                 readOnly={readingMode}
                 onEditorReady={(view) => { editorViewRef.current = view; }}
                 sessionId={sessionId}
