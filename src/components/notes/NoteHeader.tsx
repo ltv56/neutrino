@@ -15,6 +15,8 @@ interface NoteHeaderProps {
   showToolbar: boolean;
   onToggleToolbar: () => void;
   onExport: () => void;
+  /** In a side panel: these take the place of the Links button. */
+  panelActions?: React.ReactNode;
 }
 
 interface MenuItemProps {
@@ -58,6 +60,7 @@ const NoteHeader: React.FC<NoteHeaderProps> = ({
   showToolbar,
   onToggleToolbar,
   onExport,
+  panelActions,
 }) => {
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const closeMenu = useCallback(() => setMenuAnchor(null), []);
@@ -68,8 +71,8 @@ const NoteHeader: React.FC<NoteHeaderProps> = ({
   };
 
   return (
-    <div className="flex items-center justify-end gap-1 px-3 py-1.5">
-      <div role="status" className="flex min-w-0 items-center gap-1 text-xs mr-1">
+    <div className={`flex shrink-0 items-center justify-end ${panelActions ? 'pl-[22px] pr-2 pt-1.5' : 'gap-1 px-3 py-1.5'}`}>
+      <div role="status" className={`flex min-w-0 items-center gap-1 text-xs ${panelActions ? 'mr-auto' : 'mr-1'}`}>
         {status?.kind === 'saved' && <span style={{ color: 'var(--fg-tertiary)' }}>Saved</span>}
         {status?.kind === 'failed' && (
           <>
@@ -80,15 +83,17 @@ const NoteHeader: React.FC<NoteHeaderProps> = ({
           </>
         )}
       </div>
-      <button
-        type="button"
-        aria-pressed={isLinksOpen}
-        onClick={onToggleLinks}
-        className={`${BUTTON_CLASS} ${isLinksOpen ? 'bg-[var(--bg-active)]' : ''}`}
-        style={{ color: isLinksOpen ? 'var(--fg-primary)' : 'var(--fg-secondary)' }}
-      >
-        Links {linkCount}
-      </button>
+      {panelActions ?? (
+        <button
+          type="button"
+          aria-pressed={isLinksOpen}
+          onClick={onToggleLinks}
+          className={`${BUTTON_CLASS} ${isLinksOpen ? 'bg-[var(--bg-active)]' : ''}`}
+          style={{ color: isLinksOpen ? 'var(--fg-primary)' : 'var(--fg-secondary)' }}
+        >
+          Links {linkCount}
+        </button>
+      )}
       <button
         type="button"
         aria-label="Note options"

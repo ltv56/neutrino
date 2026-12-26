@@ -7,7 +7,7 @@ import { highlightAccent } from '@/lib/highlightAccent';
 import { formatCommentTime } from '@/lib/formatCommentTime';
 import { hasComment, isFigure } from '@/lib/comments';
 import { anchorRects } from '@/lib/highlightGeometry';
-import type { Pulse } from '@/hooks/useHighlights';
+import type { CommentDraft, Pulse } from '@/hooks/useHighlights';
 
 interface CommentDockProps {
   highlights: Highlight[];
@@ -21,9 +21,11 @@ interface CommentDockProps {
   onSave: (highlight: Highlight, note: string, linkedNoteId: string | undefined) => Promise<void>;
   onCancel: (highlight: Highlight) => void;
   onDraftChange?: (id: string, note: string, linkedNoteId: string | undefined) => void;
+  draftOf?: (id: string) => CommentDraft | undefined;
   onDelete: (highlight: Highlight) => void;
   onColor: (highlight: Highlight, color: string) => void;
   sourceOf?: (highlight: Highlight) => string | undefined;
+  onOpenNote: (noteId: string, title: string) => void;
 }
 
 const noHeight = (): void => {};
@@ -40,9 +42,11 @@ const CommentDock: React.FC<CommentDockProps> = ({
   onSave,
   onCancel,
   onDraftChange,
+  draftOf,
   onDelete,
   onColor,
   sourceOf,
+  onOpenNote,
 }) => {
   const listRef = useRef<HTMLDivElement>(null);
   // top of the page first, like the cards beside a wide page
@@ -115,9 +119,11 @@ const CommentDock: React.FC<CommentDockProps> = ({
               onSave={(note, linkedNoteId) => onSave(h, note, linkedNoteId)}
               onCancel={() => onCancel(h)}
               onDraftChange={onDraftChange ? (note, linkedNoteId) => onDraftChange(h.id, note, linkedNoteId) : undefined}
+              draft={draftOf?.(h.id)}
               onDelete={() => onDelete(h)}
               onColor={(color) => onColor(h, color)}
               source={sourceOf?.(h)}
+              onOpenNote={onOpenNote}
               onHeight={noHeight}
             />
           </div>

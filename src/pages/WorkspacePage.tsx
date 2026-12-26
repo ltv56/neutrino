@@ -142,8 +142,10 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
   // Listen for split view requests
   useEffect(() => {
     const handleOpenNoteSplitView = (e: CustomEvent) => {
-      const { noteId, title } = e.detail;
-      openInSplitView(createNoteTab(noteId, title));
+      const { noteId, title, from } = e.detail;
+      // beside the pane that asks, which can be the right one
+      if (from === 'secondary') openNoteTab(noteId, title, 'primary');
+      else openInSplitView(createNoteTab(noteId, title));
     };
 
     const handleOpenDocumentSplitView = (e: CustomEvent) => {
@@ -177,7 +179,7 @@ const WorkspacePage: React.FC<WorkspacePageProps> = ({
       window.removeEventListener('open-note-split-view', handleOpenNoteSplitView as EventListener);
       window.removeEventListener('open-document-split-view', handleOpenDocumentSplitView as EventListener);
     };
-  }, [openInSplitView, focusPane, tabs, activeTabId, secondaryTabs, activeSecondaryTabId, splitViewOpen]);
+  }, [openInSplitView, openNoteTab, focusPane, tabs, activeTabId, secondaryTabs, activeSecondaryTabId, splitViewOpen]);
 
   // Ctrl+W, Ctrl+Tab and Ctrl+Shift+Tab, in the focused pane
   useEffect(() => {

@@ -135,6 +135,24 @@ cd src-tauri && cargo test selection -- --ignored --test-threads=1   # clipboard
 - A PDF with an outline shows `Contents` at the left end of the bar under the page (an icon in a narrow pane); one without an outline shows nothing.
 - The list opens on the section being read. Arrow keys, `Home` and `End` move, `Enter` or a click goes there and closes it, `Esc` or a click elsewhere closes it. `Alt+Left` returns.
 
+## Highlights of a paper (by hand)
+
+- The panel button at the right end of the bar under the page opens `Highlights`, `Note` and `Links`. It stands beside the page, or under it in a narrow pane, and the next PDF opens with it as it was left. Its left edge can be dragged.
+- `Highlights` lists every highlight and comment by page, in reading order; figures come last on their page. A click goes to the passage, which flashes, and `Alt+Left` returns. `Tab` into the list, then the arrow keys, `Home`, `End` and `Enter`.
+- Turning the page moves the list along, unless the pointer is over it. Adding, recoloring, deleting and `Undo` show at once, in both panes of a split.
+- The list follows the highlight filter: a line at the top says how many are hidden and why, with `Show`.
+- While the list is open the comments beside the page step aside; the margin markers still open a card. The comments button closes the list and brings them back.
+- A highlight linked to a note names it, in the list and on its card; a click opens the note in the `Note` tab, or goes to it when it is on screen in the other pane.
+
+## Note beside a PDF (by hand)
+
+- `Note` opens the note last used with the paper. Without one it lists the notes that link to the paper, with `New note` (named after the paper) and `Choose a note…`.
+- `Quote to Note` and captured figures go into the note open there. The first quote of a paper without a note opens its note in the tab.
+- `Change note` picks or creates another note. The split view button moves the note to the other pane and leaves the highlights, or closes the panel.
+- The button beside `×` stacks the highlights above the note; a click on a tab shows that tab alone. Under the page there is room for one tab only.
+- `Ctrl+F` and `Ctrl+H` search the note after a click in it, and the PDF after a click on the page.
+- Type and switch tab, close the panel or open the split view at once: the last letters stay, also in the other pane when it shows the same note.
+
 ## Find and replace in a note (by hand)
 
 - `Ctrl+F` in a note opens the same bar as in a PDF; selected text becomes the search. Case and accents are ignored. A match inside a quote outlines its card. `Esc` closes and returns to the text.

@@ -1,5 +1,8 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useContext, useState } from 'react';
+import { openNoteBeside } from '@/components/pdf/openNote';
 import { highlightService, noteLinkService, noteService } from '@/services';
+import { saveNoteText } from '@/services/noteText';
+import { PaneContext } from '@/contexts/PaneContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useSessionsContext } from '@/hooks/sessions/useSessionsContext';
 import type { useHighlights } from '@/hooks/useHighlights';
@@ -15,18 +18,12 @@ const syncNoteLinks = (noteId: string, content: string): Promise<void> =>
     .syncLinks(noteId, noteLinkService.parseLinks(content))
     .catch((err) => console.error('Failed to sync note links:', err));
 
-// A note no editor has open: write it and keep its links in step, as the editor's save would
-const saveClosedNote = async (noteId: string, title: string, content: string): Promise<void> => {
-  await noteService.update(noteId, title, content);
-  await syncNoteLinks(noteId, content);
-};
-
 interface Quote {
   markdown: string;
   highlight: Highlight;
   anchor: { x: number; y: number };
   // set when moving an added quote: it stays in that note until another one is picked
-  from?: { noteId: string; title: string; box: DOMRect; takeBack: () => Promise<void> };
+  from?: { noteId: string; title: string; box: DOMRect; takeBack: () => Promise<void>; isPaperNote: boolean };
 }
 
 type Highlights = ReturnType<typeof useHighlights>;
@@ -34,15 +31,20 @@ type Highlights = ReturnType<typeof useHighlights>;
 interface QuoteToNoteOptions extends Pick<Highlights, 'createFromSelection' | 'createFromArea' | 'deleteHighlight'> {
   /** undefined until the document is loaded: nothing can be quoted then. */
   docTitle: string | undefined;
+  /** The side panel of this PDF: a note open there comes first. */
+  panelId: string;
+  /** Makes it the note of the paper, if that has none or has `insteadOf`. True when it did. */
+  adopt: (noteId: string, insteadOf?: string) => boolean;
 }
 
 export const nameOf = (h: Highlight): 'quote' | 'figure' => (isFigure(h) ? 'figure' : 'quote');
 
 /** Puts what the reader marked in the PDF into a note, or asks which note first. */
-export function useQuoteToNote({ docTitle, createFromSelection, createFromArea, deleteHighlight }: QuoteToNoteOptions) {
+export function useQuoteToNote({ docTitle, createFromSelection, createFromArea, deleteHighlight, panelId, adopt }: QuoteToNoteOptions) {
   /** A quote that waits for the reader to pick its note. */
   const [pending, setPending] = useState<Quote | null>(null);
   const { currentSession } = useSessionsContext();
+  const pane = useContext(PaneContext);
   const { success: showSuccess, error: showError } = useToast();
   const sessionId = currentSession?.id;
 
@@ -54,7 +56,7 @@ export function useQuoteToNote({ docTitle, createFromSelection, createFromArea, 
       try {
         let noteId: string;
         let title: string;
-        const open = 'id' in target ? findTarget(target.id) : undefined;
+        const open = 'id' in target ? findTarget(target.id, panelId) : undefined;
         if (open) {
           open.insert(markdown);
           noteId = open.id;
@@ -63,7 +65,7 @@ export function useQuoteToNote({ docTitle, createFromSelection, createFromArea, 
           const note = await noteService.getById(target.id);
           if (!note) throw new Error('note not found');
           ({ id: noteId, title } = note);
-          await saveClosedNote(noteId, title, appendToNote(note.content, `${markdown}\n`));
+          await saveNoteText(noteId, title, appendToNote(note.content, `${markdown}\n`));
         } else {
           const note = await noteService.create(sessionId ?? null, null, null, target.newTitle, `${markdown}\n`);
           ({ id: noteId, title } = note);
@@ -75,10 +77,12 @@ export function useQuoteToNote({ docTitle, createFromSelection, createFromArea, 
           .linkToNote(highlightId, noteId)
           .catch(() => showError(`Added to ${title}, but the highlight is not linked to it`));
         window.dispatchEvent(new CustomEvent('links-updated', { detail: { noteId } }));
+        const { from } = quote;
+        const isPaperNote = adopt(noteId, from?.isPaperNote ? from.noteId : undefined);
 
         // The note may have been opened or closed since, so look it up again
         const takeBack = async (): Promise<void> => {
-          const now = findTarget(noteId);
+          const now = findTarget(noteId, panelId);
           if (now) {
             if (!now.remove(markdown)) throw new Error('quote was edited');
             return;
@@ -86,18 +90,18 @@ export function useQuoteToNote({ docTitle, createFromSelection, createFromArea, 
           const note = await noteService.getById(noteId);
           const rest = note && removeBlock(note.content, markdown);
           if (!note || rest === null) throw new Error('quote was edited');
-          await saveClosedNote(noteId, note.title, rest);
+          await saveNoteText(noteId, note.title, rest);
         };
         const failed = (): void => showError(`Could not undo: the ${nameOf(highlight)} in ${title} was changed`);
         showSuccess(open ? `Added to ${title}` : 'Added to', 8000, [
           // a closed note: its name is the way to open it
           ...(open
             ? []
-            : [{ label: title, inline: true, onClick: () => window.dispatchEvent(new CustomEvent('open-note-split-view', { detail: { noteId, title } })) }]),
+            : [{ label: title, inline: true, onClick: () => openNoteBeside(noteId, title, pane) }]),
           { label: 'Undo', onClick: () => void takeBack().then(() => deleteHighlight(highlight, { undoable: false }))
             .then(() => window.dispatchEvent(new CustomEvent('links-updated', { detail: { noteId } }))).catch(failed) },
           // the toast grows into the picker, so it opens where Change was clicked
-          { label: 'Change', onClick: (box: DOMRect) => setPending({ ...quote, from: { noteId, title, box, takeBack } }) },
+          { label: 'Change', onClick: (box: DOMRect) => setPending({ ...quote, from: { noteId, title, box, takeBack, isPaperNote } }) },
         ]);
         return true;
       } catch (err) {
@@ -107,7 +111,7 @@ export function useQuoteToNote({ docTitle, createFromSelection, createFromArea, 
         return false;
       }
     },
-    [sessionId, showSuccess, showError, deleteHighlight]
+    [sessionId, showSuccess, showError, deleteHighlight, pane, panelId, adopt]
   );
 
   const send = (target: { id: string } | { newTitle: string }): void => {
@@ -137,7 +141,7 @@ export function useQuoteToNote({ docTitle, createFromSelection, createFromArea, 
     // Read before creating the highlight, which clears the selection
     const rect = window.getSelection()?.getRangeAt(0).getBoundingClientRect();
     const anchor = { x: rect?.left ?? window.innerWidth / 2, y: rect?.bottom ?? 120 };
-    const note = choose ? undefined : currentTarget();
+    const note = choose ? undefined : currentTarget(panelId);
 
     const created = await createFromSelection();
     if (created) addOrAsk({ markdown: formatQuoteBlock(text, docTitle, created.page_number, created.id), highlight: created, anchor }, note);
@@ -145,7 +149,7 @@ export function useQuoteToNote({ docTitle, createFromSelection, createFromArea, 
 
   const addFigure = async (area: Rect, anchor: Quote['anchor'], choose: boolean): Promise<void> => {
     if (!docTitle) return;
-    const note = choose ? undefined : currentTarget();
+    const note = choose ? undefined : currentTarget(panelId);
 
     const created = await createFromArea(area);
     if (created) addOrAsk({ markdown: formatFigureBlock(docTitle, created.page_number, created.id), highlight: created, anchor }, note);

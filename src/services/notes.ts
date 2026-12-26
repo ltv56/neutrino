@@ -44,6 +44,17 @@ export interface DatabaseIntegrityCheck {
   warnings: string[];
 }
 
+// Writes on their way, by note: an editor can close and another open the same note before its last save lands
+const writes = new Map<string, Promise<unknown>>();
+
+function trackWrite(noteId: string, write: Promise<void>): Promise<void> {
+  const all = Promise.allSettled([writes.get(noteId), write]).then(() => {
+    if (writes.get(noteId) === all) writes.delete(noteId);
+  });
+  writes.set(noteId, all);
+  return write;
+}
+
 export const noteService = {
   // Resolves to the written path, or null when the save dialog is cancelled.
   async exportMarkdown(title: string, content: string): Promise<string | null> {
@@ -75,6 +86,7 @@ export const noteService = {
    * Get note by ID
    */
   async getById(noteId: string): Promise<Note | null> {
+    await writes.get(noteId);
     return await invoke('get_note', { noteId });
   },
 
@@ -90,7 +102,7 @@ export const noteService = {
    */
   async update(noteId: string, title: string, content: string): Promise<void> {
     try {
-      return await invoke('update_note', { noteId, title, content });
+      return await trackWrite(noteId, invoke('update_note', { noteId, title, content }));
     } catch (err) {
       // If database error, check integrity
       const errorMessage = err instanceof Error ? err.message : String(err);

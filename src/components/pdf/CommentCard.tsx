@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link2, Ellipsis, Pencil, Trash } from 'lucide-react';
 import type { Highlight } from '@/types';
+import type { CommentDraft } from '@/hooks/useHighlights';
+import { useNoteTitles } from '@/hooks/useNoteTitles';
 import { useToast } from '@/contexts/ToastContext';
 import { highlightAccent } from '@/lib/highlightAccent';
 import { isFigure } from '@/lib/comments';
@@ -20,10 +22,13 @@ interface CommentCardProps {
   onSave: (note: string, linkedNoteId: string | undefined) => Promise<void>;
   onCancel: () => void;
   onDraftChange?: (note: string, linkedNoteId: string | undefined) => void;
+  /** What was typed before the card moved to another place. */
+  draft?: CommentDraft;
   onDelete: () => void;
   onColor: (color: string) => void;
   /** The other session it was made in. */
   source?: string;
+  onOpenNote: (noteId: string, title: string) => void;
   onHeight: (id: string, height: number) => void;
 }
 
@@ -39,15 +44,17 @@ const CommentCard: React.FC<CommentCardProps> = ({
   onSave,
   onCancel,
   onDraftChange,
+  draft,
   onDelete,
   onColor,
   source,
+  onOpenNote,
   onHeight,
 }) => {
   const toast = useToast();
   const rootRef = useRef<HTMLDivElement>(null);
-  const [note, setNote] = useState(highlight.note ?? '');
-  const [linkedNoteId, setLinkedNoteId] = useState(highlight.linked_note_id);
+  const [note, setNote] = useState((editing ? draft?.note : undefined) ?? highlight.note ?? '');
+  const [linkedNoteId, setLinkedNoteId] = useState(editing && draft ? draft.linkedNoteId : highlight.linked_note_id);
   const [saving, setSaving] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
 
@@ -225,15 +232,28 @@ const CommentCard: React.FC<CommentCardProps> = ({
           ) : (
             <div style={{ color: 'var(--fg-tertiary)' }}>No comment</div>
           )}
-          {highlight.linked_note_id && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 6, fontSize: 11, color: 'var(--fg-secondary)' }}>
-              <Link2 size={11} style={{ color: 'var(--info)' }} /> Linked note
-            </div>
-          )}
+          {highlight.linked_note_id && <LinkedNote id={highlight.linked_note_id} onOpen={onOpenNote} />}
         </>
       )}
     </div>
   );
+};
+
+/** Nothing until the title is known, or when the note is gone. */
+const LinkedNote: React.FC<{ id: string; onOpen: (noteId: string, title: string) => void }> = ({ id, onOpen }) => {
+  const title = useNoteTitles([id]).get(id);
+  return title ? (
+    <button
+      type="button"
+      onClick={() => onOpen(id, title)}
+      data-tooltip="Open note"
+      className={`mt-1.5 flex max-w-full items-center gap-1 rounded text-[11px] hover:underline ${FOCUS_RING_CLASS}`}
+      style={{ color: 'var(--info-text)' }}
+    >
+      <Link2 size={11} className="shrink-0" />
+      <span className="truncate">{title}</span>
+    </button>
+  ) : null;
 };
 
 interface CardButtonProps {

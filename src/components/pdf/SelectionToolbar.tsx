@@ -15,10 +15,12 @@ interface SelectionToolbarProps {
   onHighlight: (color: string) => void;
   onComment: () => void;
   onQuoteToNote?: (choose: boolean) => void;
+  /** The side panel of this PDF, whose note a quote goes to first. */
+  panelId: string;
 }
 
-const quoteHint = (): string => {
-  const note = currentTarget();
+const quoteHint = (panelId: string): string => {
+  const note = currentTarget(panelId);
   return note ? `Quote to “${note.title()}” · Shift: choose` : 'Quote to Note';
 };
 
@@ -56,6 +58,7 @@ const SelectionToolbar: React.FC<SelectionToolbarProps> = ({
   onHighlight,
   onComment,
   onQuoteToNote,
+  panelId,
 }) => {
   const exitRef = useExitFade<HTMLDivElement>();
   const preferences = useHighlightColors();
@@ -164,7 +167,7 @@ const SelectionToolbar: React.FC<SelectionToolbarProps> = ({
         </button>
       </Tooltip>
       {onQuoteToNote && (
-        <Tooltip content={quoteHint()}>
+        <Tooltip content={quoteHint(panelId)}>
         <button
           type="button"
           onClick={(e) => onQuoteToNote(e.shiftKey)}

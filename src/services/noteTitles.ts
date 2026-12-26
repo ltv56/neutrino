@@ -1,6 +1,6 @@
 import { planRenameRewrites } from '@/lib/wikilinkRename';
-import { noteLinkService } from './noteLink';
 import { noteService } from './notes';
+import { saveNoteText } from './noteText';
 
 /**
  * Points the [[links]] in the other notes of a session to the new title of a note.
@@ -18,9 +18,7 @@ export async function moveLinks(
   const plan = planRenameRewrites(others, sessionId, oldTitle, newTitle);
   if (plan.length === 0) return [];
   for (const { id, title, newContent } of plan) {
-    await noteService.update(id, title, newContent);
-    await noteLinkService.syncLinks(id, noteLinkService.parseLinks(newContent));
-    window.dispatchEvent(new CustomEvent('note-updated', { detail: { noteId: id, title, content: newContent } }));
+    await saveNoteText(id, title, newContent);
   }
   window.dispatchEvent(new CustomEvent('links-updated', { detail: { noteId } }));
   return plan.map(({ id }) => id);

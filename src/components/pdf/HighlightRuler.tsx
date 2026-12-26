@@ -31,7 +31,7 @@ interface TickProps {
   onPick: () => void;
 }
 
-export const RULER_HEIGHT = 16;
+const RULER_HEIGHT = 16;
 const SIDE_MARGIN = 16;
 const BAND = 3;
 const MAX_BANDS = 3;
