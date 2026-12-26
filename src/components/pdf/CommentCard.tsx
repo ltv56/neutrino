@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link2, Ellipsis, Pencil, Trash } from 'lucide-react';
 import type { Highlight } from '@/types';
+import type { CommentDraft } from '@/hooks/useHighlights';
 import { useToast } from '@/contexts/ToastContext';
 import { highlightAccent } from '@/lib/highlightAccent';
 import { isFigure } from '@/lib/comments';
@@ -20,6 +21,8 @@ interface CommentCardProps {
   onSave: (note: string, linkedNoteId: string | undefined) => Promise<void>;
   onCancel: () => void;
   onDraftChange?: (note: string, linkedNoteId: string | undefined) => void;
+  /** What was typed before the card moved to another place. */
+  draft?: CommentDraft;
   onDelete: () => void;
   onColor: (color: string) => void;
   /** The other session it was made in. */
@@ -39,6 +42,7 @@ const CommentCard: React.FC<CommentCardProps> = ({
   onSave,
   onCancel,
   onDraftChange,
+  draft,
   onDelete,
   onColor,
   source,
@@ -46,8 +50,8 @@ const CommentCard: React.FC<CommentCardProps> = ({
 }) => {
   const toast = useToast();
   const rootRef = useRef<HTMLDivElement>(null);
-  const [note, setNote] = useState(highlight.note ?? '');
-  const [linkedNoteId, setLinkedNoteId] = useState(highlight.linked_note_id);
+  const [note, setNote] = useState((editing ? draft?.note : undefined) ?? highlight.note ?? '');
+  const [linkedNoteId, setLinkedNoteId] = useState(editing && draft ? draft.linkedNoteId : highlight.linked_note_id);
   const [saving, setSaving] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
 

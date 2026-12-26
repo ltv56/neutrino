@@ -258,6 +258,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
     startEdit,
     cancelEdit,
     setEditingDraft,
+    draftOf,
     createFromSelection: markSelection,
     createFromArea,
     saveNote,
@@ -753,6 +754,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
       onSave={saveNote}
       onCancel={cancelEdit}
       onDraftChange={setEditingDraft}
+      draftOf={draftOf}
       onDelete={deleteHighlight}
       onColor={recolor}
       sourceOf={sourceOf}
@@ -968,6 +970,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({ documentId, tabId, openAt, initia
             onSave={saveNote}
             onCancel={cancelEdit}
             onDraftChange={setEditingDraft}
+            draftOf={draftOf}
             onDelete={deleteHighlight}
             onColor={recolor}
             sourceOf={sourceOf}

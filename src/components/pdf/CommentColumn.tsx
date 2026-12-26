@@ -13,7 +13,7 @@ import type { PageCitation } from '@/lib/citations/citedAt';
 import { CitedPaperCard } from './CitedPaper';
 import CommentCard from './CommentCard';
 import { hasComment } from '@/lib/comments';
-import type { Pulse } from '@/hooks/useHighlights';
+import type { CommentDraft, Pulse } from '@/hooks/useHighlights';
 
 /** A citation shown beside the page. */
 export interface CitedBeside {
@@ -41,6 +41,7 @@ interface CommentColumnProps {
   onSave: (highlight: Highlight, note: string, linkedNoteId: string | undefined) => Promise<void>;
   onCancel: (highlight: Highlight) => void;
   onDraftChange?: (id: string, note: string, linkedNoteId: string | undefined) => void;
+  draftOf?: (id: string) => CommentDraft | undefined;
   onDelete: (highlight: Highlight) => void;
   onColor: (highlight: Highlight, color: string) => void;
   sourceOf?: (highlight: Highlight) => string | undefined;
@@ -69,6 +70,7 @@ const CommentColumn: React.FC<CommentColumnProps> = ({
   onSave,
   onCancel,
   onDraftChange,
+  draftOf,
   onDelete,
   onColor,
   sourceOf,
@@ -237,6 +239,7 @@ const CommentColumn: React.FC<CommentColumnProps> = ({
             onSave={(note, linkedNoteId) => onSave(h, note, linkedNoteId)}
             onCancel={() => onCancel(h)}
             onDraftChange={onDraftChange ? (note, linkedNoteId) => onDraftChange(h.id, note, linkedNoteId) : undefined}
+            draft={draftOf?.(h.id)}
             onDelete={() => onDelete(h)}
             onColor={(color) => onColor(h, color)}
             source={sourceOf?.(h)}

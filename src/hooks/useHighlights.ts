@@ -17,6 +17,12 @@ const announceLinks = (...noteIds: Array<string | null | undefined>): void => {
   }
 };
 
+/** A comment as typed so far, not saved yet. */
+export interface CommentDraft {
+  note: string;
+  linkedNoteId?: string;
+}
+
 export interface Pulse {
   id: string | null;
   n: number;
@@ -51,7 +57,7 @@ export function useHighlights({
   const [editingId, setEditingId] = useState<string | null>(null);
   const editingIdRef = useRef<string | null>(null);
   editingIdRef.current = editingId;
-  const draftRef = useRef<{ id: string; note: string; linkedNoteId?: string } | null>(null);
+  const draftRef = useRef<(CommentDraft & { id: string }) | null>(null);
   // Bumped on every activation so the other side (card or anchor) can flash to show where the pair is
   const [cardPulse, setCardPulse] = useState<Pulse>({ id: null, n: 0 });
   const [anchorPulse, setAnchorPulse] = useState<Pulse>({ id: null, n: 0 });
@@ -315,6 +321,11 @@ export function useHighlights({
   const setEditingDraft = useCallback((id: string, note: string, linkedNoteId?: string) => {
     draftRef.current = { id, note, linkedNoteId };
   }, []);
+  // For a card that mounts again while it is being written: the column, the dock and the page each draw their own
+  const draftOf = useCallback(
+    (id: string): CommentDraft | undefined => (draftRef.current?.id === id ? draftRef.current : undefined),
+    []
+  );
 
   const activateFromAnchor = useCallback((id: string) => {
     setActiveId(id);
@@ -363,6 +374,7 @@ export function useHighlights({
     startEdit,
     cancelEdit,
     setEditingDraft,
+    draftOf,
     createFromSelection,
     createFromArea,
     changeColor,
