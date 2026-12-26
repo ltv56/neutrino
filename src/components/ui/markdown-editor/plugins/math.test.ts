@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { EditorState } from '@codemirror/state';
 import { EditorView, showTooltip } from '@codemirror/view';
 import { findField, seekMatch, setSearch } from './findMatches';
-import { hideMathPopup, mathField, setMathFocus } from './math';
+import { setNoteFocus } from './drawnText';
+import { hideMathPopup, mathField } from './math';
 import { tableField } from './tables';
 
 const doc = 'Top $a$ and $b$\n\n$$\nc\n$$\n\n| $d$ | e |\n| - | - |\n| f | g |\n';
@@ -13,7 +14,7 @@ const stateAt = (anchor: number, head = anchor, isEditable = true): EditorState 
     doc,
     selection: { anchor, head },
     extensions: [tableField, mathField, EditorView.editable.of(isEditable)],
-  }).update({ effects: setMathFocus.of(true) }).state;
+  }).update({ effects: setNoteFocus.of(true) }).state;
 
 const drawn = (state: EditorState): string[] => {
   const found: string[] = [];

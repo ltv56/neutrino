@@ -3,12 +3,8 @@ import { Decoration, EditorView, keymap, showTooltip, type DecorationSet, type T
 import { findMath, type NoteMath } from '@/lib/markdownMath';
 import { MathPreview, MathPreviewWidget } from '../widgets/MathPreview';
 import { MathWidget } from '../widgets/MathWidget';
-import { findField } from './findMatches';
-import { isOnEdge } from './isOnEdge';
+import { enterBlock, focusField, noteFocus, openAt, setNoteFocus } from './drawnText';
 import { tableField } from './tables';
-
-/** Whether the note is being written in. Until then the cursor at 0 is not a place someone chose. */
-export const setMathFocus = StateEffect.define<boolean>();
 
 /** Closes the popup of the open formula until another one is opened. */
 export const hideMathPopup = StateEffect.define<null>();
@@ -18,7 +14,6 @@ interface MathState {
   math: NoteMath[];
   /** The one shown as text, -1 for none. */
   open: number;
-  isFocused: boolean;
   isPopupHidden: boolean;
   /** The open formula ends in "\$" for now. */
   isHeld: boolean;
@@ -42,17 +37,6 @@ function heldOpen({ math, open }: MathState, tr: Transaction): NoteMath | null {
   return head > from && head < to && /^\$[^\s$][^$\n]*\\\$$/.test(source) ? { ...one, from, to, tex: source.slice(1, -1) } : null;
 }
 
-function openAt(state: EditorState, math: NoteMath[], isFocused: boolean): number {
-  // A match in a drawn formula could not be seen
-  const search = state.field(findField, false);
-  const match = search?.matches[search.active];
-  const reached = match ? math.findIndex((one) => match.from >= one.from && match.to <= one.to) : -1;
-  if (reached !== -1) return reached;
-  if (!isFocused || !state.facet(EditorView.editable)) return -1;
-  const { from, to } = state.selection.main;
-  return math.findIndex((one) => from >= one.from && to <= one.to);
-}
-
 function draw(state: EditorState, math: NoteMath[], open: number): DecorationSet {
   const ranges: Range<Decoration>[] = [];
   math.forEach((one, i) => {
@@ -72,8 +56,8 @@ function draw(state: EditorState, math: NoteMath[], open: number): DecorationSet
 
 /** The formula the popup is for: open, in a line, with nothing selected in it. */
 function popupFor(state: EditorState): NoteMath | null {
-  const { math, open, isFocused, isPopupHidden } = state.field(mathField);
-  const one = open === -1 || !isFocused || isPopupHidden ? null : math[open];
+  const { math, open, isPopupHidden } = state.field(mathField);
+  const one = open === -1 || !state.field(focusField) || isPopupHidden ? null : math[open];
   return one && !one.isBlock && state.selection.main.empty ? one : null;
 }
 
@@ -116,26 +100,26 @@ const popupAt = (state: EditorState): Tooltip | null => {
 export const mathField = StateField.define<MathState>({
   create(state) {
     const math = read(state);
-    return { math, open: -1, isFocused: false, isPopupHidden: false, isHeld: false, decorations: draw(state, math, -1) };
+    return { math, open: -1, isPopupHidden: false, isHeld: false, decorations: draw(state, math, -1) };
   },
   update(value, tr) {
-    const isFocused = tr.effects.reduce((last, effect) => (effect.is(setMathFocus) ? effect.value : last), value.isFocused);
     const held = tr.docChanged ? heldOpen(value, tr) : null;
     let math = value.math;
-    if (tr.docChanged || (value.isHeld && openAt(tr.state, math, isFocused) !== value.open)) math = read(tr.state);
+    if (tr.docChanged || (value.isHeld && openAt(tr.state, math) !== value.open)) math = read(tr.state);
     if (held && !math.some(({ from }) => from === held.from)) {
       math = [...math.filter(({ from, to }) => to <= held.from || from >= held.to), held].sort((a, b) => a.from - b.from);
     }
-    const open = openAt(tr.state, math, isFocused);
+    const open = openAt(tr.state, math);
     const isPopupHidden = open === value.open && (value.isPopupHidden || tr.effects.some((effect) => effect.is(hideMathPopup)));
     const isDrawn = math === value.math && open === value.open;
-    if (isDrawn && isFocused === value.isFocused && isPopupHidden === value.isPopupHidden) return value;
+    if (isDrawn && isPopupHidden === value.isPopupHidden) return value;
     const isHeld = held !== null || (value.isHeld && math === value.math);
-    return { math, open, isFocused, isPopupHidden, isHeld, decorations: isDrawn ? value.decorations : draw(tr.state, math, open) };
+    return { math, open, isPopupHidden, isHeld, decorations: isDrawn ? value.decorations : draw(tr.state, math, open) };
   },
   provide: (field) => [
+    focusField,
     EditorView.decorations.from(field, ({ decorations }) => decorations),
-    showTooltip.compute([field, 'selection'], popupAt),
+    showTooltip.compute([field, focusField, 'selection'], popupAt),
   ],
 });
 
@@ -148,33 +132,13 @@ function inside(state: EditorState, { from, to, isDisplay }: NoteMath, atEnd: bo
   return from + start + (atEnd ? tex.trimEnd().length : tex.length - tex.trimStart().length);
 }
 
-/** Up and Down go into a drawn block, which has no lines of its own to stop on. */
-const enter = (dir: 1 | -1) => (view: EditorView): boolean => {
-  const { state } = view;
-  const { math } = state.field(mathField);
-  const { head, empty } = state.selection.main;
-  if (!empty || !state.facet(EditorView.editable)) return false;
-  const line = state.doc.lineAt(head);
-  const block = math.find((one) => one.isBlock && (dir === 1 ? one.from === line.to + 1 : one.to === line.from - 1));
-  if (!block || !isOnEdge(view, dir === 1 ? line.to : line.from)) return false;
-  view.dispatch({ selection: { anchor: inside(state, block, dir === -1) }, scrollIntoView: true });
-  return true;
-};
-
-/** Another window in front keeps the formula open; a click elsewhere in the app does not. */
-function followFocus(view: EditorView): void {
-  // Not focusChangeEffect: CodeMirror drops it when a table cell is filled in the same moment
-  window.setTimeout(() => {
-    const isFocused = document.activeElement === view.contentDOM;
-    if (view.dom.isConnected && isFocused !== view.state.field(mathField).isFocused) view.dispatch({ effects: setMathFocus.of(isFocused) });
-  });
-}
+const enter = (dir: 1 | -1) => (view: EditorView): boolean =>
+  enterBlock(view, dir, view.state.field(mathField).math.filter(({ isBlock }) => isBlock), inside);
 
 export const noteMath: Extension = [
+  noteFocus,
   mathField,
   EditorView.domEventHandlers({
-    focus: (_, view) => followFocus(view),
-    blur: (_, view) => followFocus(view),
     mousedown: (e, view) => {
       const drawn = e.target instanceof Element ? e.target.closest<HTMLElement>('.cm-math') : null;
       if (!drawn || e.button !== 0 || e.shiftKey || e.ctrlKey || e.metaKey || !view.state.facet(EditorView.editable)) return false;
@@ -182,7 +146,7 @@ export const noteMath: Extension = [
       const one = view.state.field(mathField).math.find(({ from }) => from === at);
       if (!one) return false;
       e.preventDefault();
-      view.dispatch({ selection: { anchor: inside(view.state, one, true) }, effects: setMathFocus.of(true) });
+      view.dispatch({ selection: { anchor: inside(view.state, one, true) }, effects: setNoteFocus.of(true) });
       view.focus();
       return true;
     },
