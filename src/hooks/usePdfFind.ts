@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   findInPage,
   firstMatch,
@@ -33,10 +33,14 @@ export interface PdfFind {
   isScanning: boolean;
   hasText: boolean;
   spansOn: (page: number) => TextSpan[];
+  /** Matches of each page, from page 1. */
+  perPage: readonly number[];
   open: () => void;
   close: () => void;
   setQuery: (query: string) => void;
   step: (dir: 1 | -1) => void;
+  /** To the first match of a page. */
+  goTo: (page: number) => void;
 }
 
 const NO_SPANS: TextSpan[] = [];
@@ -184,6 +188,13 @@ export function usePdfFind({ getPdf, currentPage, goToPage }: UsePdfFindOptions)
     show(next);
   }, [active, search, show]);
 
+  const goTo = useCallback((page: number): void => {
+    wantsFirstRef.current = false;
+    originRef.current = page;
+    show({ page, index: 0 });
+  }, [show]);
+
+  const perPage = useMemo(() => spans.map((page) => page?.length ?? 0), [spans]);
   const spansOn = useCallback((page: number): TextSpan[] => spans[page - 1] ?? NO_SPANS, [spans]);
 
   const before = active ? spans.slice(0, active.page - 1).reduce((sum, page) => sum + (page?.length ?? 0), 0) : 0;
@@ -197,9 +208,11 @@ export function usePdfFind({ getPdf, currentPage, goToPage }: UsePdfFindOptions)
     isScanning,
     hasText: isScanning || pagesRef.current.some((page) => page && page.text !== ''),
     spansOn,
+    perPage,
     open,
     close,
     setQuery,
     step,
+    goTo,
   };
 }
